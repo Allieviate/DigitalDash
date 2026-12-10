@@ -19,6 +19,7 @@ import math
 import os
 import time
 from abc import ABC, abstractmethod
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Set
 
 from hondata_can import HONDATA_IDS, HondataDecoder
@@ -241,7 +242,92 @@ class SimulatorSource(SignalSource):
 
 # ============ HONDATA CAN ============
 
-class HondataCanSource(SignalSource):
+class DecodedCanSource(SignalSource):
+    """Everything shared by a source whose data arrives as CAN frames.
+
+    Holds the decoder, the accumulated signals, and the rule about
+    which warnings may be derived. Subclasses supply the frames and
+    nothing else - HondataCanSource reads them off a real bus,
+    CanReplaySource reads them out of a candump log.
+
+    This is deliberately one implementation rather than two. signals.py
+    already keeps the thresholds in a single place so that the bench
+    and the car cannot disagree about them; the same argument applies
+    to the step that turns frames into signals. A replay that decoded
+    frames even slightly differently from the live reader would stop
+    predicting the car, which is the entire point of having it.
+    """
+
+    STALE_AFTER = 3.0
+
+    def __init__(self):
+        self.decoder = HondataDecoder()
+        self.signals = VehicleSignals()
+        self.seen_fields: Set[str] = set()
+        self.last_frame_at: Optional[float] = None
+        self.last_error: Optional[str] = None
+        self._model_fields = set(VehicleSignals.model_fields)
+
+    def _apply_decoded(self) -> VehicleSignals:
+        """Fold whatever the decoder knows into the signal set."""
+        self.last_frame_at = time.time()
+
+        for key, value in self.decoder.values.items():
+            if key in self._model_fields:
+                setattr(self.signals, key, value)
+                self.seen_fields.add(key)
+
+        self._derive_available()
+        return self.signals.model_copy()
+
+    def _derive_available(self) -> None:
+        """Only derive a warning whose input has actually arrived.
+
+        derive_warnings() would happily compute oil_pressure_warning
+        from VehicleSignals' 40 PSI default and report healthy oil
+        pressure on a car with no sender wired. Silence is honest
+        there; a confident green light is not.
+
+        A derived field also joins seen_fields once its input has
+        arrived, so live_fields means "you can trust this" rather than
+        "a frame carried this". Without that the dash cannot tell a
+        TEMP HIGH lamp that is genuinely being watched from one with
+        nothing behind it, and would dim a working overheat warning.
+        """
+        if "coolant_temp_c" in self.seen_fields:
+            self.signals.high_coolant = self.signals.coolant_temp_c >= COOLANT_WARN_C
+            self.seen_fields.add("high_coolant")
+
+        if "fuel_pct" in self.seen_fields:
+            self.signals.low_fuel = self.signals.fuel_pct <= LOW_FUEL_PCT
+            self.seen_fields.add("low_fuel")
+
+        if "oil_pressure_psi" in self.seen_fields:
+            self.signals.oil_pressure_warning = (
+                self.signals.oil_pressure_psi < OIL_PRESSURE_WARN_PSI
+            )
+            self.seen_fields.add("oil_pressure_warning")
+
+        if "map_kpa" in self.seen_fields:
+            self.signals.boost_psi = (self.signals.map_kpa - 101.3) * 0.145038
+            self.seen_fields.add("boost_psi")
+
+    def _base_status(self) -> Dict[str, Any]:
+        age = None
+        if self.last_frame_at is not None:
+            age = time.time() - self.last_frame_at
+        return {
+            "name": self.name,
+            "implemented": True,
+            "receiving": age is not None and age < self.STALE_AFTER,
+            "seconds_since_frame": age,
+            "live_fields": sorted(self.seen_fields),
+            "decoder": self.decoder.stats(),
+            "error": self.last_error,
+        }
+
+
+class HondataCanSource(DecodedCanSource):
     """Reads Hondata KPro frames from a SocketCAN interface.
 
     RECEIVE ONLY. Nothing in this class transmits, and nothing should
@@ -261,9 +347,6 @@ class HondataCanSource(SignalSource):
 
     name = "hondata_can"
 
-    # A channel silent for this long is treated as gone, not quiet.
-    STALE_AFTER = 3.0
-
     # A bus that will not open is retried on this schedule rather than
     # being fatal. In the car the Pi and the ECU come up together and
     # can0 can appear a moment after the backend does, and a connector
@@ -277,16 +360,11 @@ class HondataCanSource(SignalSource):
     REOPEN_BACKOFF_MAX = 10.0
 
     def __init__(self, channel: str = "can0", batch_limit: int = 32):
+        super().__init__()
         self.channel = channel
         self.batch_limit = batch_limit
         self.bus = None
-        self.decoder = HondataDecoder()
-        self.signals = VehicleSignals()
-        self.seen_fields: Set[str] = set()
-        self.last_frame_at: Optional[float] = None
-        self.last_error: Optional[str] = None
         self._reopen_delay = self.REOPEN_BACKOFF_START
-        self._model_fields = set(VehicleSignals.model_fields)
 
     def _open(self) -> None:
         """Open the bus. Raises if the interface is not up."""
@@ -390,66 +468,202 @@ class HondataCanSource(SignalSource):
         if not changed:
             return None
 
-        self.last_frame_at = time.time()
-
-        for key, value in self.decoder.values.items():
-            if key in self._model_fields:
-                setattr(self.signals, key, value)
-                self.seen_fields.add(key)
-
-        self._derive_available()
-        return self.signals.model_copy()
-
-    def _derive_available(self) -> None:
-        """Only derive a warning whose input has actually arrived.
-
-        derive_warnings() would happily compute oil_pressure_warning
-        from VehicleSignals' 40 PSI default and report healthy oil
-        pressure on a car with no sender wired. Silence is honest
-        there; a confident green light is not.
-
-        A derived field also joins seen_fields once its input has
-        arrived, so live_fields means "you can trust this" rather than
-        "a frame carried this". Without that the dash cannot tell a
-        TEMP HIGH lamp that is genuinely being watched from one with
-        nothing behind it, and would dim a working overheat warning.
-        """
-        if "coolant_temp_c" in self.seen_fields:
-            self.signals.high_coolant = self.signals.coolant_temp_c >= COOLANT_WARN_C
-            self.seen_fields.add("high_coolant")
-
-        if "fuel_pct" in self.seen_fields:
-            self.signals.low_fuel = self.signals.fuel_pct <= LOW_FUEL_PCT
-            self.seen_fields.add("low_fuel")
-
-        if "oil_pressure_psi" in self.seen_fields:
-            self.signals.oil_pressure_warning = (
-                self.signals.oil_pressure_psi < OIL_PRESSURE_WARN_PSI
-            )
-            self.seen_fields.add("oil_pressure_warning")
-
-        if "map_kpa" in self.seen_fields:
-            self.signals.boost_psi = (self.signals.map_kpa - 101.3) * 0.145038
-            self.seen_fields.add("boost_psi")
+        return self._apply_decoded()
 
     def status(self) -> Dict[str, Any]:
-        age = None
-        if self.last_frame_at is not None:
-            age = time.time() - self.last_frame_at
+        # channel and bus_open sit on top of the shared fields. error
+        # says why the bus is not open when it is not, which is the
+        # difference between "no data because can0 is down" and a
+        # shrug.
         return {
-            "name": self.name,
-            "implemented": True,
+            **self._base_status(),
             "channel": self.channel,
             "bus_open": self.bus is not None,
-            "receiving": age is not None and age < self.STALE_AFTER,
-            "seconds_since_frame": age,
-            "live_fields": sorted(self.seen_fields),
-            "decoder": self.decoder.stats(),
-            # Why the bus is not open, when it is not. Without this the
-            # dash can say "no data" but not "no data because can0 is
-            # down", which is the difference between a diagnosis and a
-            # shrug.
-            "error": self.last_error,
+        }
+
+
+class CanReplaySource(DecodedCanSource):
+    """Plays a candump log back through the real decoder.
+
+    Needs no CAN hardware, no SocketCAN and no python-can, so it runs
+    the same on Windows, on a Linux desktop and on the Pi. Frames go
+    through HondataDecoder and DecodedCanSource exactly as a live bus
+    would, which is the point: it exercises the decode path, not a
+    second imitation of it.
+
+    Two jobs, and they are the same job:
+
+    Phase 5 wants a capture from the running car replayed against the
+    decoder, to settle whether the temperature fields are really
+    signed and whether the gear encoding on the wire matches what
+    KManager shows. Capture it with `candump -l can0`.
+
+    Before the engine exists, scripts/make_candump.py writes a
+    synthetic log in the same format, so the whole path from frame to
+    needle can be driven on a desktop.
+
+    Timing comes from the log's own timestamps, so a Hondata capture
+    replays at the roughly 14Hz per channel the bus really produces
+    rather than as fast as the file can be read. A dash that looks
+    smooth only because frames arrived unnaturally fast would be
+    telling a comfortable lie about the car.
+    """
+
+    name = "replay"
+
+    # A pause longer than this in the log is shortened. Captures often
+    # include a gap where the engine was off; sitting through it in
+    # real time looks like a hung dash.
+    MAX_GAP = 0.5
+
+    def __init__(self, path: str, loop: bool = True):
+        super().__init__()
+        self.path = Path(path)
+        self.loop = loop
+        self.frames: List[tuple] = []
+        self._index = 0
+        self._clock_base = 0.0
+
+    @staticmethod
+    def parse_line(line: str) -> Optional[tuple]:
+        """Parse one candump line into (timestamp, can_id, data).
+
+        Handles the `candump -l` format:
+            (1763000000.123456) can0 660#11940058038E
+        and the same without the timestamp, which `candump` prints to
+        a terminal:
+            can0  660  [6]  11 94 00 58 03 8E
+        """
+        parts = line.split()
+        if not parts:
+            return None
+
+        timestamp = None
+        if parts[0].startswith("(") and parts[0].endswith(")"):
+            try:
+                timestamp = float(parts[0][1:-1])
+            except ValueError:
+                return None
+            parts = parts[1:]
+
+        if len(parts) < 2:
+            return None
+
+        # Logged form: iface ID#DATA
+        if "#" in parts[1]:
+            id_text, _, payload = parts[1].partition("#")
+        else:
+            # Terminal form: iface ID [len] BB BB BB ...
+            id_text = parts[1]
+            payload = "".join(
+                p for p in parts[2:] if len(p) == 2 and not p.startswith("[")
+            )
+
+        # A CAN identifier is 3 hex digits for 11-bit or 8 for 29-bit.
+        # Checking the width is what separates a frame from a line of
+        # prose: without it "# a comment" reads as identifier 0x0A with
+        # no data, and a commented-out capture becomes a stream of
+        # phantom frames. An empty payload is rejected for the same
+        # reason - it carries no dashboard field, so admitting it only
+        # inflates the frame count and shifts the replay timing.
+        if len(id_text) not in (3, 8) or not payload:
+            return None
+
+        try:
+            return timestamp, int(id_text, 16), bytes.fromhex(payload)
+        except ValueError:
+            return None
+
+    def _load(self) -> None:
+        frames = []
+        first_timestamp = None
+        skipped = 0
+
+        with self.path.open("r", encoding="utf-8", errors="replace") as handle:
+            for line in handle:
+                parsed = self.parse_line(line)
+                if parsed is None:
+                    if line.strip():
+                        skipped += 1
+                    continue
+
+                timestamp, can_id, data = parsed
+                if timestamp is None:
+                    # No timestamps in this file. Space the frames the
+                    # way Hondata does: 100Hz across the packets.
+                    offset = len(frames) * 0.01
+                else:
+                    if first_timestamp is None:
+                        first_timestamp = timestamp
+                    offset = timestamp - first_timestamp
+                frames.append((offset, can_id, data))
+
+        self.frames = frames
+        if skipped:
+            logger.warning("Replay: skipped %d unparseable line(s) in %s", skipped, self.path)
+
+    async def start(self) -> None:
+        if not self.path.exists():
+            self.last_error = f"no such file: {self.path}"
+            logger.error("Replay source: %s", self.last_error)
+            return
+
+        try:
+            await asyncio.to_thread(self._load)
+        except OSError as exc:
+            self.last_error = f"{type(exc).__name__}: {exc}"
+            logger.error("Replay source: cannot read %s (%s)", self.path, self.last_error)
+            return
+
+        if not self.frames:
+            self.last_error = f"no CAN frames found in {self.path}"
+            logger.error("Replay source: %s", self.last_error)
+            return
+
+        self.last_error = None
+        self._clock_base = time.monotonic()
+        logger.info(
+            "Signal source: replaying %d frames from %s (%.1fs, loop=%s)",
+            len(self.frames), self.path, self.frames[-1][0], self.loop,
+        )
+
+    async def stop(self) -> None:
+        pass
+
+    async def next_update(self) -> Optional[VehicleSignals]:
+        if not self.frames:
+            # Nothing to play. Produce no data rather than inventing
+            # any, the same as a bus that will not open.
+            await asyncio.sleep(1.0)
+            return None
+
+        offset, can_id, data = self.frames[self._index]
+        due_in = (self._clock_base + offset) - time.monotonic()
+        if due_in > 0:
+            await asyncio.sleep(min(due_in, self.MAX_GAP))
+
+        changed = self.decoder.feed(can_id, data)
+        self._index += 1
+
+        if self._index >= len(self.frames):
+            if not self.loop:
+                self.frames = []
+                logger.info("Replay finished: %s", self.decoder.stats())
+                return self._apply_decoded() if changed else None
+            self._index = 0
+            self._clock_base = time.monotonic()
+
+        if not changed:
+            return None
+        return self._apply_decoded()
+
+    def status(self) -> Dict[str, Any]:
+        return {
+            **self._base_status(),
+            "source_file": str(self.path),
+            "frames": len(self.frames),
+            "position": self._index,
+            "loop": self.loop,
         }
 
 
@@ -500,6 +714,15 @@ def create_source(name: str) -> SignalSource:
                 "python-can is not installed; rebuild the virtualenv",
             )
         return HondataCanSource(channel=os.environ.get("CAN_CHANNEL", "can0"))
+
+    if key in ("replay", "candump"):
+        # Needs no CAN hardware, so it runs anywhere - a desktop, the
+        # Pi on a bench, or the Pi in the car with the engine off.
+        path = os.environ.get("REPLAY_LOG", "")
+        if not path:
+            return NullSource("replay", "set REPLAY_LOG to a candump log file")
+        loop = os.environ.get("REPLAY_LOOP", "1").strip().lower() not in ("0", "false", "no")
+        return CanReplaySource(path, loop=loop)
 
     return NullSource(key, "unrecognised source name")
 

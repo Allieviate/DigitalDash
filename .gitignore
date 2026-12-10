@@ -357,3 +357,8 @@ frontend/node_modules/.cache/default-development/0.pack
 credentials.json
 *.key
 .credentials
+
+# Desktop sim artifacts (see sim/README.md)
+sim/*.log
+sim/data/
+.venv/
