@@ -167,3 +167,54 @@ A failed build leaves `build/` broken while `serve` keeps handing it
 out, so a blank dash straight after a build is almost always the build
 rather than the code. Check that `npm run build` ended with
 "Compiled successfully" or "Compiled with warnings" — warnings are fine.
+
+Then, before trusting it with the engine running:
+
+```bash
+sudo -E ./scripts/verify_pi.sh
+```
+
+## Why "it works on the desktop" is not enough
+
+There is one repo and one branch. The desktop sim and the Pi
+deployment are the same code, so they cannot drift apart — but they
+are not equivalent, because the desktop never executes some of it.
+
+| Code | Desktop | Pi | If it breaks |
+|---|---|---|---|
+| `hondata_can.py`, `DecodedCanSource`, `signals.py` | yes | yes | both fail — caught on the desktop |
+| `server.py`, the whole frontend | yes | yes | both fail — caught on the desktop |
+| `HondataCanSource._open`, `_read_batch`, python-can, SocketCAN | **no** | yes | **desktop passes, car fails** |
+| `*.service`, `install_units.sh`, `launch_kiosk.sh`, X11 | **no** | yes | **desktop passes, car fails** |
+| `frontend/build` (the Pi serves a bundle; the desktop runs the dev server) | **no** | yes | **desktop passes, car serves stale code** |
+| `CanReplaySource`, `sim/run_sim.py` | yes | unused | sim only |
+
+The third row is the sharp one. `HondataCanSource` and
+`CanReplaySource` both inherit `DecodedCanSource`, which is what makes
+the desktop worth trusting — the replay is not an imitation of the
+car's decode path, it is the same path. But only the car's class opens
+a socket. Break that half and every desktop test still passes.
+
+Two things guard against it:
+
+`backend/tests/test_source_parity.py` feeds identical frames to both
+sources and requires identical signals, identical `live_fields` and
+identical decoder statistics. It drives the live source through its
+real `next_update()` with a stand-in bus, so the batch drain and change
+detection are exercised, and it fails if either class acquires its own
+`_derive_available` or `_apply_decoded`. It needs no CAN hardware, so
+it runs on Windows — divergence is caught on the desktop, before it
+reaches the car.
+
+`scripts/verify_pi.sh` covers what no desktop can. It checks that
+python-can is installed, runs the unit tests including parity,
+verifies `SIGNAL_SOURCE` is not left on `replay` or `simulation`,
+checks the installed units for unsubstituted placeholders and the
+`User=root` regression, confirms `frontend/build` is not older than
+`frontend/src`, and — with `sudo -E` — puts real frames on a `vcan0`
+socket and reads them back through `HondataCanSource` itself. It
+changes nothing, starts nothing, deletes `vcan0` afterwards if it
+created it, and exits non-zero if anything failed.
+
+So the rule for any change: if it touches a row marked **no** above,
+the desktop has not tested it. Run `verify_pi.sh` on the Pi.
