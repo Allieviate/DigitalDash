@@ -183,7 +183,10 @@ def preflight(log_path: Path):
         "Replay log", log_path.exists(),
         f"{log_path} ({log_path.stat().st_size // 1024} KB)"
         if log_path.exists() else f"{log_path} not found",
-        f"python scripts/make_candump.py -o {log_path}  (or pass --log)",
+        # Quoted, because this line is meant to be copy-pasted and a
+        # project folder may well have a space in it. Unquoted,
+        # "H:\FRAN Dash\..." reaches the script as two arguments.
+        f'python scripts/make_candump.py -o "{log_path}"  (or pass --log)',
     ))
 
     return checks
@@ -240,19 +243,44 @@ def setup(args) -> int:
     run([str(python), "-m", "pip", "install", "-r",
          str(BACKEND / "requirements.txt")], REPO)
 
+    # The log before npm, deliberately. Generating it takes a second and
+    # needs no network, while npm install is the slow step and the one
+    # that actually fails. Gated behind npm, a failure there left the
+    # log missing too, so a single problem showed up as two - which is
+    # exactly what happened the first time this ran on Windows.
+    log = Path(args.log) if args.log else DEFAULT_LOG
+    if not log.exists():
+        run([str(python), str(REPO / "scripts" / "make_candump.py"),
+             "--seconds", "120", "-o", str(log)], REPO)
+    else:
+        print(f"\nReusing the existing replay log at {log}")
+
     if find_npm() is None:
         raise SystemExit(
             "Node.js and npm are needed for the dash itself. "
             "Install the LTS build from nodejs.org, reopen your "
             "terminal, and run setup again."
         )
-    # npm, not yarn - this project has a package-lock.json.
-    run(npm_command("install"), FRONTEND)
 
-    log = Path(args.log) if args.log else DEFAULT_LOG
-    if not log.exists():
-        run([str(python), str(REPO / "scripts" / "make_candump.py"),
-             "--seconds", "120", "-o", str(log)], REPO)
+    # Skipped when already installed, so re-running setup after a
+    # failure costs seconds rather than minutes.
+    if (FRONTEND / "node_modules").is_dir():
+        print("\nFrontend packages are already installed; skipping npm install.")
+    else:
+        # npm, not yarn - this project has a package-lock.json.
+        try:
+            run(npm_command("install"), FRONTEND)
+        except SystemExit:
+            raise SystemExit(
+                "\nnpm install failed. Everything else is now in place, so\n"
+                "this is the only step left. Run it on its own to see what\n"
+                "npm is complaining about:\n"
+                f'\n  cd "{FRONTEND}"\n  npm install\n\n'
+                "Common causes: no internet, a proxy or VPN in the way, or\n"
+                "a half-written node_modules from an interrupted run - in\n"
+                "which case delete node_modules and package-lock.json and\n"
+                "try again."
+            )
 
     print("\nSetup finished. Start the dash with:  python sim/run_sim.py")
     return 0
