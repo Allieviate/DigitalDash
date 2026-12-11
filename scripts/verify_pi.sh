@@ -81,8 +81,9 @@ fi
 # ─── 3. The signal source this Pi will actually use ──────────────────────────
 # The failure this catches: someone runs the desktop sim, it writes a
 # replay setting somewhere, and the car boots replaying a log file while
-# the engine runs. run_sim.py is written never to touch backend/.env for
-# exactly this reason, so this is a belt-and-braces check.
+# the engine runs. Replay is selected by environment variable rather
+# than by editing .env, so this should never trip - which is exactly
+# why it is worth checking.
 head2 "signal source"
 ENV_FILE="$REPO_DIR/backend/.env"
 if [ ! -f "$ENV_FILE" ]; then

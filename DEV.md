@@ -187,7 +187,7 @@ are not equivalent, because the desktop never executes some of it.
 | `HondataCanSource._open`, `_read_batch`, python-can, SocketCAN | **no** | yes | **desktop passes, car fails** |
 | `*.service`, `install_units.sh`, `launch_kiosk.sh`, X11 | **no** | yes | **desktop passes, car fails** |
 | `frontend/build` (the Pi serves a bundle; the desktop runs the dev server) | **no** | yes | **desktop passes, car serves stale code** |
-| `CanReplaySource`, `sim/run_sim.py` | yes | unused | sim only |
+| `CanReplaySource` | yes | yes | replay only, never the live bus |
 
 The third row is the sharp one. `HondataCanSource` and
 `CanReplaySource` both inherit `DecodedCanSource`, which is what makes
