@@ -26,7 +26,6 @@ import argparse
 import os
 import platform
 import shutil
-import signal
 import subprocess
 import sys
 import time
@@ -49,6 +48,62 @@ REQUIRED_MODULES = ["fastapi", "uvicorn", "pydantic", "dotenv"]
 
 def venv_python() -> Path:
     return VENV / ("Scripts/python.exe" if IS_WINDOWS else "bin/python")
+
+
+def find_npm():
+    """Locate npm. On Windows it is npm.cmd, sometimes npm.bat."""
+    for name in (("npm.cmd", "npm.bat", "npm") if IS_WINDOWS else ("npm",)):
+        found = shutil.which(name)
+        if found:
+            return found
+    return None
+
+
+def npm_command(*args):
+    """How to invoke npm so it runs on every platform.
+
+    On Windows npm is a .cmd shim, and handing a .cmd straight to
+    CreateProcess is the awkward case: argument quoting for batch files
+    has been a source of real security fixes, and the behaviour has
+    changed across Python versions. Going through cmd.exe explicitly is
+    unambiguous and lets cmd resolve the shim itself.
+    """
+    if IS_WINDOWS:
+        return [os.environ.get("COMSPEC", "cmd.exe"), "/c", "npm", *args]
+    return [shutil.which("npm") or "npm", *args]
+
+
+def stop(process) -> None:
+    """Shut a child down, taking its children with it.
+
+    Console control events are not used. Sending CTRL_BREAK_EVENT needs
+    a process group id, and the only way to have one is to spawn with
+    CREATE_NEW_PROCESS_GROUP; passing a plain pid instead is documented
+    as undefined behaviour and can signal unrelated processes - the
+    script's own console included.
+
+    terminate() is the portable call: SIGTERM on POSIX, TerminateProcess
+    on Windows. But TerminateProcess only ends the one process, and
+    `npm start` runs the dev server as a grandchild under cmd.exe. Kill
+    the shim alone and node keeps running, still holding port 3000, so
+    the next run fails with a port clash that looks like a bug in the
+    dash. taskkill /T ends the tree.
+    """
+    if process.poll() is not None:
+        return
+
+    if IS_WINDOWS:
+        subprocess.run(
+            ["taskkill", "/F", "/T", "/PID", str(process.pid)],
+            capture_output=True,
+        )
+    else:
+        process.terminate()
+
+    try:
+        process.wait(timeout=10)
+    except subprocess.TimeoutExpired:
+        process.kill()
 
 
 def interpreter() -> Path:
@@ -97,7 +152,7 @@ def preflight(log_path: Path):
         "Install the LTS build from nodejs.org, then reopen your terminal",
     ))
 
-    npm = shutil.which("npm.cmd") if IS_WINDOWS else shutil.which("npm")
+    npm = find_npm()
     checks.append(Check(
         "npm", npm is not None, npm or "not on PATH",
         "Comes with Node.js - reinstall Node and reopen your terminal",
@@ -185,15 +240,14 @@ def setup(args) -> int:
     run([str(python), "-m", "pip", "install", "-r",
          str(BACKEND / "requirements.txt")], REPO)
 
-    npm = shutil.which("npm.cmd") if IS_WINDOWS else shutil.which("npm")
-    if npm is None:
+    if find_npm() is None:
         raise SystemExit(
             "Node.js and npm are needed for the dash itself. "
             "Install the LTS build from nodejs.org, reopen your "
             "terminal, and run setup again."
         )
     # npm, not yarn - this project has a package-lock.json.
-    run([npm, "install"], FRONTEND)
+    run(npm_command("install"), FRONTEND)
 
     log = Path(args.log) if args.log else DEFAULT_LOG
     if not log.exists():
@@ -212,7 +266,6 @@ def start(args) -> int:
         return 1
 
     python = interpreter()
-    npm = shutil.which("npm.cmd") if IS_WINDOWS else shutil.which("npm")
 
     backend_env = {
         # Passed to the child only. backend/.env is never written, so a
@@ -224,13 +277,21 @@ def start(args) -> int:
         "FRANK_DATA_DIR": str(REPO / "sim" / "data"),
     }
     frontend_env = {
-        "REACT_APP_BACKEND_URL": f"http://localhost:{args.backend_port}",
+        # 127.0.0.1 rather than localhost, deliberately. uvicorn binds
+        # 127.0.0.1, and on Windows with Node 17+ "localhost" can
+        # resolve to ::1 first - at which point the dash loads and every
+        # gauge sits dead because nothing is listening on the v6 address.
+        # The literal address removes the ambiguity.
+        "REACT_APP_BACKEND_URL": f"http://127.0.0.1:{args.backend_port}",
         "PORT": str(args.frontend_port),
-        "BROWSER": "none" if args.no_browser else "",
     }
+    if args.no_browser:
+        # Only set it when it means something. BROWSER="" is not the
+        # same as unset to react-scripts.
+        frontend_env["BROWSER"] = "none"
 
     print(f"Replaying {log}")
-    print(f"  backend   http://localhost:{args.backend_port}")
+    print(f"  backend   http://127.0.0.1:{args.backend_port}")
     print(f"  dash      http://localhost:{args.frontend_port}")
     print("\nCtrl+C stops both.\n")
 
@@ -253,7 +314,7 @@ def start(args) -> int:
             )
 
         processes.append(subprocess.Popen(
-            [npm, "start"], cwd=str(FRONTEND),
+            npm_command("start"), cwd=str(FRONTEND),
             env={**os.environ, **frontend_env},
         ))
 
@@ -269,17 +330,7 @@ def start(args) -> int:
         print("\nStopping.")
     finally:
         for process in reversed(processes):
-            if process.poll() is None:
-                process.send_signal(
-                    signal.CTRL_BREAK_EVENT
-                    if IS_WINDOWS and hasattr(signal, "CTRL_BREAK_EVENT")
-                    else signal.SIGTERM
-                )
-        for process in reversed(processes):
-            try:
-                process.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                process.kill()
+            stop(process)
 
     return 0
 
