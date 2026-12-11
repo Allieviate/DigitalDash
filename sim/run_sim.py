@@ -62,15 +62,25 @@ def find_npm():
 def npm_command(*args):
     """How to invoke npm so it runs on every platform.
 
-    On Windows npm is a .cmd shim, and handing a .cmd straight to
-    CreateProcess is the awkward case: argument quoting for batch files
-    has been a source of real security fixes, and the behaviour has
-    changed across Python versions. Going through cmd.exe explicitly is
-    unambiguous and lets cmd resolve the shim itself.
+    The resolved path to the shim, directly. On Windows that is
+    npm.cmd, and CreateProcess runs a .cmd by prepending cmd /c itself,
+    so this never reaches PowerShell.
+
+    That is the whole point. node ships npm.ps1 beside npm.cmd, and
+    PowerShell prefers the .ps1 - which Windows blocks by default with
+    "running scripts is disabled on this system". Anything that
+    resolves npm through a shell can land on the .ps1 and fail for
+    reasons that have nothing to do with npm. An earlier version went
+    through %COMSPEC%, which is cmd.exe on a stock machine but is not
+    guaranteed to be.
+
+    Passing the full path in list form also keeps "Program Files"
+    quoted correctly. Running a batch file carries the same argument
+    quoting caveats as shell=True; acceptable here only because every
+    argument is a literal in this file, never a path and never anything
+    the user typed.
     """
-    if IS_WINDOWS:
-        return [os.environ.get("COMSPEC", "cmd.exe"), "/c", "npm", *args]
-    return [shutil.which("npm") or "npm", *args]
+    return [find_npm() or "npm", *args]
 
 
 def stop(process) -> None:
@@ -275,11 +285,21 @@ def setup(args) -> int:
                 "\nnpm install failed. Everything else is now in place, so\n"
                 "this is the only step left. Run it on its own to see what\n"
                 "npm is complaining about:\n"
-                f'\n  cd "{FRONTEND}"\n  npm install\n\n'
-                "Common causes: no internet, a proxy or VPN in the way, or\n"
-                "a half-written node_modules from an interrupted run - in\n"
-                "which case delete node_modules and package-lock.json and\n"
-                "try again."
+                f'\n  cd "{FRONTEND}"\n'
+                + ("  npm.cmd install\n" if IS_WINDOWS else "  npm install\n")
+                + "\n"
+                + (
+                    "Note the .cmd. In PowerShell a bare 'npm' resolves to\n"
+                    "npm.ps1, which Windows blocks by default with 'running\n"
+                    "scripts is disabled on this system' - an error about\n"
+                    "PowerShell, not about npm. Writing npm.cmd sidesteps it\n"
+                    "without changing any security setting.\n\n"
+                    if IS_WINDOWS else ""
+                )
+                + "Other common causes: no internet, a proxy or VPN in the\n"
+                "way, or a half-written node_modules from an interrupted\n"
+                "run - in which case delete node_modules and\n"
+                "package-lock.json and try again."
             )
 
     print("\nSetup finished. Start the dash with:  python sim/run_sim.py")
