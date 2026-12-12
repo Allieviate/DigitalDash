@@ -1,0 +1,50 @@
+[Unit]
+Description=FRANK VNC (x11vnc attached to the kiosk display)
+
+# x11vnc attaches to an X server that is already running - it does not
+# start one. frank-display.service owns :0, so without this ordering
+# x11vnc starts first, finds no display, and exits.
+After=frank-display.service
+Requires=frank-display.service
+
+StartLimitBurst=5
+StartLimitIntervalSec=60
+
+[Service]
+Type=simple
+
+# Must be the user that owns the X session, so .Xauthority is readable.
+# Running this as root is what breaks -auth guess: root's HOME has no
+# Xauthority for :0 in it.
+User=__USER__
+Environment=HOME=__HOME__
+
+# -display :0    the kiosk session, not a new virtual one. A second X
+#                server would show an empty desktop rather than the dash.
+# -auth guess    finds the Xauthority for :0. The session comes from
+#                xinit rather than a display manager, so it is not where
+#                RealVNC and friends expect to find it.
+# -forever       keep serving after a viewer disconnects, instead of
+#                exiting on the first hangup.
+# -shared        more than one viewer at a time.
+# -rfbauth       password file, created with:  x11vnc -storepasswd
+#
+# Deliberately NOT -noxdamage. That flag makes x11vnc poll the whole
+# screen instead of trusting the X DAMAGE extension, and it is the
+# usual fix for a VNC view that looks frozen until you move the mouse.
+# But DAMAGE is only unreliable under a compositor, and openbox does
+# not composite - so here it would just burn CPU on a Pi that is also
+# driving the dash. Add it only if the view actually freezes.
+ExecStart=/usr/bin/x11vnc \
+    -display :0 \
+    -auth guess \
+    -forever \
+    -shared \
+    -rfbport 5900 \
+    -rfbauth __HOME__/.vnc/passwd
+
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

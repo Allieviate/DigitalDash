@@ -62,6 +62,7 @@ UNITS=(
     frank-backend.service
     frank-frontend.service
     frank-kiosk.service
+    frank-vnc.service
 )
 
 echo "user:    $RUN_USER ($RUN_HOME)"
@@ -115,3 +116,11 @@ echo "Nothing was restarted. Restart what you changed:"
 echo "  sudo systemctl restart frank-backend     # backend code"
 echo "  sudo systemctl restart frank-kiosk       # frontend, after npm run build"
 echo "  sudo systemctl restart frank-display     # X session (takes the kiosk with it)"
+echo
+# Deliberately not enabled by default. This is a car computer; a VNC
+# server listening on whatever network it finds is not something to
+# switch on without the owner choosing to.
+echo "frank-vnc is installed but NOT enabled. It needs a password first:"
+echo "  x11vnc -storepasswd                    # writes ~/.vnc/passwd"
+echo "  sudo systemctl start frank-vnc         # this session only"
+echo "  sudo systemctl enable --now frank-vnc  # also on every boot"
