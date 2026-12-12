@@ -53,9 +53,9 @@ deactivate
 cd "$PROJECT_DIR/frontend"
 rm -rf node_modules build
 
-cat > .env <<'ENVEOF'
-REACT_APP_BACKEND_URL=http://localhost:8001
-ENVEOF
+# No REACT_APP_BACKEND_URL. CRA bakes it in at build time, and a
+# localhost pin builds a dash that only works on the Pi itself. Unset,
+# the frontend derives the backend from the page's own host.
 
 # Ensure yarn is available
 if ! command -v yarn &> /dev/null; then

@@ -12,7 +12,36 @@ import axios from 'axios';
 
 const VehicleDataContext = createContext(null);
 
-const API_URL = process.env.REACT_APP_BACKEND_URL || '';
+/*
+ * Where the backend lives.
+ *
+ * REACT_APP_BACKEND_URL wins when it is set, but it is baked in at
+ * build time by Create React App - it is not read at runtime. A build
+ * made with http://localhost:8001 therefore only works when the page
+ * is opened ON the Pi. Open the same build from a browser on the
+ * workbench PC and every request goes to that PC's own localhost,
+ * where nothing is listening, so the dash renders with every gauge
+ * dead and no clue why.
+ *
+ * So the fallback assumes the backend is on the same host as the page.
+ * One build then serves both: the Pi's own kiosk reaches it on
+ * localhost, and a browser pointed at the Pi's address reaches it
+ * there. No rebuild per machine, and nothing breaks when DHCP moves
+ * the Pi.
+ */
+const resolveApiUrl = () => {
+  const explicit = process.env.REACT_APP_BACKEND_URL;
+  if (explicit) return explicit.replace(/\/$/, '');
+
+  // No window during tests or any non-browser render. Returning empty
+  // keeps requests relative rather than throwing at module load.
+  if (typeof window === 'undefined') return '';
+
+  const port = process.env.REACT_APP_BACKEND_PORT || '8001';
+  return `${window.location.protocol}//${window.location.hostname}:${port}`;
+};
+
+const API_URL = resolveApiUrl();
 
 const DEFAULT_SIGNALS = {
   rpm: 0,

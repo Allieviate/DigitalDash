@@ -296,12 +296,17 @@ if grep -rEn '^(<<<<<<< |=======$|>>>>>>> )' "$PROJECT_DIR/frontend/src" --inclu
     exit 1
 fi
 
-# Create .env file if not exists (must exist before build)
-if [ ! -f .env ]; then
-    cat > .env << 'EOF'
-REACT_APP_BACKEND_URL=http://localhost:8001
-EOF
-    echo -e "${GREEN}Created frontend/.env file${NC}"
+# No frontend/.env is written. REACT_APP_BACKEND_URL is baked in at
+# build time by CRA, and pinning it to localhost makes a build that
+# only works on the Pi - a browser on another machine then loads the
+# dash with every gauge dead. Unset, the frontend uses the host the
+# page came from.
+#
+# An older .env from a previous install would still override that, so
+# retire just that line and leave anything else in the file alone.
+if [ -f .env ] && grep -q '^REACT_APP_BACKEND_URL=' .env; then
+    sed -i 's|^REACT_APP_BACKEND_URL=|# retired, see VehicleDataContext: REACT_APP_BACKEND_URL=|' .env
+    echo -e "${YELLOW}Retired the REACT_APP_BACKEND_URL pin in frontend/.env${NC}"
 fi
 
 # Use npm since yarn might not be available.

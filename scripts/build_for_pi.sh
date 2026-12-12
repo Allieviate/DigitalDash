@@ -28,10 +28,16 @@ fi
 
 cd "$FRONTEND_DIR"
 
-# Force localhost URL for Pi builds
-export REACT_APP_BACKEND_URL=http://localhost:8001
-
-echo -e "Building with REACT_APP_BACKEND_URL=${GREEN}$REACT_APP_BACKEND_URL${NC}"
+# Deliberately NOT setting REACT_APP_BACKEND_URL.
+#
+# CRA bakes that variable in at build time, so pinning it to localhost
+# produced a build that only works when the page is opened on the Pi
+# itself. Opened from a browser on the workbench PC, every request went
+# to that PC's localhost and the dash rendered with all gauges dead.
+#
+# Left unset, the frontend derives the backend from the address the
+# page was served from, so one build serves the kiosk and the desk.
+echo -e "Building with ${GREEN}backend derived from the page's own host${NC}"
 echo ""
 
 # Install deps if needed
@@ -51,7 +57,8 @@ echo ""
 if grep -rq "preview.emergentagent.com" "$FRONTEND_DIR/build/" 2>/dev/null; then
     echo -e "${RED}WARNING: Build still contains cloud preview URLs!${NC}"
     echo "This means REACT_APP_BACKEND_URL was not applied correctly."
-    echo "Try: rm -rf build && REACT_APP_BACKEND_URL=http://localhost:8001 npm run build"
+    echo "A stale build, or a REACT_APP_BACKEND_URL pin in frontend/.env."
+    echo "Try: rm -rf build && npm run build"
     exit 1
 fi
 

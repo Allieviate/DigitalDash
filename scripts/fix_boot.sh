@@ -97,19 +97,14 @@ echo -e "${YELLOW}[3/7] Checking frontend build...${NC}"
 
 FRONTEND_ENV="$PROJECT_DIR/frontend/.env"
 
-# Ensure .env has localhost URL for Pi builds
-if [ -f "$FRONTEND_ENV" ]; then
-    CURRENT_URL=$(grep REACT_APP_BACKEND_URL "$FRONTEND_ENV" | cut -d'=' -f2)
-    if echo "$CURRENT_URL" | grep -q "preview.emergentagent.com\|localhost"; then
-        echo "  Current REACT_APP_BACKEND_URL: $CURRENT_URL"
-    fi
+# Retire any REACT_APP_BACKEND_URL pin. CRA bakes it in at build time,
+# so a localhost pin builds a dash that only works on the Pi itself.
+# Unset, the frontend derives the backend from the page's own host, so
+# the same build works from a browser on another machine.
+if [ -f "$FRONTEND_ENV" ] && grep -q '^REACT_APP_BACKEND_URL=' "$FRONTEND_ENV"; then
+    sed -i 's|^REACT_APP_BACKEND_URL=|# retired: REACT_APP_BACKEND_URL=|' "$FRONTEND_ENV"
+    echo -e "  ${GREEN}Retired the REACT_APP_BACKEND_URL pin${NC}"
 fi
-
-# Create/overwrite .env for Pi
-cat > "$FRONTEND_ENV" << EOF
-REACT_APP_BACKEND_URL=http://localhost:8001
-EOF
-echo -e "  ${GREEN}Set REACT_APP_BACKEND_URL=http://localhost:8001${NC}"
 
 # Check if build exists
 if [ -d "$PROJECT_DIR/frontend/build" ] && [ -f "$PROJECT_DIR/frontend/build/index.html" ]; then
@@ -117,8 +112,8 @@ if [ -d "$PROJECT_DIR/frontend/build" ] && [ -f "$PROJECT_DIR/frontend/build/ind
     if grep -rq "preview.emergentagent.com" "$PROJECT_DIR/frontend/build/" 2>/dev/null; then
         echo -e "  ${RED}Build has cloud URL baked in! Rebuilding...${NC}"
         cd "$PROJECT_DIR/frontend"
-        sudo -u "$REAL_USER" REACT_APP_BACKEND_URL=http://localhost:8001 npm run build
-        echo -e "  ${GREEN}Rebuild complete with localhost URL${NC}"
+        sudo -u "$REAL_USER" npm run build
+        echo -e "  ${GREEN}Rebuild complete${NC}"
     else
         echo -e "  ${GREEN}Build exists and URL looks correct${NC}"
     fi
@@ -126,7 +121,7 @@ else
     echo -e "  ${YELLOW}No build found. Building now...${NC}"
     cd "$PROJECT_DIR/frontend"
     sudo -u "$REAL_USER" npm install --legacy-peer-deps 2>/dev/null || true
-    sudo -u "$REAL_USER" REACT_APP_BACKEND_URL=http://localhost:8001 npm run build
+    sudo -u "$REAL_USER" npm run build
     echo -e "  ${GREEN}Build complete${NC}"
 fi
 echo ""
