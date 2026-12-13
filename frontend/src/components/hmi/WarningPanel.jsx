@@ -56,6 +56,74 @@ const WARNING_CONFIG = {
   }
 };
 
+/*
+ * Which tell-tales may be hidden, and what it costs to hide them.
+ *
+ * Not every lamp carries the same consequence, and pretending they do
+ * is its own hazard: one blanket warning over the whole list tells a
+ * driver that hiding LOW FUEL is as grave as hiding OIL PRESSURE.
+ * Once they learn that is false they discount the warning everywhere,
+ * including where it mattered.
+ *
+ * So the list is tiered. These three cannot be removed at all. They
+ * can be moved, resized and restyled - the cluster is still yours -
+ * but they cannot be made to disappear, because the gap between
+ * noticing and not noticing them is measured in seconds to minutes of
+ * engine or vehicle life.
+ *
+ * Honda arrived at the same rule independently: the 11th-generation
+ * owner's manual documents a hide/show list in which some items are
+ * greyed out and cannot be removed.
+ */
+export const PERMANENT_LAMPS = new Set([
+  'oil_pressure_warning',
+  'high_coolant',
+  'brake_warning',
+]);
+
+/*
+ * Shown once, the first time a given lamp is hidden.
+ *
+ * Each names what THAT lamp failing to reach you actually costs, in
+ * plain terms. A driver who knows the consequence can make the call
+ * for themselves, which is the point - this is informed consent, not
+ * an obstacle course.
+ */
+export const LAMP_CONSEQUENCE = {
+  check_engine:
+    'The engine management light. Hidden, a fault that would normally '
+    + 'show here reaches you only if something else goes wrong first. '
+    + 'Often emissions-related, occasionally the first sign of damage.',
+  abs_warning:
+    'Anti-lock braking. Hidden, you will not know ABS has dropped out '
+    + 'until you need it and the wheels lock. Normal braking is '
+    + 'unaffected.',
+  low_fuel:
+    'Low fuel. Hidden, the fuel bar is the only thing left watching, '
+    + 'and running a pump dry is hard on it.',
+  maintenance:
+    'Service reminder. The least consequential lamp to hide; nothing '
+    + 'time-critical is reported through it.',
+};
+
+/*
+ * Whether a lamp is drawn at all.
+ *
+ * Hiding governs the NORMAL state, never the alarm state. A lamp the
+ * driver has hidden still appears the moment it fires, because the
+ * reason to hide one is to keep a clean cluster when nothing is wrong
+ * - not to be left uninformed when something is.
+ *
+ * That is what makes this safe to offer. Without it, hiding a lamp
+ * would mean silencing it, and no warning dialog would make that an
+ * acceptable trade.
+ */
+export function isLampShown(type, active, hiddenByUser) {
+  if (PERMANENT_LAMPS.has(type)) return true;
+  if (active) return true;
+  return !hiddenByUser;
+}
+
 export const WarningLight = ({ type, active, className = '' }) => {
   // Off by default. The chip around each lamp was always drawn, lit or
   // not, which reads as a row of empty boxes rather than as tell-tales.
@@ -67,9 +135,16 @@ export const WarningLight = ({ type, active, className = '' }) => {
   // An unmonitored lamp is drawn faint so it reads as absent rather
   // than as reassurance.
   const monitored = useSignalIsAvailable(type);
+  const hiddenByUser = useSettingsSelector(
+    (st) => st.lamp_visibility?.[type] === false
+  );
 
   const config = WARNING_CONFIG[type];
   if (!config) return null;
+
+  // Hidden governs the normal state, never the alarm state - a lamp
+  // the driver has hidden still appears the moment it fires.
+  if (!isLampShown(type, active, hiddenByUser)) return null;
 
   const Icon = config.icon;
   const lit = active && monitored;
@@ -137,10 +212,10 @@ export const WarningPanel = ({ className = '' }) => {
     { type: 'brake_warning', active: signals.brake_warning },
     { type: 'abs_warning', active: signals.abs_warning },
   ];
-  
+
   return (
-    <div 
-      className={`flex items-center justify-center ${className}`} 
+    <div
+      className={`flex items-center justify-center ${className}`}
       style={{ gap: '50px' }}
       data-testid="warning-panel"
     >
