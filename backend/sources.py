@@ -667,6 +667,152 @@ class CanReplaySource(DecodedCanSource):
         }
 
 
+class LatchingCanSource(SignalSource):
+    """Simulator until real CAN frames arrive, then CAN for good.
+
+    The dash is useful on a bench with no engine attached, and it must
+    not lie once there is one. Those pull in opposite directions, and
+    the latch is what resolves them.
+
+    Before any CAN frame has ever arrived, the simulator drives the
+    gauges. Nothing is connected, nobody is driving, and a dead dash
+    teaches you nothing about a layout.
+
+    The moment a real frame is decoded, CAN takes over and the
+    simulator is never consulted again - not if the bus goes quiet, not
+    if the interface drops, not for the rest of the process's life.
+    That is the whole point of the word latch.
+
+    The failure this exists to prevent: a connector shakes loose at
+    speed, the dash quietly resumes simulating, and the needles keep
+    sweeping plausibly while the real engine does whatever it is doing.
+    The driver glances down, sees movement, and reads it as fine. A
+    frozen or blank gauge is survivable because it forces a question. A
+    confident wrong one does not.
+
+    So once latched, losing CAN surfaces as stale data and a red state,
+    never as a return to simulation.
+    """
+
+    name = "hondata_can_or_sim"
+
+    # Promote on the first decoded frame. There is no threshold to tune:
+    # one real frame means an ECU is talking, and from then on the
+    # simulator has no business on this dash.
+    STALE_AFTER = 3.0
+
+    def __init__(self, channel: str = "can0"):
+        self.can = HondataCanSource(channel=channel)
+        self.sim = SimulatorSource()
+        self.channel = channel
+
+        # The latch. Set once, never cleared.
+        self.can_seen = False
+        self.can_seen_at: Optional[float] = None
+
+        self._can_signals: Optional[VehicleSignals] = None
+        self._can_task: Optional[asyncio.Task] = None
+        self._stopping = False
+
+    async def start(self) -> None:
+        await self.sim.start()
+        # The CAN reader runs on its own task so a quiet bus cannot
+        # stall the simulator. HondataCanSource blocks up to 250ms per
+        # read; driving both from one loop would drop the gauges to 4Hz
+        # while waiting for an ECU that may not exist.
+        self._can_task = asyncio.create_task(self._watch_can())
+        logger.info(
+            "Signal source: simulating until CAN appears on %s", self.channel
+        )
+
+    async def _watch_can(self) -> None:
+        try:
+            await self.can.start()
+        except Exception as exc:
+            # A bus that will not open is not fatal here - the simulator
+            # is already running. HondataCanSource retries on its own.
+            logger.warning("CAN watch: %s: %s", type(exc).__name__, exc)
+
+        while not self._stopping:
+            try:
+                update = await self.can.next_update()
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                logger.error("CAN watch: %s: %s", type(exc).__name__, exc)
+                await asyncio.sleep(1.0)
+                continue
+
+            if update is None:
+                continue
+
+            self._can_signals = update
+            if not self.can_seen:
+                self.can_seen = True
+                self.can_seen_at = time.time()
+                logger.warning(
+                    "CAN frames decoded on %s - the simulator is now "
+                    "permanently off for this session",
+                    self.channel,
+                )
+
+    async def stop(self) -> None:
+        self._stopping = True
+        if self._can_task is not None:
+            self._can_task.cancel()
+            try:
+                await self._can_task
+            except asyncio.CancelledError:
+                pass
+            self._can_task = None
+        await self.can.stop()
+        await self.sim.stop()
+
+    async def next_update(self) -> Optional[VehicleSignals]:
+        if self.can_seen:
+            # Latched. Hand back whatever CAN last produced, even when
+            # it has gone stale - status() reports the staleness and the
+            # dash dims what it cannot vouch for. Falling back to the
+            # simulator here is the one thing this class exists to
+            # refuse.
+            await asyncio.sleep(1 / 60)
+            return self._can_signals
+
+        return await self.sim.next_update()
+
+    def mode(self) -> str:
+        """Which badge the dash should show.
+
+        simulation - no CAN has ever been seen; gauges are invented
+        live       - CAN is latched and frames are arriving
+        stale      - CAN is latched but has gone quiet
+        """
+        if not self.can_seen:
+            return "simulation"
+
+        last = self.can.last_frame_at
+        if last is None or (time.time() - last) >= self.STALE_AFTER:
+            return "stale"
+        return "live"
+
+    def status(self) -> Dict[str, Any]:
+        can_status = self.can.status()
+        return {
+            "name": self.name,
+            "implemented": True,
+            "mode": self.mode(),
+            # Once true this never goes false again, which is what lets
+            # the dash distinguish "no ECU yet" from "the ECU stopped
+            # talking". They look identical on the wire and mean very
+            # different things in a moving car.
+            "can_seen": self.can_seen,
+            "can_seen_at": self.can_seen_at,
+            "channel": self.channel,
+            "can": can_status,
+            "live_fields": can_status.get("live_fields", []) if self.can_seen else [],
+        }
+
+
 class NullSource(SignalSource):
     """Produces nothing, on purpose.
 
@@ -714,6 +860,18 @@ def create_source(name: str) -> SignalSource:
                 "python-can is not installed; rebuild the virtualenv",
             )
         return HondataCanSource(channel=os.environ.get("CAN_CHANNEL", "can0"))
+
+    if key in ("auto", "can_or_sim", "hondata_can_or_sim"):
+        # Simulator until an ECU actually talks, then CAN permanently.
+        # For bench work on a dash that will later meet an engine.
+        try:
+            import can  # noqa: F401
+        except ImportError:
+            return NullSource(
+                "hondata_can_or_sim",
+                "python-can is not installed; rebuild the virtualenv",
+            )
+        return LatchingCanSource(channel=os.environ.get("CAN_CHANNEL", "can0"))
 
     if key in ("replay", "candump"):
         # Needs no CAN hardware, so it runs anywhere - a desktop, the
