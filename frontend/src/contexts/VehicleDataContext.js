@@ -426,6 +426,19 @@ export const useVehicleData = () => {
 };
 
 /**
+ * The source status alone, without subscribing to the signal stream.
+ *
+ * useVehicleData also returns sourceStatus, but it subscribes to every
+ * signal to do it, so a component that only cares whether the ECU is
+ * being heard would redraw at streaming rates. Status changes at the
+ * poll interval at most; this hook re-renders only when the context
+ * value itself changes.
+ */
+export const useSourceStatus = () => {
+  return useVehicleContext('useSourceStatus').sourceStatus;
+};
+
+/**
  * Subscribe to one signal. Prefer this over useVehicleData in widgets:
  * useVehicleData re-renders on every field change, which at streaming
  * rates means the whole tree redraws for a battery voltage tick.
