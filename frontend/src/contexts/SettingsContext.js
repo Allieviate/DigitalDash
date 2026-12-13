@@ -67,6 +67,23 @@ const DEFAULT_SETTINGS = {
   canvas_width: 1920,
   canvas_height: 720,
 
+  // which tell-tales are drawn when nothing is wrong
+  //
+  // false hides a lamp from the normal cluster. It does NOT silence
+  // it: WarningPanel draws any lamp that is actually firing whatever
+  // this says, so hiding keeps a clean cluster when all is well and
+  // still tells you when it is not.
+  //
+  // OIL PRESSURE, TEMP HIGH and BRAKE are absent on purpose. They are
+  // in PERMANENT_LAMPS and cannot be hidden at all - a value here
+  // would imply otherwise.
+  lamp_visibility: {
+    check_engine: true,
+    low_fuel: true,
+    maintenance: true,
+    abs_warning: true,
+  },
+
   // units and behaviour
   units: 'imperial',
   performance_mode: 'high_performance',
