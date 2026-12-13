@@ -154,7 +154,7 @@ export const Dashboard = ({ onOpenSettings }) => {
   });
 
   return (
-    <div className="relative w-full h-screen overflow-hidden" data-testid="dashboard">
+    <div className="relative w-full h-full overflow-hidden" data-testid="dashboard">
       {/* Background */}
       <div className="absolute inset-0 transition-all duration-1000 ease-out" style={{ background: getBgGradient() }} />
 

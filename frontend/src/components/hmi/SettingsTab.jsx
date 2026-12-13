@@ -239,7 +239,7 @@ export default function Settings({ onClose }) {
 
   return (
     <div
-      className="fixed inset-0 z-50 w-full h-screen flex overflow-hidden"
+      className="fixed inset-0 z-50 w-full h-full flex overflow-hidden"
       style={{ background: '#09090b', fontFamily: 'Helvetica Neue, Arial, sans-serif' }}
     >
       {/* Scanline texture */}

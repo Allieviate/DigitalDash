@@ -6,23 +6,44 @@
   box-sizing: border-box;
 }
 
-/* Lock the viewport to center the app */
 html, body {
   width: 100vw;
   height: 100vh;
   background-color: black;
   overflow: hidden;
+}
+
+/* The root fills the screen and centres the canvas inside it. What is
+   left over after the canvas is scaled to fit shows as letterbox bars,
+   and those read as the bezel of a cluster rather than as a fault. */
+#root {
+  width: 100vw;
+  height: 100vh;
   display: flex;
   justify-content: center;
   align-items: center;
+  overflow: hidden;
+  background-color: black;
 }
 
-/* Force the React root to be exactly your screen resolution */
-#root {
-  width: 1920px;
-  height: 1200px;
+/* The design canvas.
+ *
+ * This used to be #root at a hard-coded 1920x1200, with the comment
+ * "Force the React root to be exactly your screen resolution". That was
+ * true for the display this was scaffolded on and wrong for every
+ * screen since - on the 1920x1080 Pi it pushed 120px of cluster, the
+ * whole warning lamp row, past the bottom edge.
+ *
+ * Now the size comes from settings and the scale that fits it to the
+ * real screen comes from useCanvasScale, so the same layout works on
+ * the bench monitor and on the panel in the car. flex: none stops the
+ * centring flexbox above from shrinking it to fit, which would defeat
+ * the scaling. */
+.dash-canvas {
   position: relative;
   overflow: hidden;
+  flex: none;
+  transform-origin: center center;
 }
 
 /* App container */
