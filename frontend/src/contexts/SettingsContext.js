@@ -57,6 +57,16 @@ const DEFAULT_SETTINGS = {
   // read as seven empty boxes.
   mil_borders: false,
 
+  // display canvas
+  //
+  // The cluster is laid out against this size and scaled to fit the
+  // real screen (see useCanvasScale). It defaults to the panel going
+  // in the car rather than to whatever monitor is on the bench, so
+  // what you see while working is framed the way the car will frame
+  // it. On a taller screen the leftover shows as letterbox bars.
+  canvas_width: 1920,
+  canvas_height: 720,
+
   // units and behaviour
   units: 'imperial',
   performance_mode: 'high_performance',
