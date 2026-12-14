@@ -24,11 +24,28 @@ const HMIApp = () => {
     setIsBooting(false);
   };
 
-  // Apply brightness setting
+  /*
+   * Dim the display - but only when dimming is actually asked for.
+   *
+   * This used to set filter: brightness(1) at the default setting of
+   * 100. That is a no-op to look at, and it was easy to read as free.
+   * It is not. Any filter on <html> promotes the whole document into
+   * a filtered compositing layer, so every frame of every animation -
+   * the boot sweep, the needles, the turn signals - pays for a
+   * full-surface GPU pass that changes nothing. On a Pi driving
+   * 1920x720 that is a permanent tax for no picture.
+   *
+   * Below 100 it earns its keep, so it stays. At 100 the property is
+   * cleared rather than set to an identity value.
+   */
   useEffect(() => {
-    if (settings.brightness) {
-      document.documentElement.style.filter = `brightness(${settings.brightness / 100})`;
-    }
+    const level = Number(settings.brightness);
+    const dimming = Number.isFinite(level) && level < 100;
+
+    document.documentElement.style.filter = dimming
+      ? `brightness(${level / 100})`
+      : '';
+
     return () => {
       document.documentElement.style.filter = '';
     };

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { useBootChecks, CHECK_STATE } from '../../hooks/useBootChecks';
 
@@ -37,6 +37,22 @@ const STEP_SETTLE_MS = 400;
  * three broken image icons.
  */
 const LOGO_SRC = '/assets/gauges/honda-logo.png';
+
+/*
+ * The sweep art, decoded early.
+ *
+ * These four are 800x800 PNGs that only mount when the sweep phase
+ * begins - so the browser was fetching and decoding ~170KB of image
+ * at the exact instant a 1.8s animation started, and the first frames
+ * went to decoding rather than drawing. The logo phase is 3.2s of
+ * nothing else happening, which is plenty of time to have them ready.
+ */
+const SWEEP_ASSETS = [
+  '/assets/gauges/rpm-gauge.png',
+  '/assets/gauges/rpm-numbers.png',
+  '/assets/gauges/rpm-needle.png',
+  '/assets/gauges/rpm-needle-center.png',
+];
 
 /** Simple geometric fallback. Not a brand asset, just a shape. */
 const FallbackMark = ({ size, style }) => (
@@ -127,10 +143,27 @@ const HondaLogoAnimation = ({ onComplete }) => {
           scale: phase >= 1 ? [0.3, 1.6, 1.2] : 0.3,
         }}
         transition={{ duration: 1.4, ease: 'easeOut' }}
+        /*
+         * The glow used to be this gradient plus filter: blur(30px).
+         *
+         * A radial gradient is already a soft edge, so the blur was
+         * paying for softness the gradient supplies for free - and
+         * this layer animates `scale`, which means the blur had to be
+         * re-rasterised at a new size on every frame of a 1.4s
+         * animation. Large-radius blur is one of the few things a Pi
+         * 5's GPU is genuinely bad at, and this was three of them at
+         * once, on the very first thing the dash ever draws.
+         *
+         * The stops below carry the fade instead, out to fully
+         * transparent at the edge of the box so there is no boundary
+         * to see, and the box is grown to cover the spread the blur
+         * used to add. Same glow; the scale animation is now a plain
+         * composited transform.
+         */
         style={{
-          width: 420, height: 420,
-          background: 'radial-gradient(circle, rgba(200,0,0,0.55) 0%, rgba(180,0,0,0.15) 45%, transparent 70%)',
-          filter: 'blur(30px)',
+          width: 480, height: 480,
+          background:
+            'radial-gradient(circle, rgba(200,0,0,0.50) 0%, rgba(190,0,0,0.30) 28%, rgba(170,0,0,0.10) 52%, rgba(150,0,0,0.03) 74%, transparent 100%)',
         }}
       />
 
@@ -139,10 +172,12 @@ const HondaLogoAnimation = ({ onComplete }) => {
         initial={{ opacity: 0 }}
         animate={{ opacity: phase >= 2 ? 0.07 : 0 }}
         transition={{ duration: 1.2 }}
+        /* Was blur(60px) over 600x600 - the most expensive layer on
+         * screen, for a wash that is 7% opaque. Gradient stops now. */
         style={{
-          width: 600, height: 600,
-          background: 'radial-gradient(circle, rgba(210,0,0,0.5) 0%, transparent 65%)',
-          filter: 'blur(60px)',
+          width: 720, height: 720,
+          background:
+            'radial-gradient(circle, rgba(210,0,0,0.50) 0%, rgba(200,0,0,0.26) 30%, rgba(180,0,0,0.08) 58%, transparent 100%)',
         }}
       />
 
@@ -158,10 +193,11 @@ const HondaLogoAnimation = ({ onComplete }) => {
             initial={{ opacity: 0 }}
             animate={{ opacity: phase >= 1 ? 1 : 0 }}
             transition={{ duration: 1.4 }}
+            /* Was blur(28px). Same treatment as the two above. */
             style={{
-              width: 260, height: 260,
-              background: 'radial-gradient(circle, rgba(200,0,0,0.35) 0%, rgba(160,0,0,0.12) 50%, transparent 70%)',
-              filter: 'blur(28px)',
+              width: 320, height: 320,
+              background:
+                'radial-gradient(circle, rgba(200,0,0,0.32) 0%, rgba(180,0,0,0.16) 32%, rgba(160,0,0,0.05) 62%, transparent 100%)',
               zIndex: 0,
             }}
           />
@@ -194,7 +230,26 @@ export const BootSequence = ({ onComplete }) => {
   const bootChecks = useBootChecks();
   const checksRef = useRef(bootChecks);
   checksRef.current = bootChecks;
-  const [sweepAngle, setSweepAngle] = useState(-120);
+  /*
+   * The sweep needle is driven straight into the DOM node, not held
+   * in state.
+   *
+   * It used to be useState, set from inside requestAnimationFrame -
+   * so every one of the 108 frames of the sweep re-rendered this
+   * whole component: AnimatePresence, the full-screen backdrop, the
+   * progress bar and every framer-motion node under them, all to
+   * change one rotation. React reconciliation 60 times a second, on a
+   * Pi, to move a needle the GPU could have moved by itself.
+   *
+   * Writing node.style.transform costs one property assignment and no
+   * render at all.
+   *
+   * Note there is deliberately no `transform` in the needle's JSX
+   * style. If there were, React would reset it to that value on the
+   * next re-render - and the source-status poll lands every two
+   * seconds, so a sweep would snap back to its start mid-stroke.
+   */
+  const needleRef = useRef(null);
   const [showK, setShowK] = useState(false);
 
   const onCompleteRef = useCallbackRef(onComplete);
@@ -202,6 +257,20 @@ export const BootSequence = ({ onComplete }) => {
   // Stable across renders, so HondaLogoAnimation's timer effect is not
   // torn down every time this component re-renders.
   const handleLogoComplete = useRef(() => setPhase('name')).current;
+
+  // Fetch and decode the sweep art during the logo phase. decode()
+  // rather than just setting src, because src alone leaves the decode
+  // to happen on the first paint that needs it - which is the frame
+  // this is trying to protect. Failures are ignored on purpose: a
+  // missing asset is the <img> tag's problem, not a reason to stop
+  // booting.
+  useEffect(() => {
+    SWEEP_ASSETS.forEach((src) => {
+      const img = new Image();
+      img.src = src;
+      if (typeof img.decode === 'function') img.decode().catch(() => {});
+    });
+  }, []);
 
   // Name phase: "Fran" fades, "K" slams in
   useEffect(() => {
@@ -235,37 +304,50 @@ export const BootSequence = ({ onComplete }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
 
-  // Sweep phase: gauge test
-  useEffect(() => {
-    if (phase !== 'sweep') return;
+  // Sweep phase: gauge test.
+  //
+  // useLayoutEffect, not useEffect: this parks the needle at the start
+  // of its travel, and a layout effect runs before the browser paints.
+  // From useEffect the first painted frame would show the needle
+  // un-rotated and it would visibly jump into position.
+  useLayoutEffect(() => {
+    if (phase !== 'sweep') return undefined;
+
+    const node = needleRef.current;
+    const setAngle = (deg) => {
+      if (node) node.style.transform = `rotate(${deg}deg)`;
+    };
 
     const duration = 1800;
-    const startTime = Date.now();
+    let startTime = null;
     let frame = null;
     let doneTimer = null;
 
-    const animate = () => {
-      const elapsed = Date.now() - startTime;
-      const progress = Math.min(elapsed / duration, 1);
+    // rAF hands us a timestamp; Date.now() inside the callback was
+    // measuring from whenever the effect happened to run rather than
+    // from the first frame actually drawn.
+    const animate = (now) => {
+      if (startTime === null) startTime = now;
+      const progress = Math.min((now - startTime) / duration, 1);
 
-      if (progress < 0.5) {
-        const t = progress * 2;
-        setSweepAngle(-120 + (240 * (1 - Math.pow(1 - t, 3))));
-      } else {
-        const t = (progress - 0.5) * 2;
-        setSweepAngle(120 - (240 * (1 - Math.pow(1 - t, 3))));
-      }
+      // Out to +120 over the first half, back to -120 over the second,
+      // eased at each end so it settles rather than stops dead.
+      const leg = progress < 0.5 ? progress * 2 : (progress - 0.5) * 2;
+      const eased = 1 - Math.pow(1 - leg, 3);
+      setAngle(progress < 0.5 ? -120 + 240 * eased : 120 - 240 * eased);
 
       if (progress < 1) {
         frame = requestAnimationFrame(animate);
       } else {
-        setSweepAngle(-120);
+        setAngle(-120);
         doneTimer = setTimeout(() => {
           setPhase('complete');
           onCompleteRef.current?.();
         }, 200);
       }
     };
+
+    setAngle(-120);
     frame = requestAnimationFrame(animate);
 
     return () => {
@@ -366,10 +448,14 @@ export const BootSequence = ({ onComplete }) => {
                 <img src="/assets/gauges/rpm-numbers.png" alt="" className="absolute inset-0 w-full h-full object-contain opacity-70" />
                 <div className="absolute inset-0 flex items-center justify-center" style={{ paddingBottom: '23%' }}>
                   <img
+                    ref={needleRef}
                     src="/assets/gauges/rpm-needle.png"
                     alt="Needle"
                     className="w-[43%] object-contain"
-                    style={{ transformOrigin: '50% 76.3%', transform: `rotate(${sweepAngle}deg)` }}
+                    // No `transform` here on purpose - see needleRef.
+                    // will-change puts the needle on its own layer so
+                    // rotating it does not repaint the dial behind it.
+                    style={{ transformOrigin: '50% 76.3%', willChange: 'transform' }}
                   />
                 </div>
                 <div className="absolute inset-0 flex items-center justify-center">
@@ -384,15 +470,23 @@ export const BootSequence = ({ onComplete }) => {
 
           <div className="absolute bottom-10 left-1/2 -translate-x-1/2 w-56">
             <div className="h-1 bg-zinc-900 rounded-full overflow-hidden">
+              {/*
+                * scaleX rather than width. Animating width re-runs
+                * layout on every frame of the 0.6s transition; a
+                * transform is composited and touches neither layout
+                * nor paint. The bar is full width and squashed, so
+                * the red-to-white gradient still spans exactly the
+                * filled portion, as it did before.
+                */}
               <motion.div
-                className="h-full rounded-full"
+                className="h-full w-full rounded-full origin-left"
                 style={{ background: 'linear-gradient(90deg, #DC2626 0%, #ffffff 100%)' }}
-                initial={{ width: '0%' }}
+                initial={{ scaleX: 0 }}
                 animate={{
-                  width: phase === 'logo' ? '25%' :
-                         phase === 'name' ? '50%' :
-                         phase === 'text' ? '75%' :
-                         phase === 'sweep' ? '95%' : '100%'
+                  scaleX: phase === 'logo' ? 0.25 :
+                          phase === 'name' ? 0.5 :
+                          phase === 'text' ? 0.75 :
+                          phase === 'sweep' ? 0.95 : 1
                 }}
                 transition={{ duration: 0.6 }}
               />
