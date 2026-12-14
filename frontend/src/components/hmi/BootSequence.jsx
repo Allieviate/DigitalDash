@@ -1,12 +1,27 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { useBootChecks, CHECK_STATE } from '../../hooks/useBootChecks';
 
-const BOOT_STEPS = [
-  { text: 'ECU LINK: OK', delay: 0 },
-  { text: 'SENSORS: ONLINE', delay: 200 },
-  { text: 'VTEC: READY', delay: 400 },
-  { text: 'DISPLAY: READY', delay: 600 },
-];
+/*
+ * The boot lines used to be four hardcoded strings on fixed timers -
+ * ECU LINK: OK at 0ms, SENSORS: ONLINE at 200ms, and so on. Nothing
+ * was checked, so the dash reported ECU LINK: OK with can0 down and
+ * the ECU unplugged. useBootChecks reports real findings instead,
+ * including the bad ones.
+ *
+ * Only the cadence lives here now: each line appears STEP_INTERVAL_MS
+ * after the one before it, so they still arrive in sequence rather
+ * than all at once.
+ */
+const CHECK_COLOR = {
+  [CHECK_STATE.PENDING]: '#71717a',
+  [CHECK_STATE.OK]: '#a1a1aa',
+  [CHECK_STATE.WARN]: '#F59E0B',
+  [CHECK_STATE.FAIL]: '#EF4444',
+};
+
+const STEP_INTERVAL_MS = 200;
+const STEP_SETTLE_MS = 400;
 
 /*
  * The logo used to be fetched from a Supabase bucket belonging to
@@ -161,6 +176,24 @@ const HondaLogoAnimation = ({ onComplete }) => {
 export const BootSequence = ({ onComplete }) => {
   const [phase, setPhase] = useState('logo');
   const [visibleSteps, setVisibleSteps] = useState([]);
+
+  /*
+   * The checks, held in a ref.
+   *
+   * useBootChecks recomputes whenever the status poll lands, which is
+   * every couple of seconds. If the text-phase effect depended on the
+   * array it would tear down and restart its timers on each poll, and
+   * the boot screen would never reach the sweep - the same class of
+   * re-entrancy that made the whole sequence loop on the Pi before
+   * useCallbackRef, and it looked like a hang rather than a bug.
+   *
+   * Reading through a ref means the lines show whatever was known
+   * when the text phase began. That is the honest reading anyway: a
+   * key-on self-check reports what it found at key-on.
+   */
+  const bootChecks = useBootChecks();
+  const checksRef = useRef(bootChecks);
+  checksRef.current = bootChecks;
   const [sweepAngle, setSweepAngle] = useState(-120);
   const [showK, setShowK] = useState(false);
 
@@ -181,19 +214,25 @@ export const BootSequence = ({ onComplete }) => {
   // Text phase: system checks
   useEffect(() => {
     if (phase !== 'text') return;
+    const checks = checksRef.current;
 
     setVisibleSteps([]);
 
-    const timers = BOOT_STEPS.map((step, index) =>
+    const timers = checks.map((check, index) =>
       setTimeout(() => {
-        setVisibleSteps(prev => [...prev, step.text]);
-        if (index === BOOT_STEPS.length - 1) {
-          timers.push(setTimeout(() => setPhase('sweep'), 400));
+        setVisibleSteps(prev => [...prev, check]);
+        if (index === checks.length - 1) {
+          timers.push(setTimeout(() => setPhase('sweep'), STEP_SETTLE_MS));
         }
-      }, step.delay)
+      }, index * STEP_INTERVAL_MS)
     );
 
     return () => timers.forEach(clearTimeout);
+    // checksRef, not checks: the status poll replaces sourceStatus
+    // every couple of seconds, and depending on the array would clear
+    // and restart these timers each time - the same re-entrancy that
+    // made the whole boot sequence loop before useCallbackRef.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
 
   // Sweep phase: gauge test
@@ -310,10 +349,10 @@ export const BootSequence = ({ onComplete }) => {
                 <BootLogo size={128} />
               </div>
               <div className="font-orbitron text-sm space-y-1 text-left w-72">
-                {visibleSteps.map((text, index) => (
+                {visibleSteps.map((check, index) => (
                   <motion.div key={index} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} className="flex items-center gap-2">
-                    <span className="text-red-500">&rsaquo;</span>
-                    <span className="text-zinc-400">{text}</span>
+                    <span style={{ color: CHECK_COLOR[check.state] }}>&rsaquo;</span>
+                    <span style={{ color: CHECK_COLOR[check.state] }}>{check.text}</span>
                   </motion.div>
                 ))}
               </div>
