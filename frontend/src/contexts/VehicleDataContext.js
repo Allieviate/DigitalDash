@@ -497,6 +497,3 @@ export const useSignalAvailability = (signalKey) => {
  */
 export const useSignalIsAvailable = (signalKey) =>
   useSignalAvailability(signalKey) !== AVAILABILITY.UNAVAILABLE;
-
-/** Raw source status: which source, whether it is receiving, decoder counters. */
-export const useSourceStatus = () => useVehicleContext('useSourceStatus').sourceStatus;
