@@ -10,7 +10,15 @@ if [ -z "$CHROMIUM_BIN" ]; then
   exit 1
 fi
 
-APP_URL="http://localhost:3000"
+# Overridable so a cluster profile can be selected without editing a
+# tracked file. Editing this line on the Pi works right up until the
+# next git pull, which then conflicts on the one file that decides
+# whether the dash comes up at all.
+#
+#   Environment=FRANK_APP_URL=http://localhost:3000/?cluster=hybrid
+#
+# in frank-kiosk.service, or exported before running this by hand.
+APP_URL="${FRANK_APP_URL:-http://localhost:3000}"
 PROFILE_DIR="$HOME/.config/chromium-kiosk"
 
 COMMON_FLAGS=(
