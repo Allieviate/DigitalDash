@@ -1,0 +1,279 @@
+import React, { useMemo } from 'react';
+import { COLORS, FONT_UI, FONT_NUM, SEVERITY } from './theme';
+import {
+  SHIFT, shiftSegments, edgeGaugeMarks, EDGE_GAUGES,
+} from './geometry';
+
+/* Shared across every layout. Nothing here knows which layout it is
+ * in, which is the point: a profile rearranges instruments, it does
+ * not get to move the warning lamps or restyle the panel. */
+
+export const Defs = () => (
+  <defs>
+    <radialGradient id="cl-bloom" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stopColor="#ff4a26" stopOpacity="1" />
+      <stop offset="16%" stopColor="#ff1e09" stopOpacity="0.97" />
+      <stop offset="36%" stopColor="#e81308" stopOpacity="0.80" />
+      <stop offset="58%" stopColor="#a80d06" stopOpacity="0.52" />
+      <stop offset="78%" stopColor="#5e0703" stopOpacity="0.24" />
+      <stop offset="100%" stopColor="#000000" stopOpacity="0" />
+    </radialGradient>
+    <linearGradient id="cl-swoop" gradientUnits="userSpaceOnUse" x1="262" y1="0" x2="1664" y2="0">
+      <stop offset="0%" stopColor={COLORS.red} stopOpacity="0" />
+      <stop offset="13%" stopColor={COLORS.red} stopOpacity="1" />
+      <stop offset="87%" stopColor={COLORS.red} stopOpacity="1" />
+      <stop offset="100%" stopColor={COLORS.red} stopOpacity="0" />
+    </linearGradient>
+    <linearGradient id="cl-mirror" gradientUnits="userSpaceOnUse" x1="0" y1="342" x2="0" y2="416">
+      <stop offset="0%" stopColor="#ffffff" />
+      <stop offset="38%" stopColor="#4a4a4a" />
+      <stop offset="100%" stopColor="#000000" />
+    </linearGradient>
+    <mask id="cl-mirrormask" maskUnits="userSpaceOnUse" x="0" y="342" width="1920" height="150">
+      <rect x="0" y="342" width="1920" height="150" fill="url(#cl-mirror)" />
+    </mask>
+    <pattern id="cl-dots" width="7" height="7" patternUnits="userSpaceOnUse">
+      <circle cx="1.6" cy="1.6" r="0.9" fill="#141a2e" />
+    </pattern>
+    <linearGradient id="cl-hfade" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stopColor="#000000" />
+      <stop offset="9%" stopColor="#ffffff" />
+      <stop offset="91%" stopColor="#ffffff" />
+      <stop offset="100%" stopColor="#000000" />
+    </linearGradient>
+    <mask id="cl-lowerfade" maskUnits="userSpaceOnUse" x="250" y="470" width="1420" height="216">
+      <rect x="250" y="470" width="1420" height="216" fill="url(#cl-hfade)" />
+    </mask>
+  </defs>
+);
+
+/* ---------------------------------------------------------------- */
+/* Lamp catalogue                                                     */
+/* ---------------------------------------------------------------- */
+
+/**
+ * Every lamp the cluster knows how to draw, whether or not this car
+ * has the system behind it.
+ *
+ * `source` names the signal that drives it. A lamp whose source never
+ * reports is UNAVAILABLE, which is not the same state as off: a dark
+ * TPMS lamp on a car with no TPMS means "no information", not "tyres
+ * fine". Keeping the catalogue complete means fitting ABS later is a
+ * matter of pointing an entry at a source, not writing a component.
+ *
+ * Severity comes from here rather than from each icon, so a new lamp
+ * inherits the ISO colour convention instead of choosing its own.
+ */
+export const LAMP_CATALOGUE = [
+  { id: 'check_engine', icon: 'mil', severity: 'caution', source: 'check_engine', name: 'Check engine', permanent: false },
+  { id: 'oil_pressure_warning', icon: 'oil', severity: 'stop', source: 'oil_pressure_warning', name: 'Oil pressure', permanent: true },
+  { id: 'high_coolant', icon: 'temp', severity: 'stop', source: 'high_coolant', name: 'Coolant temperature', permanent: true },
+  { id: 'charging', icon: 'batt', severity: 'stop', source: 'battery_voltage', name: 'Charging system', permanent: false },
+  { id: 'brake_warning', icon: 'brake', severity: 'stop', source: 'brake_warning', name: 'Brake', permanent: true },
+  { id: 'abs_warning', icon: 'abs', severity: 'caution', source: 'abs_warning', name: 'ABS', permanent: false },
+  { id: 'airbag_warning', icon: 'airbag', severity: 'stop', source: 'airbag_warning', name: 'Airbag', permanent: false },
+  { id: 'ecu_link', icon: 'ecu', severity: 'caution', source: null, name: 'ECU link', permanent: true },
+];
+
+const ICONS = {
+  mil: 'M4 7h5V3h7v4h4l3-3v5h3v6h-3v5l-3-3h-4v4H9v-4H4a3 3 0 0 1-3-3v-5a3 3 0 0 1 3-3z',
+  oil: 'M2 14h14l5-4h4v4h-4M2 14v4a3 3 0 0 0 3 3h11a4 4 0 0 0 4-4v-3',
+  temp: 'M13 3a3 3 0 0 1 3 3v9a5 5 0 1 1-6 0V6a3 3 0 0 1 3-3zM1 21q3-3 6 0M19 21q3-3 6 0',
+  batt: 'M2 5h26v16H2zM8 2h5v3M19 2h5v3M7 13h6M10 10v6M18 13h6',
+  brake: 'M3 4q-3 8 0 16M27 4q3 8 0 16',
+  abs: 'M3 4q-3 8 0 16M27 4q3 8 0 16',
+  airbag: 'M3 21v-6a5 5 0 0 1 5-5h3M13 21h12',
+  ecu: 'M6 5h18v14H6zM2 9h4M2 15h4M24 9h4M24 15h4M11 12h8',
+};
+
+export const Lamp = ({ x, y, icon, color }) => (
+  <g transform={`translate(${x - 15},${y - 11})`} stroke={color} fill="none" strokeWidth="2.3">
+    <path d={ICONS[icon] || ICONS.mil} />
+    {icon === 'brake' && <circle cx="15" cy="12" r="8" />}
+    {icon === 'brake' && <path d="M15 7v6" strokeWidth="3" />}
+    {icon === 'brake' && <circle cx="15" cy="18" r="1.4" fill={color} stroke="none" />}
+    {icon === 'abs' && <circle cx="15" cy="12" r="8.5" />}
+    {icon === 'abs' && (
+      <text x="15" y="16" fontFamily={FONT_UI} fontSize="10" fill={color} stroke="none" textAnchor="middle">ABS</text>
+    )}
+    {icon === 'airbag' && <circle cx="8" cy="5" r="3.4" />}
+    {icon === 'airbag' && <circle cx="22" cy="13" r="5" />}
+  </g>
+);
+
+/**
+ * Lamps at the panel's corners with the shift lights between them.
+ *
+ * Pinned to the panel, never to the layout - so switching profiles
+ * cannot move a warning lamp. A lamp you have to hunt for is a lamp
+ * that has already failed.
+ */
+export const LampBand = ({ y = 28, states }) => {
+  const left = LAMP_CATALOGUE.slice(0, 4);
+  const right = LAMP_CATALOGUE.slice(4);
+  const colorFor = (lamp) => {
+    const st = states[lamp.id];
+    if (!st || st === 'off' || st === 'unavailable') return COLORS.lampOff;
+    return SEVERITY[lamp.severity] || COLORS.amber;
+  };
+  return (
+    <g>
+      {left.map((l, i) => (
+        <Lamp key={l.id} x={44 + i * 88} y={y} icon={l.icon} color={colorFor(l)} />
+      ))}
+      {right.map((l, i) => (
+        <Lamp key={l.id} x={1476 + i * 88} y={y} icon={l.icon} color={colorFor(l)} />
+      ))}
+      {states.ecu_link === 'sim' && (
+        <text x={1790} y={y + 6} fontFamily={FONT_UI} fontSize="18" fontWeight="500"
+          letterSpacing="2" fill={COLORS.amber}>SIM</text>
+      )}
+    </g>
+  );
+};
+
+/* ---------------------------------------------------------------- */
+
+export const ShiftLights = ({ rpm }) => {
+  const segs = shiftSegments(rpm);
+  return (
+    <g>
+      {segs.map((s, i) => (
+        <rect key={i} x={s.x} y={SHIFT.y} width={s.w} height="11" rx="3"
+          fill={!s.lit ? '#1a1a20'
+            : s.tier === 'green' ? COLORS.green
+              : s.tier === 'amber' ? COLORS.amber : COLORS.red} />
+      ))}
+    </g>
+  );
+};
+
+const GaugeIcon = ({ x, y, kind }) => (
+  <g transform={`translate(${x - 14},${y - 12})`} stroke={COLORS.dim} fill="none" strokeWidth="2">
+    {kind === 'temp'
+      ? <path d="M13 2a3 3 0 0 1 3 3v9a5 5 0 1 1-6 0V5a3 3 0 0 1 3-3zM1 19q3-3 6 0M19 19q3-3 6 0" />
+      : <path d="M3 3h13v18H3zM16 9h4v8a2 2 0 0 0 2 2 2 2 0 0 0 2-2V8l-3-3M6 8h7" />}
+  </g>
+);
+
+/** Coolant left, fuel right, curved to follow the panel. */
+export const EdgeGauges = ({ coolantFrac, fuelFrac, fillerSide = 'left' }) => {
+  const render = (which, frac) => {
+    const marks = edgeGaugeMarks(which);
+    const isTemp = which === 'left';
+    const alarm = isTemp ? frac > 0.86 : frac < 0.15;
+    const g = EDGE_GAUGES[which];
+    const known = Number.isFinite(frac);
+    return (
+      <g key={which}>
+        {marks.map((m, i) => {
+          let col;
+          if (m.danger) col = alarm ? COLORS.redHot : '#5a1a20';
+          else if (!known) col = '#1e1e26';
+          else col = m.fillAt <= frac + 1e-9 ? COLORS.white : '#1e1e26';
+          return (
+            <line key={i} x1={m.x1} y1={m.y1} x2={m.x2} y2={m.y2}
+              stroke={col} strokeWidth="6.5" strokeLinecap="round" />
+          );
+        })}
+        <text x={g.p0.x + 24 * g.side} y={g.p0.y - 14} fontFamily={FONT_UI} fontSize="18"
+          fontWeight="500" textAnchor="middle" fill={isTemp ? COLORS.redHot : COLORS.dim}>
+          {isTemp ? 'H' : 'F'}
+        </text>
+        <text x={g.p2.x + 24 * g.side} y={g.p2.y + 24} fontFamily={FONT_UI} fontSize="18"
+          fontWeight="500" textAnchor="middle" fill={isTemp ? COLORS.dim : COLORS.redHot}>
+          {isTemp ? 'C' : 'E'}
+        </text>
+        <GaugeIcon x={g.p2.x + 40 * g.side} y={g.p2.y + 50} kind={isTemp ? 'temp' : 'fuel'} />
+        {!isTemp && (
+          /* Which side the filler is on - read at exactly the moment
+           * you need to know. Wrong is worse than absent. */
+          <path d={fillerSide === 'left'
+            ? `M ${g.p2.x + 40 * g.side - 24} ${g.p2.y + 43} l -10 7 l 10 7 z`
+            : `M ${g.p2.x + 40 * g.side + 24} ${g.p2.y + 43} l 10 7 l -10 7 z`}
+          fill={COLORS.dim} />
+        )}
+      </g>
+    );
+  };
+  return <g>{[render('left', coolantFrac), render('right', fuelFrac)]}</g>;
+};
+
+/* ---------------------------------------------------------------- */
+
+const DASH = '- - - -';
+
+export const TripBlock = ({ cx, cy, w = 300, range, avg, odo }) => (
+  <g>
+    {[['Range', range], ['Avg. fuel', avg]].map(([k, v], i) => (
+      <g key={k}>
+        <text x={cx - w / 2} y={cy - 30 + i * 26} fontFamily={FONT_UI} fontSize="17" fill={COLORS.label}>{k}</text>
+        <text x={cx + w / 2} y={cy - 30 + i * 26} fontFamily={FONT_NUM} fontSize="19"
+          textAnchor="end" fill={COLORS.value}>{v || DASH}</text>
+      </g>
+    ))}
+    <rect x={cx - w / 2} y={cy + 14} width={w} height="9" rx="4" fill="#15161d" />
+    <text x={cx - w / 2} y={cy + 44} fontFamily={FONT_UI} fontSize="13" fill={COLORS.dim}>0</text>
+    <text x={cx} y={cy + 44} fontFamily={FONT_UI} fontSize="13" textAnchor="middle" fill={COLORS.dim}>45</text>
+    <text x={cx + w / 2} y={cy + 44} fontFamily={FONT_UI} fontSize="13" textAnchor="end" fill={COLORS.dim}>90</text>
+    <text x={cx - w / 2} y={cy + 68} fontFamily={FONT_UI} fontSize="17" fill={COLORS.label}>Odometer</text>
+    <text x={cx + w / 2} y={cy + 68} fontFamily={FONT_NUM} fontSize="19" textAnchor="end" fill={COLORS.value}>{odo || DASH}</text>
+  </g>
+);
+
+export const MediaSlot = ({ cx, cy, track }) => (
+  <g>
+    {track ? (
+      <>
+        <text x={cx} y={cy} fontFamily={FONT_UI} fontSize="19" fontWeight="500"
+          textAnchor="middle" fill={COLORS.value}>{track.title}</text>
+        <text x={cx} y={cy + 24} fontFamily={FONT_UI} fontSize="16" textAnchor="middle" fill={COLORS.label}>{track.artist}</text>
+      </>
+    ) : (
+      <>
+        <rect x={cx - 15} y={cy - 40} width="30" height="46" rx="4" fill="none"
+          stroke={COLORS.dim} strokeWidth="2.2" />
+        <line x1={cx - 6} y1={cy - 1} x2={cx + 6} y2={cy - 1} stroke={COLORS.dim} strokeWidth="2.2" />
+        <text x={cx} y={cy + 32} fontFamily={FONT_UI} fontSize="18" textAnchor="middle" fill={COLORS.label}>
+          No device connected
+        </text>
+      </>
+    )}
+  </g>
+);
+
+/** Engine data, two columns by three. Dashes where no sender exists. */
+export const DataGrid = ({ x = 760, y = 526, items }) => (
+  <g>
+    {items.map((it, i) => {
+      const col = i % 2;
+      const row = Math.floor(i / 2);
+      const gx = x + col * 260;
+      const gy = y + row * 54;
+      return (
+        <g key={it.key}>
+          <circle cx={gx - 44} cy={gy - 7} r="11" fill="none" stroke={COLORS.label} strokeWidth="1.8" />
+          <text x={gx - 44} y={gy - 2} fontFamily={FONT_UI} fontSize="12" textAnchor="middle" fill={COLORS.label}>
+            {it.badge}
+          </text>
+          <text x={gx + 56} y={gy} fontFamily={FONT_NUM} fontSize="26" fontWeight="900"
+            textAnchor="end" fill={COLORS.value}>{it.value}</text>
+          <text x={gx + 62} y={gy} fontFamily={FONT_UI} fontSize="15" fill={COLORS.label}>{it.unit}</text>
+        </g>
+      );
+    })}
+  </g>
+);
+
+export const LowerZone = ({ children }) => {
+  const dividers = useMemo(() => [660, 1270], []);
+  return (
+    <g>
+      <rect x="250" y="470" width="1420" height="216" fill="url(#cl-dots)" mask="url(#cl-lowerfade)" />
+      {dividers.map((x) => (
+        <line key={x} x1={x} y1="492" x2={x} y2="648" stroke="#20212b" strokeWidth="2" />
+      ))}
+      {children}
+    </g>
+  );
+};

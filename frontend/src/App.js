@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
 import { ThemeProvider } from './contexts/ThemeContext';
 import { VehicleDataProvider } from './contexts/VehicleDataContext';
@@ -6,6 +6,7 @@ import { SettingsProvider, useSettings } from './contexts/SettingsContext';
 import { useCanvasScale } from './hooks/useCanvasScale';
 import { BootSequence } from './components/hmi/BootSequence';
 import { Dashboard } from './components/hmi/Dashboard';
+import Hybrid from './cluster/layouts/Hybrid';
 import { SettingsPanel } from './components/hmi/SettingsTab';
 import { Toaster } from './components/ui/sonner';
 import './App.css';
@@ -14,6 +15,25 @@ const HMIApp = () => {
   const [isBooting, setIsBooting] = useState(true);
   const [showSettings, setShowSettings] = useState(false);
   const { settings } = useSettings();
+
+  // ?cluster=hybrid picks the new SVG cluster. Read once: changing it
+  // means reloading, which is the right amount of ceremony for
+  // swapping the instrument you are driving behind.
+  const clusterProfile = useMemo(() => {
+    if (typeof window === 'undefined') return 'classic';
+    return new URLSearchParams(window.location.search).get('cluster') || 'classic';
+  }, []);
+
+  // One clock for the whole cluster, ticking once a minute rather than
+  // once a frame.
+  const [clock, setClock] = useState(() => new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
+  useEffect(() => {
+    const id = setInterval(
+      () => setClock(new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })),
+      20000,
+    );
+    return () => clearInterval(id);
+  }, []);
 
   const canvasWidth = settings.canvas_width;
   const canvasHeight = settings.canvas_height;
@@ -76,9 +96,17 @@ const HMIApp = () => {
         <BootSequence onComplete={handleBootComplete} />
       )}
 
-      {/* Main Dashboard */}
+      {/* Main Dashboard.
+        *
+        * The cluster profile is chosen by ?cluster= on the URL for now.
+        * Deliberately not a setting yet: the new layouts have never run
+        * on the panel, and a setting that can strand you on a broken
+        * dash after a reboot is worse than a query string you can edit.
+        * It becomes a setting once it has earned it. */}
       {!isBooting && (
-        <Dashboard onOpenSettings={() => setShowSettings(true)} />
+        clusterProfile === 'hybrid'
+          ? <Hybrid clock={clock} />
+          : <Dashboard onOpenSettings={() => setShowSettings(true)} />
       )}
 
       {/* Settings Panel (Modal) */}
