@@ -97,10 +97,10 @@ sudo rm -f /etc/apt/sources.list.d/mongodb-org-*.list || true
 
 ensure_valid_system_time
 
-echo -e "${YELLOW}[1/6] Updating system packages...${NC}"
+echo -e "${YELLOW}[1/7] Updating system packages...${NC}"
 sudo apt update && sudo apt upgrade -y
 
-echo -e "${YELLOW}[2/6] Installing system dependencies...${NC}"
+echo -e "${YELLOW}[2/7] Installing system dependencies...${NC}"
 sudo apt install -y \
     python3 \
     python3-pip \
@@ -118,7 +118,8 @@ sudo apt install -y \
     openbox \
     git \
     curl \
-    can-utils
+    can-utils \
+    x11vnc
 
 # MongoDB is gone, and so is everything that installed it.
 #
@@ -134,11 +135,82 @@ sudo apt install -y \
 # mongo:7 in a container. On a car computer. For a database nothing
 # queries.
 #
-# Steps are renumbered 1-6 below.
+# Steps are renumbered below.
+
+
+# ---------------------------------------------------------------------
+# X display configuration.
+#
+# Raspberry Pi OS Lite ships no X configuration, because it ships no X.
+# The Desktop image carries both of the files written here. That is the
+# whole reason a desktop-based install "just worked" for months and the
+# first Lite build came up to a blinking cursor with nothing behind it.
+# ---------------------------------------------------------------------
+install_display_config() {
+    sudo mkdir -p /etc/X11/xorg.conf.d
+
+    # ---- which driver owns the screen ----
+    #
+    # Xorg probes both fbdev and modesetting on a Pi 5. fbdev takes the
+    # primary screen and then dies, because with more than one
+    # framebuffer device present it demands an explicit BusID:
+    #
+    #   (EE) Cannot run in framebuffer mode. Please specify busIDs
+    #        for all framebuffer devices
+    #
+    # By then frank-display has already conflicted getty off tty1, so
+    # nothing owns the console either: the panel sits on a blinking
+    # cursor and the logs are the only clue.
+    #
+    # Raspberry Pi OS Desktop ships exactly this file. Which driver to
+    # match depends on how the panel is wired - vc4 for HDMI, and the
+    # RP1 drivers when the display hangs off DSI, DPI or composite on a
+    # Pi 5. This is the same test Raspberry Pi's own tooling makes.
+    local ident=vc4 matchdrv=vc4
+    if ls /dev/dri/by-path/ 2>/dev/null | grep -qE '(vec|dsi|dpi)-card'; then
+        ident=rp1
+        matchdrv='rp1-vec|rp1-dsi|rp1-dpi'
+    fi
+    sudo tee /etc/X11/xorg.conf.d/99-v3d.conf > /dev/null <<EOF
+Section "OutputClass"
+    Identifier "$ident"
+    MatchDriver "$matchdrv"
+    Driver "modesetting"
+    Option "PrimaryGPU" "true"
+EndSection
+EOF
+    echo -e "  ${GREEN}Xorg primary GPU: $ident${NC}"
+
+    # ---- never blank ----
+    #
+    # Xorg's default blanking timeout is ten minutes. On an instrument
+    # cluster that means going dark in the middle of a drive, which is
+    # a safety problem rather than an inconvenience.
+    #
+    # Disabling the DPMS extension outright means nothing can switch it
+    # back on later. Zeroing the timeouts is the backstop in case the
+    # extension line is ignored.
+    sudo tee /etc/X11/xorg.conf.d/10-blanking.conf > /dev/null <<'EOF'
+Section "Extensions"
+    Option "DPMS" "Disable"
+EndSection
+
+Section "ServerFlags"
+    Option "BlankTime" "0"
+    Option "StandbyTime" "0"
+    Option "SuspendTime" "0"
+    Option "OffTime" "0"
+EndSection
+EOF
+    echo -e "  ${GREEN}Screen blanking and DPMS disabled${NC}"
+}
+
+echo -e "${YELLOW}[3/7] Configuring the X display...${NC}"
+install_display_config
 
 
 # Setup Python virtual environment
-echo -e "${YELLOW}[3/6] Setting up Python backend...${NC}"
+echo -e "${YELLOW}[4/7] Setting up Python backend...${NC}"
 cd "$PROJECT_DIR/backend"
 
 python3 -m venv venv
@@ -172,7 +244,7 @@ fi
 deactivate
 
 # Setup frontend
-echo -e "${YELLOW}[4/6] Setting up React frontend...${NC}"
+echo -e "${YELLOW}[5/7] Setting up React frontend...${NC}"
 cd "$PROJECT_DIR/frontend"
 
 # Abort early if merge-conflict markers exist. These cause opaque JSX parse
@@ -237,7 +309,7 @@ chmod +x "$PROJECT_DIR/scripts/stop.sh"
 chmod +x "$PROJECT_DIR/scripts/status.sh"
 
 # Create systemd services
-echo -e "${YELLOW}[5/6] Installing systemd services...${NC}"
+echo -e "${YELLOW}[6/7] Installing systemd services...${NC}"
 
 # Units that exist as real files in the repo are substituted, not
 # generated, so they can be reviewed in a diff and read in the garage.
@@ -276,6 +348,24 @@ install_unit "$PROJECT_DIR/scripts/frank-display.service" frank-display.service
 install_unit "$PROJECT_DIR/scripts/frank-backend.service" frank-backend.service
 install_unit "$PROJECT_DIR/scripts/frank-frontend.service" frank-frontend.service
 
+# VNC. Installed but deliberately NOT enabled below.
+#
+# Being able to see the panel from another machine is close to
+# essential while the dash is on a bench and the monitor is shared.
+# But a VNC server coming up by itself on the computer wired into a
+# car is the owner's decision, not this script's - so the unit is put
+# in place ready to go and left switched off.
+#
+#   sudo systemctl enable --now frank-vnc   to turn it on
+#
+# It needs a password file first, which only the owner can create:
+#
+#   mkdir -p ~/.vnc && x11vnc -storepasswd
+#
+# Note x11vnc truncates that password to 8 characters and the session
+# is unencrypted, so keep it to the LAN and never forward port 5900.
+install_unit "$PROJECT_DIR/scripts/frank-vnc.service" frank-vnc.service
+
 # Enable services
 sudo systemctl daemon-reload
 sudo systemctl enable frank-can.service
@@ -284,7 +374,7 @@ sudo systemctl enable frank-backend.service
 sudo systemctl enable frank-frontend.service
 sudo systemctl enable frank-kiosk.service
 
-echo -e "${YELLOW}[6/6] Verifying install...${NC}"
+echo -e "${YELLOW}[7/7] Verifying install...${NC}"
 
 # Ownership check. A build run under sudo leaves root-owned files in
 # build/, and the next ordinary build fails with EACCES while serve
@@ -314,6 +404,15 @@ echo "  2. Boot splash  -> sudo ./scripts/setup_boot_splash.sh"
 echo "  3. Android Auto -> sudo ./scripts/install_openauto.sh"
 echo ""
 echo -e "${YELLOW}Before the dash goes in the car:${NC}"
-echo "  set SIGNAL_SOURCE=hondata_can in backend/.env, or it will show"
+echo "  set SIGNAL_SOURCE=auto in backend/.env, or it will show"
 echo "  simulated data that looks like a perfectly healthy engine."
+echo ""
+echo "  'auto' simulates on a bench and hands the dash to CAN for good"
+echo "  the moment a real frame decodes - it never goes back. Use"
+echo "  'hondata_can' only to prove a wiring fault: with no ECU"
+echo "  talking it shows nothing at all, by design."
+echo ""
+echo "  Optional, for viewing the panel from another machine:"
+echo "    mkdir -p ~/.vnc && x11vnc -storepasswd"
+echo "    sudo systemctl enable --now frank-vnc"
 echo ""

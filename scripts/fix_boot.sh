@@ -376,18 +376,29 @@ if [ -f /etc/rc.local ]; then
     fi
 fi
 
-# For X11: disable DPMS
-XINITRC="$REAL_HOME/.xinitrc"
-if [ ! -f "$XINITRC" ] || ! grep -q "xset s off" "$XINITRC"; then
-    cat >> "$XINITRC" << 'EOF'
-xset s off
-xset -dpms
-xset s noblank
-EOF
-    chown "$REAL_USER:$REAL_USER" "$XINITRC"
-fi
+# X11 blanking is NOT handled here, and used to be - wrongly.
+#
+# This block appended "xset s off / -dpms / s noblank" to ~/.xinitrc
+# and reported success. That file is never read. frank-display.service
+# starts X with
+#
+#     xinit /usr/bin/openbox-session -- :0 -nolisten tcp vt1
+#
+# and when xinit is given an explicit client program it ignores
+# .xinitrc entirely. So the dash still blanked after ten minutes while
+# this script claimed to have fixed it, which is worse than not having
+# tried: anyone reading the output would stop looking.
+#
+# It is handled properly in setup_pi.sh now, by
+# /etc/X11/xorg.conf.d/10-blanking.conf, which the X server reads
+# whatever starts it. Check it with:
+#
+#     DISPLAY=:0 xset q | grep -A3 -i "screen saver\|dpms"
+#
+# You want "timeout: 0" and "Server does not have the DPMS Extension".
 
-echo -e "  ${GREEN}Screen blanking disabled${NC}"
+echo -e "  ${GREEN}Console blanking disabled${NC}"
+echo -e "  ${YELLOW}X11 blanking is handled by setup_pi.sh, not here${NC}"
 echo ""
 
 # ─── Summary ───
