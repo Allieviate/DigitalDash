@@ -88,15 +88,27 @@ head2 "signal source"
 ENV_FILE="$REPO_DIR/backend/.env"
 if [ ! -f "$ENV_FILE" ]; then
     skip "backend/.env not present; the backend will default to 'simulation'.
-        For the car this must say:  SIGNAL_SOURCE=hondata_can"
+        For the car:  SIGNAL_SOURCE=auto   (or hondata_can to require CAN)"
 else
     SRC="$(grep -E '^[[:space:]]*SIGNAL_SOURCE=' "$ENV_FILE" | tail -1 | cut -d= -f2- | tr -d '"'"'"' \t\r')"
     case "${SRC:-}" in
         hondata_can|can)
             pass "SIGNAL_SOURCE=$SRC" ;;
+        auto|can_or_sim|hondata_can_or_sim)
+            # The latching source, and the right answer for a car that
+            # is still being built. It runs the simulator until a real
+            # frame decodes and then CAN owns the dash permanently - it
+            # cannot fall back, which is the property that matters.
+            #
+            # This used to fail here, which pushed people toward
+            # hondata_can. On a bench with no engine that shows a dash
+            # of dashes, so the dash cannot be proven before it goes in
+            # the car. Failing the safe option is how you get talked
+            # into the unsafe one.
+            pass "SIGNAL_SOURCE=$SRC (latching: simulator until CAN is heard, then CAN permanently)" ;;
         replay|candump)
             bad "SIGNAL_SOURCE=$SRC - this Pi would replay a LOG FILE, not the engine.
-        Fix:  set SIGNAL_SOURCE=hondata_can in backend/.env" ;;
+        Fix:  set SIGNAL_SOURCE=auto in backend/.env" ;;
         simulation|simulator|sim|"")
             bad "SIGNAL_SOURCE='${SRC:-unset}' - the dash would show a simulated
         engine while the real one runs. Fix: SIGNAL_SOURCE=hondata_can" ;;
