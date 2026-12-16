@@ -21,9 +21,6 @@ Environment=HOME=__HOME__
 
 # -display :0    the kiosk session, not a new virtual one. A second X
 #                server would show an empty desktop rather than the dash.
-# -auth guess    finds the Xauthority for :0. The session comes from
-#                xinit rather than a display manager, so it is not where
-#                RealVNC and friends expect to find it.
 # -forever       keep serving after a viewer disconnects, instead of
 #                exiting on the first hangup.
 # -shared        more than one viewer at a time.
@@ -35,9 +32,30 @@ Environment=HOME=__HOME__
 # But DAMAGE is only unreliable under a compositor, and openbox does
 # not composite - so here it would just burn CPU on a Pi that is also
 # driving the dash. Add it only if the view actually freezes.
+#
+# Deliberately NO -auth flag either, and that one took a while to find.
+#
+# This used to say "-auth guess", on the theory that the session had an
+# Xauthority somewhere a display manager would not have put it. It has
+# none at all. frank-display.service runs
+#
+#     xinit /usr/bin/openbox-session -- :0 -nolisten tcp vt1
+#
+# with no -auth argument of its own, so the X server comes up with no
+# authority file and accepts any local client without a cookie.
+#
+# That is why Chromium connected happily while this unit died five
+# times in a row with:
+#
+#     xauth: file /home/<user>/.Xauthority does not exist
+#     -auth guess: failed for display=':0'
+#
+# Chromium never asks for a cookie; -auth guess refuses to start
+# without finding one. With no cookie in existence, asking for it is
+# fatal and asking for nothing works. If frank-display is ever changed
+# to start X with a real -auth file, this flag has to come back.
 ExecStart=/usr/bin/x11vnc \
     -display :0 \
-    -auth guess \
     -forever \
     -shared \
     -rfbport 5900 \
