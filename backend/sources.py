@@ -359,12 +359,27 @@ class HondataCanSource(DecodedCanSource):
     REOPEN_BACKOFF_START = 1.0
     REOPEN_BACKOFF_MAX = 10.0
 
+    # How often to repeat an open failure that has not changed.
+    #
+    # The retry itself stays on its 10 second backoff - the dash should
+    # pick CAN up the moment it appears, and that is cheap. What does
+    # not need repeating is the log line.
+    #
+    # Running on a bench with no HAT fitted, this produced three lines
+    # every ten seconds: around 26,000 journal lines a day, written to
+    # an SD card that has to survive years in a car. Flash wears by
+    # writes, and a log that repeats itself is not telling you anything
+    # the first line did not.
+    ERROR_REPEAT_AFTER = 300.0
+
     def __init__(self, channel: str = "can0", batch_limit: int = 32):
         super().__init__()
         self.channel = channel
         self.batch_limit = batch_limit
         self.bus = None
         self._reopen_delay = self.REOPEN_BACKOFF_START
+        self._last_error_logged = 0.0
+        self._errors_suppressed = 0
 
     def _open(self) -> None:
         """Open the bus. Raises if the interface is not up."""
@@ -388,17 +403,44 @@ class HondataCanSource(DecodedCanSource):
             await asyncio.to_thread(self._open)
         except Exception as exc:
             self.bus = None
-            self.last_error = f"{type(exc).__name__}: {exc}"
-            logger.error(
-                "Signal source: cannot open %s (%s). Is the interface up? "
-                "Try: sudo ip link set %s up type can bitrate 500000 restart-ms 100",
-                self.channel,
-                self.last_error,
-                self.channel,
-            )
+            error = f"{type(exc).__name__}: {exc}"
+            now = time.monotonic()
+
+            # A different error is always news. The same one is not, so
+            # repeat it at most every ERROR_REPEAT_AFTER seconds and say
+            # how many attempts it stood for, which keeps the fact that
+            # it is still trying visible without the line-per-attempt.
+            changed = error != self.last_error
+            due = (now - self._last_error_logged) >= self.ERROR_REPEAT_AFTER
+            self.last_error = error
+
+            if changed or due:
+                suffix = ""
+                if self._errors_suppressed:
+                    suffix = (
+                        f" [{self._errors_suppressed} further attempts since the"
+                        " last message, still retrying]"
+                    )
+                logger.error(
+                    "Signal source: cannot open %s (%s). Is the interface up? "
+                    "Try: sudo ip link set %s up type can bitrate 500000 "
+                    "restart-ms 100%s",
+                    self.channel,
+                    error,
+                    self.channel,
+                    suffix,
+                )
+                self._last_error_logged = now
+                self._errors_suppressed = 0
+            else:
+                self._errors_suppressed += 1
             return False
 
         self.last_error = None
+        # Reset, so a failure after a good open is reported at once
+        # rather than being swallowed by the previous outage's window.
+        self._errors_suppressed = 0
+        self._last_error_logged = 0.0
         self._reopen_delay = self.REOPEN_BACKOFF_START
         logger.info("Signal source: hondata_can on %s (receive only)", self.channel)
         return True
