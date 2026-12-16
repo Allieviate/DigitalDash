@@ -97,10 +97,10 @@ sudo rm -f /etc/apt/sources.list.d/mongodb-org-*.list || true
 
 ensure_valid_system_time
 
-echo -e "${YELLOW}[1/7] Updating system packages...${NC}"
+echo -e "${YELLOW}[1/6] Updating system packages...${NC}"
 sudo apt update && sudo apt upgrade -y
 
-echo -e "${YELLOW}[2/7] Installing system dependencies...${NC}"
+echo -e "${YELLOW}[2/6] Installing system dependencies...${NC}"
 sudo apt install -y \
     python3 \
     python3-pip \
@@ -120,132 +120,25 @@ sudo apt install -y \
     curl \
     can-utils
 
-install_mongodb_docker_fallback() {
-    echo -e "${YELLOW}Falling back to Docker-based MongoDB due apt repository signature/policy issues...${NC}"
+# MongoDB is gone, and so is everything that installed it.
+#
+# It was replaced by the JSON device store (backend/device_store.py)
+# some time ago, and every reference left in the backend is a comment
+# saying so. This script never caught up: it still installed mongodb,
+# and when the distribution had no package it added MongoDB's own apt
+# repository - whose SHA1-signed key Trixie rejects. That poisoned
+# `apt update` for everything, which is how `apt install x11vnc` once
+# failed for reasons that had nothing to do with x11vnc.
+#
+# When that failed too, it fell back to installing Docker and running
+# mongo:7 in a container. On a car computer. For a database nothing
+# queries.
+#
+# Steps are renumbered 1-6 below.
 
-    sudo apt install -y docker.io
-    sudo systemctl enable docker
-    sudo systemctl start docker
-
-    if ! sudo docker image inspect mongo:7 >/dev/null 2>&1; then
-        sudo docker pull mongo:7
-    fi
-
-    if sudo docker ps -a --format '{{.Names}}' | grep -q '^frank-mongodb$'; then
-        sudo docker start frank-mongodb >/dev/null
-    else
-        sudo mkdir -p /var/lib/frank-mongodb
-        sudo docker run -d --name frank-mongodb --restart unless-stopped -p 27017:27017 -v /var/lib/frank-mongodb:/data/db mongo:7 >/dev/null
-    fi
-
-    echo -e "${GREEN}MongoDB is running via Docker container 'frank-mongodb'.${NC}"
-}
-
-start_mongodb_runtime() {
-    if systemctl list-unit-files | grep -q '^mongod\.service'; then
-        sudo systemctl enable mongod
-        sudo systemctl start mongod
-        return
-    fi
-
-    if systemctl list-unit-files | grep -q '^mongodb\.service'; then
-        sudo systemctl enable mongodb
-        sudo systemctl start mongodb
-        return
-    fi
-
-    if command -v docker >/dev/null 2>&1 && sudo docker ps -a --format '{{.Names}}' | grep -q '^frank-mongodb$'; then
-        sudo systemctl enable docker || true
-        sudo systemctl start docker || true
-        sudo docker start frank-mongodb >/dev/null || true
-        return
-    fi
-
-    echo -e "${YELLOW}MongoDB runtime service/container not found after install. Please check installation logs.${NC}"
-}
-
-install_mongodb() {
-    echo -e "${YELLOW}Installing MongoDB...${NC}"
-
-    ensure_valid_system_time
-
-    # MongoDB does not always publish Release metadata for newest Debian codenames
-    # (e.g. trixie) immediately. Fall back to a known-good codename when needed.
-    pick_mongodb_repo_codename() {
-        local detected_codename="$1"
-        local fallback_codename="bookworm"
-
-        case "$detected_codename" in
-            bullseye|bookworm)
-                echo "$detected_codename"
-                ;;
-            *)
-                echo -e "${YELLOW}MongoDB repo does not currently publish '$detected_codename'. Falling back to '$fallback_codename'.${NC}" >&2
-                echo "$fallback_codename"
-                ;;
-        esac
-    }
-
-    has_install_candidate() {
-        local package_name="$1"
-        local candidate
-        candidate="$(apt-cache policy "$package_name" 2>/dev/null | awk '/Candidate:/ {print $2}')"
-        [[ -n "$candidate" && "$candidate" != "(none)" ]]
-    }
-
-    if has_install_candidate mongodb; then
-        sudo apt install -y mongodb
-        return
-    fi
-
-    if has_install_candidate mongodb-server; then
-        sudo apt install -y mongodb-server
-        return
-    fi
-
-    echo -e "${YELLOW}MongoDB package not available in default repo. Installing mongodb-org...${NC}"
-
-    # Add MongoDB official repository for Debian
-    if [ ! -f /usr/share/keyrings/mongodb-server-7.0.gpg ]; then
-        curl -fsSL https://pgp.mongodb.com/server-7.0.asc | sudo gpg -o /usr/share/keyrings/mongodb-server-7.0.gpg --dearmor
-    fi
-
-    CODENAME="$(. /etc/os-release && echo ${VERSION_CODENAME})"
-    REPO_CODENAME="$(pick_mongodb_repo_codename "$CODENAME")"
-    ARCH="$(dpkg --print-architecture)"
-
-    # Clean up stale/bad mongodb list files from previous attempts.
-    sudo rm -f /etc/apt/sources.list.d/mongodb-org-*.list
-
-    echo "deb [ arch=${ARCH} signed-by=/usr/share/keyrings/mongodb-server-7.0.gpg ] https://repo.mongodb.org/apt/debian ${REPO_CODENAME}/mongodb-org/7.0 main" | sudo tee /etc/apt/sources.list.d/mongodb-org-7.0.list > /dev/null
-
-    local apt_log
-    apt_log="$(mktemp)"
-
-    if ! sudo apt update 2> >(tee "$apt_log" >&2); then
-        if grep -Eqi "SHA1 is not considered secure|repository .* is not signed|OpenPGP signature verification failed" "$apt_log"; then
-            rm -f "$apt_log"
-            install_mongodb_docker_fallback
-            return
-        fi
-
-        rm -f "$apt_log"
-        echo -e "${RED}Failed to refresh package metadata for MongoDB repository.${NC}"
-        exit 1
-    fi
-
-    rm -f "$apt_log"
-    sudo apt install -y mongodb-org
-}
-
-install_mongodb
-
-# Start MongoDB
-echo -e "${YELLOW}[3/7] Starting MongoDB service...${NC}"
-start_mongodb_runtime
 
 # Setup Python virtual environment
-echo -e "${YELLOW}[4/7] Setting up Python backend...${NC}"
+echo -e "${YELLOW}[3/6] Setting up Python backend...${NC}"
 cd "$PROJECT_DIR/backend"
 
 python3 -m venv venv
@@ -257,8 +150,6 @@ pip install -r requirements.txt
 # Create .env file if not exists
 if [ ! -f .env ]; then
     cat > .env << 'EOF'
-MONGO_URL=mongodb://localhost:27017
-DB_NAME=frank_hmi
 CORS_ORIGINS=*
 
 # Which source feeds the gauges.
@@ -281,7 +172,7 @@ fi
 deactivate
 
 # Setup frontend
-echo -e "${YELLOW}[5/7] Setting up React frontend...${NC}"
+echo -e "${YELLOW}[4/6] Setting up React frontend...${NC}"
 cd "$PROJECT_DIR/frontend"
 
 # Abort early if merge-conflict markers exist. These cause opaque JSX parse
@@ -346,7 +237,7 @@ chmod +x "$PROJECT_DIR/scripts/stop.sh"
 chmod +x "$PROJECT_DIR/scripts/status.sh"
 
 # Create systemd services
-echo -e "${YELLOW}[6/7] Installing systemd services...${NC}"
+echo -e "${YELLOW}[5/6] Installing systemd services...${NC}"
 
 # Units that exist as real files in the repo are substituted, not
 # generated, so they can be reviewed in a diff and read in the garage.
@@ -393,7 +284,7 @@ sudo systemctl enable frank-backend.service
 sudo systemctl enable frank-frontend.service
 sudo systemctl enable frank-kiosk.service
 
-echo -e "${YELLOW}[7/7] Verifying install...${NC}"
+echo -e "${YELLOW}[6/6] Verifying install...${NC}"
 
 # Ownership check. A build run under sudo leaves root-owned files in
 # build/, and the next ordinary build fails with EACCES while serve
