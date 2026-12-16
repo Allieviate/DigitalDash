@@ -108,6 +108,59 @@ export const AVAILABILITY = {
 };
 
 /**
+ * Which availability a signal has, given a /api/source-status payload.
+ *
+ * Pure, and exported so it can be tested without standing up the
+ * provider, a websocket and an HTTP poll. It was a closure before, it
+ * had no tests, and it shipped a bug that blanked the entire dash.
+ *
+ * @param {object|null} sourceStatus  the raw payload
+ * @param {Set<string>|null} liveFields  source.live_fields, as a Set
+ * @param {string} signalKey  the signal being asked about
+ */
+export const availabilityOf = (sourceStatus, liveFields, signalKey) => {
+  if (!sourceStatus?.source) return AVAILABILITY.UNKNOWN;
+
+  const source = sourceStatus.source;
+  if (!source.implemented) return AVAILABILITY.UNAVAILABLE;
+
+  // Freshness gates everything below it.
+  //
+  // Two cases this catches, both of which used to read as healthy.
+  // If nothing has ever arrived - a CAN interface that is down -
+  // the signals object still holds the backend's model defaults,
+  // which are a plausible idling engine. And if frames arrived and
+  // then stopped - ignition off, connector shaken loose - the
+  // values freeze at their last reading while live_fields still
+  // lists every field that was ever seen, because it accumulates
+  // and is never cleared.
+  //
+  // In both cases what is on screen is not measurement.
+  if (!sourceStatus.fresh) return AVAILABILITY.UNAVAILABLE;
+
+  // Two different sources simulate, and they say so differently.
+  //
+  // SimulatorSource is named 'simulation' and inherits the base
+  // status(), which reports no mode at all. LatchingCanSource keeps
+  // its own name - 'hondata_can_or_sim' - and reports mode
+  // 'simulation' until the first real frame latches it.
+  //
+  // This used to test the name alone. The moment the Pi was switched
+  // to SIGNAL_SOURCE=auto the name stopped matching, every signal
+  // fell through to the live_fields test below, live_fields is an
+  // empty (but truthy) Set before the latch - so every gauge on the
+  // dash reported "no source" while the simulator was actively
+  // driving it. Tach dark, speed dashed, on a dash whose whole
+  // premise is that dashes mean something.
+  if (source.name === 'simulation' || source.mode === 'simulation') {
+    return AVAILABILITY.SIMULATED;
+  }
+
+  if (!liveFields) return AVAILABILITY.UNKNOWN;
+  return liveFields.has(signalKey) ? AVAILABILITY.LIVE : AVAILABILITY.UNAVAILABLE;
+};
+
+/**
  * Work out where the websocket lives.
  *
  * This is the bug that made the dash read OFFLINE while data was
@@ -339,28 +392,7 @@ export const VehicleDataProvider = ({ children }) => {
   }, [sourceStatus]);
 
   const availabilityFor = useCallback(
-    (signalKey) => {
-      if (!sourceStatus?.source) return AVAILABILITY.UNKNOWN;
-      if (!sourceStatus.source.implemented) return AVAILABILITY.UNAVAILABLE;
-
-      // Freshness gates everything below it.
-      //
-      // Two cases this catches, both of which used to read as healthy.
-      // If nothing has ever arrived - a CAN interface that is down -
-      // the signals object still holds the backend's model defaults,
-      // which are a plausible idling engine. And if frames arrived and
-      // then stopped - ignition off, connector shaken loose - the
-      // values freeze at their last reading while live_fields still
-      // lists every field that was ever seen, because it accumulates
-      // and is never cleared.
-      //
-      // In both cases what is on screen is not measurement.
-      if (!sourceStatus.fresh) return AVAILABILITY.UNAVAILABLE;
-
-      if (sourceStatus.source.name === 'simulation') return AVAILABILITY.SIMULATED;
-      if (!liveFields) return AVAILABILITY.UNKNOWN;
-      return liveFields.has(signalKey) ? AVAILABILITY.LIVE : AVAILABILITY.UNAVAILABLE;
-    },
+    (signalKey) => availabilityOf(sourceStatus, liveFields, signalKey),
     [liveFields, sourceStatus],
   );
 
