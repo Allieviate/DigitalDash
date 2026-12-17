@@ -103,6 +103,41 @@ img {
 }
 
 /* PS3 Breathing Animation - Normal (subtle gray) */
+/* The valley bloom, breathing.
+ *
+ * 4.5s because that is roughly a calm breath. The swing has to be
+ * findable if you look for it and invisible if you are driving, so
+ * this is a small overlay fading in and out over a bloom that stays
+ * put - the core brightens while the outer halo holds steady.
+ *
+ * It is a SMALL overlay for a measured reason. Breathing the whole
+ * 1180x572 bloom was tried first and cost real frames: at 6x CPU
+ * throttle it took the cluster from 59 fps with 4 dropped frames to
+ * 53 fps with 48. Opacity on an SVG element inside a clipPath cannot
+ * be handed to the compositor, so every frame repaints that entire
+ * gradient. will-change made it worse, not better - 50.7 fps - and
+ * quantising with steps() did nothing reliable.
+ *
+ * Shrinking the animated element to 600x300 recovered most of it:
+ * 58 fps, 13-24 dropped frames, across repeated A/B/A runs. Repaint
+ * cost scales with area, and almost none of the effect lives in the
+ * outer two thirds of the glow. */
+@keyframes cluster-bloom-breathe {
+  0%, 100% { opacity: 0.08; }
+  50%      { opacity: 0.3; }
+}
+
+.cluster-bloom {
+  animation: cluster-bloom-breathe 4.5s ease-in-out infinite;
+}
+
+/* Respect a system setting that asks for less motion. The dash is
+ * not a web page, but someone sensitive to motion should not have to
+ * choose between that and their instruments. */
+@media (prefers-reduced-motion: reduce) {
+  .cluster-bloom { animation: none; opacity: 0.93; }
+}
+
 @keyframes breathe {
   0%, 100% {
     opacity: 0.24;
