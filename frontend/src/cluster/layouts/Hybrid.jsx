@@ -45,21 +45,47 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
   const speedEl = useRef(null);
   const railEl = useRef(null);
 
+  // Every signal gets its availability asked for alongside its value.
+  //
+  // Number.isFinite() is not the same question. It asks whether there
+  // is a number; availability asks whether the number means anything.
+  // Those come apart in the case that matters most: CAN latches, the
+  // car is running, and then the bus stops - ignition off, a connector
+  // shaken loose on a bump. The backend keeps holding the last value
+  // it saw, so every one of these stays a perfectly finite number.
+  //
+  // Until this, the tach and the speedo went to dashes - they were the
+  // only two that asked - while the grid underneath carried on showing
+  // the last coolant, oil pressure, intake and throttle readings. A
+  // full set of plausible numbers for an engine that is not running,
+  // sitting right beside two gauges correctly reporting nothing.
+  //
+  // That is the honesty rule's own failure case, so it is worth being
+  // blunt about: a stale reading is a lie, and a confident one.
   const rpmLive = useSignalIsAvailable('rpm');
   const speedLive = useSignalIsAvailable('speed_mph');
+  const mapLive = useSignalIsAvailable('map_kpa');
+  const coolantLive = useSignalIsAvailable('coolant_temp_c');
+  const iatLive = useSignalIsAvailable('intake_air_temp_c');
+  const oilPsiLive = useSignalIsAvailable('oil_pressure_psi');
+  const tpsLive = useSignalIsAvailable('throttle_pct');
+  const fuelLive = useSignalIsAvailable('fuel_pct');
+  const gearLive = useSignalIsAvailable('gear');
+
   const mapKpa = useVehicleSignal('map_kpa');
   const coolantC = useVehicleSignal('coolant_temp_c');
   const iatC = useVehicleSignal('intake_air_temp_c');
   const oilPsi = useVehicleSignal('oil_pressure_psi');
   const tps = useVehicleSignal('throttle_pct');
   const fuelPct = useVehicleSignal('fuel_pct');
-  const gear = gearLabel(useVehicleSignal('gear'));
+  const gearRaw = useVehicleSignal('gear');
+  const gear = gearLive ? gearLabel(gearRaw) : gearLabel(undefined);
   const lampStates = useLampStates();
 
   // Refs so the animation loop sees current values without being
   // rebuilt every time one of them ticks.
-  const live = useRef({ rpmLive, speedLive, mapKpa });
-  live.current = { rpmLive, speedLive, mapKpa };
+  const live = useRef({ rpmLive, speedLive, mapLive, mapKpa });
+  live.current = { rpmLive, speedLive, mapLive, mapKpa };
 
   /* Static geometry. Built once and never rebuilt: identical element
    * references mean React skips this whole subtree on every later
@@ -77,7 +103,7 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
   ), []);
 
   const applyRpm = useCallback((rpm) => {
-    const { rpmLive: ok, mapKpa: map } = live.current;
+    const { rpmLive: ok, mapLive: mapOk, mapKpa: map } = live.current;
     const lit = ok ? cellsLit(rpm) : 0;
     const redFrom = redlineFromCell();
 
@@ -108,7 +134,10 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
     }
 
     if (railEl.current) {
-      const want = ok && isEconomical(rpm, map) ? COLORS.green : COLORS.rim;
+      // Both halves have to be real. The rail says 'you are using
+      // little fuel', which is a claim about load - rpm x MAP - so a
+      // stale MAP would turn it green on no evidence.
+      const want = ok && mapOk && isEconomical(rpm, map) ? COLORS.green : COLORS.rim;
       if (railEl.current.getAttribute('stroke') !== want) {
         railEl.current.setAttribute('stroke', want);
       }
@@ -125,16 +154,21 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
   useSmoothedSignal('rpm', applyRpm, { tau: 0.07, epsilon: 2 });
   useSmoothedSignal('speed_mph', applySpeed, { tau: 0.18, epsilon: 0.4 });
 
-  const coolantFrac = Number.isFinite(coolantC)
+  // NaN rather than 0 when unavailable: a coolant needle resting at
+  // cold is a reading, and we do not have one.
+  const coolantFrac = coolantLive && Number.isFinite(coolantC)
     ? Math.max(0, Math.min(1, (coolantC - 40) / 80)) : NaN;
 
   const grid = [
-    { key: 'ect', badge: 'C', value: cToF(coolantC) ?? DASH, unit: '°F' },
-    { key: 'iat', badge: 'I', value: cToF(iatC) ?? DASH, unit: '°F' },
+    { key: 'ect', badge: 'C', value: coolantLive ? (cToF(coolantC) ?? DASH) : DASH, unit: '°F' },
+    { key: 'iat', badge: 'I', value: iatLive ? (cToF(iatC) ?? DASH) : DASH, unit: '°F' },
+    // Oil temp has no sender fitted, so it is dashes by construction
+    // rather than by availability. If one is ever wired, this becomes
+    // a signal like its neighbours.
     { key: 'oilt', badge: 'OT', value: DASH, unit: '°F' },
-    { key: 'tps', badge: 'T', value: Number.isFinite(tps) ? Math.round(tps) : DASH, unit: '%' },
-    { key: 'oilp', badge: 'OP', value: Number.isFinite(oilPsi) ? Math.round(oilPsi) : DASH, unit: 'psi' },
-    { key: 'map', badge: 'B', value: Number.isFinite(mapKpa) ? Math.round(mapKpa) : DASH, unit: 'kPa' },
+    { key: 'tps', badge: 'T', value: tpsLive && Number.isFinite(tps) ? Math.round(tps) : DASH, unit: '%' },
+    { key: 'oilp', badge: 'OP', value: oilPsiLive && Number.isFinite(oilPsi) ? Math.round(oilPsi) : DASH, unit: 'psi' },
+    { key: 'map', badge: 'B', value: mapLive && Number.isFinite(mapKpa) ? Math.round(mapKpa) : DASH, unit: 'kPa' },
   ];
 
   return (
@@ -202,7 +236,11 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
       <LampBand y={28} states={lampStates} />
       <SettingsCog y={28} onOpen={onOpenSettings} />
 
-      <EdgeGauges coolantFrac={coolantFrac} fuelFrac={fuelPct} fillerSide="left" />
+      <EdgeGauges
+        coolantFrac={coolantFrac}
+        fuelFrac={fuelLive ? fuelPct : NaN}
+        fillerSide="left"
+      />
 
       <LowerZone>
         <MediaSlot cx={452} cy={532} track={null} />
