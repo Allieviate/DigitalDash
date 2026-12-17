@@ -13,6 +13,7 @@ from typing import List, Optional, Dict, Any
 from datetime import datetime, timezone
 
 from device_store import DeviceStore, default_store_path
+from odometer import Odometer, is_simulated
 from signals import (
     COOLANT_WARN_C,
     LAMP_TEST_FIELDS,
@@ -61,6 +62,7 @@ SIGNAL_SOURCE = os.environ.get('SIGNAL_SOURCE', 'simulation')
 
 snapshot = SignalSnapshot()
 signal_source = create_source(SIGNAL_SOURCE)
+odometer = Odometer()
 _source_task: Optional[asyncio.Task] = None
 
 
@@ -71,6 +73,15 @@ async def lifespan(app: FastAPI):
     try:
         yield
     finally:
+        # Save before the loop is torn down. A clean stop - a service
+        # restart, a reboot, systemctl stop - must not cost miles. The
+        # only window left is power being cut without warning, and
+        # that one is bounded by SAVE_AFTER_MILES.
+        try:
+            odometer.flush()
+        except Exception:
+            logger.exception("Could not flush the odometer on shutdown")
+
         if _source_task is not None:
             _source_task.cancel()
             try:
@@ -140,6 +151,20 @@ async def root():
 async def get_vehicle_data():
     """Latest signals from whichever source is running."""
     return snapshot.get()
+
+@api_router.get("/odometer")
+async def get_odometer():
+    """Total distance travelled.
+
+    Not a sensor reading, so unlike the gauges it is always shown: the
+    mileage is recorded history, and losing the speed signal does not
+    make the miles already driven unknown.
+    """
+    return {
+        "miles": round(odometer.miles, 1),
+        "counting": not is_simulated(signal_source.status()),
+    }
+
 
 @api_router.get("/source-status")
 async def get_source_status():

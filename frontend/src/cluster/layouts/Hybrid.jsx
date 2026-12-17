@@ -8,6 +8,7 @@ import {
   Defs, LampBand, EdgeGauges, LowerZone, DataGrid, TripBlock, MediaSlot, SettingsCog,
 } from '../chrome';
 import { useSmoothedSignal } from '../useSmoothedSignal';
+import { useOdometer } from '../useOdometer';
 import { useLampStates } from '../useLampStates';
 import { useVehicleSignal, useSignalIsAvailable } from '../../contexts/VehicleDataContext';
 
@@ -143,6 +144,7 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
   const fuelPct = useVehicleSignal('fuel_pct');
   const gearRaw = useVehicleSignal('gear');
   const lampStates = useLampStates();
+  const odoMiles = useOdometer();
 
   const gearSlotEls = useRef([]);
   const prevGear = useRef(gearRaw);
@@ -447,7 +449,14 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
         <text x="452" y="634" fontFamily={FONT_NUM} fontSize="19" textAnchor="middle"
           fill={COLORS.value}>{clock}</text>
         <DataGrid items={grid} />
-        <TripBlock cx={1480} cy={548} />
+        {/* Whole miles, like a factory odometer, and shown even when
+            every gauge around it has dashed out - the mileage is
+            history, not a reading. */}
+        <TripBlock
+          cx={1480}
+          cy={548}
+          odo={Number.isFinite(odoMiles) ? Math.floor(odoMiles).toLocaleString() : null}
+        />
       </LowerZone>
     </svg>
   );
