@@ -5,7 +5,7 @@ import {
 } from '../geometry';
 import { COLORS, FONT_UI, FONT_NUM, cellColor } from '../theme';
 import {
-  Defs, LampBand, EdgeGauges, LowerZone, DataGrid, TripBlock, MediaSlot,
+  Defs, LampBand, EdgeGauges, LowerZone, DataGrid, TripBlock, MediaSlot, SettingsCog,
 } from '../chrome';
 import { useSmoothedSignal } from '../useSmoothedSignal';
 import { useLampStates } from '../useLampStates';
@@ -37,7 +37,7 @@ const gearLabel = (g) => {
  * animation loop; the component itself renders once and then holds
  * still. See useSmoothedSignal for why.
  */
-const Hybrid = ({ mode = '+R', clock = '' }) => {
+const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
   const cellEls = useRef([]);
   const cellColors = useRef([]);
   const shiftEls = useRef([]);
@@ -200,6 +200,7 @@ const Hybrid = ({ mode = '+R', clock = '' }) => {
       </g>
 
       <LampBand y={28} states={lampStates} />
+      <SettingsCog y={28} onOpen={onOpenSettings} />
 
       <EdgeGauges coolantFrac={coolantFrac} fuelFrac={fuelPct} fillerSide="left" />
 

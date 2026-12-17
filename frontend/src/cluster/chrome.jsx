@@ -277,3 +277,61 @@ export const LowerZone = ({ children }) => {
     </g>
   );
 };
+
+/* ---------------------------------------------------------------- */
+
+/**
+ * The settings cog. Fixed slot, every layout draws it.
+ *
+ * Same guarantee as the lamp band and for the same reason: it is
+ * pinned to the panel, not to the layout. A cluster that forgot to
+ * draw it would be one you could switch *to* and not out of, short of
+ * editing the URL - which is exactly the trap this exists to close.
+ *
+ * Mirrors the lamp band's left margin (44px from the edge), so it sits
+ * where the band would continue rather than looking dropped in.
+ *
+ * The visible icon is small; the touch target is not. 64px on this
+ * panel is about 9.7mm, which is a finger. The drawn cog is roughly
+ * 4mm, which is not - a hit area that matches the artwork would be
+ * missable from a driving position, and that is the one place a miss
+ * costs attention.
+ */
+export const SettingsCog = ({ x = 1876, y = 28, onOpen }) => {
+  const r = 9;
+  const tooth = 3.5;
+  const teeth = [0, 45, 90, 135, 180, 225, 270, 315];
+  return (
+    <g>
+      <g transform={`translate(${x},${y})`} opacity="0.8" pointerEvents="none">
+        {teeth.map((a) => (
+          <rect
+            key={a}
+            x={-1.8}
+            y={-(r + tooth)}
+            width={3.6}
+            height={tooth}
+            rx={1}
+            fill={COLORS.white}
+            transform={`rotate(${a})`}
+          />
+        ))}
+        <circle r={r} fill="none" stroke={COLORS.white} strokeWidth="2.4" />
+        <circle r={3} fill={COLORS.white} />
+      </g>
+
+      {/* Hit area last, so it sits above the artwork. fill="transparent"
+        * rather than "none" - none is invisible to pointer events. */}
+      <rect
+        x={x - 32}
+        y={y - 32}
+        width="64"
+        height="64"
+        fill="transparent"
+        style={{ cursor: 'pointer' }}
+        onClick={onOpen}
+        data-testid="settings-cog"
+      />
+    </g>
+  );
+};
