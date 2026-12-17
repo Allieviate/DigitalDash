@@ -252,8 +252,28 @@ export const DataGrid = ({ x = 760, y = 526, items }) => (
       const gy = y + row * 54;
       return (
         <g key={it.key}>
-          <circle cx={gx - 44} cy={gy - 7} r="11" fill="none" stroke={COLORS.label} strokeWidth="1.8" />
-          <text x={gx - 44} y={gy - 2} fontFamily={FONT_UI} fontSize="12" textAnchor="middle" fill={COLORS.label}>
+          {/* A pill, not a circle.
+            *
+            * These were single letters in rings: C, I, OT, T, OP, B.
+            * Two problems. C is coolant or Celsius depending on who is
+            * reading, and OT and OP are one glyph apart for oil
+            * temperature and oil pressure - which are not quantities
+            * to confuse at a glance.
+            *
+            * The names used now are the ones KPro prints against these
+            * same channels in a datalog, which is where they will have
+            * been read a hundred times before they are read here. They
+            * were already the grid's internal keys; only the display
+            * was abbreviating them away.
+            *
+            * Three letters do not fit inside an 11px ring, hence the
+            * pill. */}
+          <rect
+            x={gx - 58} y={gy - 18} width="46" height="22" rx="5"
+            fill="none" stroke={COLORS.label} strokeWidth="1.4"
+          />
+          <text x={gx - 35} y={gy - 2} fontFamily={FONT_UI} fontSize="12"
+            letterSpacing="0.5" textAnchor="middle" fill={COLORS.label}>
             {it.badge}
           </text>
           <text x={gx + 56} y={gy} fontFamily={FONT_NUM} fontSize="26" fontWeight="900"
