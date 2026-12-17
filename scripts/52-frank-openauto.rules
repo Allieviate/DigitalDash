@@ -1,0 +1,52 @@
+# FRANK - start Android Auto when a phone is plugged in.
+#
+# Separate from 51-android.rules, which only grants permissions. That
+# file answers "may this device be opened"; this one answers "should
+# anything happen when it appears".
+#
+# Why this exists at all: autoapp exits when the phone is unplugged,
+# so nothing is listening the next time you plug in. Starting it at
+# boot instead would park a full-screen "Waiting for device" window on
+# top of the instrument cluster for the whole drive.
+#
+# SYSTEMD_WANTS rather than RUN+="/bin/systemctl start". RUN is meant
+# for short synchronous commands and udev kills what it spawns; a
+# Wants= edge from the device unit is the supported way to say "this
+# device should bring up that service".
+#
+# The dependency is deliberately one-directional. When the device goes
+# away the device unit deactivates, but Wants= does not stop what it
+# wanted - which matters more than it looks, because the Android Auto
+# handshake *is* a disconnect: the phone drops its normal identity and
+# re-enumerates in accessory mode as 18d1:2d0x. A rule that stopped
+# the service on removal would kill autoapp halfway through the switch
+# it had just asked for.
+#
+# Vendor ids match 51-android.rules. A phone not listed there will not
+# have permission to be opened anyway, so there is nothing to gain by
+# starting the service for it.
+
+# Google (Pixel) - also the accessory-mode id every phone switches to
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="18d1", TAG+="systemd", ENV{SYSTEMD_WANTS}+="frank-openauto.service"
+# Samsung
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="04e8", TAG+="systemd", ENV{SYSTEMD_WANTS}+="frank-openauto.service"
+# OnePlus
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="2a70", TAG+="systemd", ENV{SYSTEMD_WANTS}+="frank-openauto.service"
+# Xiaomi
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="2717", TAG+="systemd", ENV{SYSTEMD_WANTS}+="frank-openauto.service"
+# Huawei
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="12d1", TAG+="systemd", ENV{SYSTEMD_WANTS}+="frank-openauto.service"
+# Motorola
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="22b8", TAG+="systemd", ENV{SYSTEMD_WANTS}+="frank-openauto.service"
+# Sony
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="0fce", TAG+="systemd", ENV{SYSTEMD_WANTS}+="frank-openauto.service"
+# HTC
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="0bb4", TAG+="systemd", ENV{SYSTEMD_WANTS}+="frank-openauto.service"
+# LG
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="1004", TAG+="systemd", ENV{SYSTEMD_WANTS}+="frank-openauto.service"
+# OPPO / Realme
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="22d9", TAG+="systemd", ENV{SYSTEMD_WANTS}+="frank-openauto.service"
+# Nokia
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="0421", TAG+="systemd", ENV{SYSTEMD_WANTS}+="frank-openauto.service"
+# Nothing Phone
+ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="2970", TAG+="systemd", ENV{SYSTEMD_WANTS}+="frank-openauto.service"
