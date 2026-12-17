@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { Smartphone, Trash2, Usb, Bluetooth, RefreshCw, Loader2 } from 'lucide-react';
 
-const API_URL = process.env.REACT_APP_BACKEND_URL || '';
+import { API_URL } from '../../apiUrl';
 
 export default function SavedDevicesTab() {
   const [devices, setDevices] = useState([]);

@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Wifi, Bluetooth, Volume2, Smartphone, Loader2 } from 'lucide-react';
 import { useSettings } from '../../contexts/SettingsContext';
 
-const API_URL = process.env.REACT_APP_BACKEND_URL || '';
+import { API_URL } from '../../apiUrl';
 
 // ── Shared style constants ────────────────────────────────────────────────────
 

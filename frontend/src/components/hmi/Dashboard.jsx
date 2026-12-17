@@ -9,7 +9,7 @@ import EditModeLegend from './EditModeLegend';
 import { useLayoutStore } from '../../hooks/useLayoutStore';
 import { Settings, Activity, Pencil } from 'lucide-react';
 
-const API_URL = process.env.REACT_APP_BACKEND_URL || '';
+import { API_URL } from '../../apiUrl';
 
 const GRID_SIZES = [0, 20, 40];
 
