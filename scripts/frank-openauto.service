@@ -24,19 +24,26 @@ PAMName=login
 
 ExecStart=/usr/local/bin/openauto-launcher
 
-# on-failure, NOT always, and for a reason specific to this unit.
+# No restart at all. udev owns the lifecycle of this unit.
 #
-# autoapp exits when the phone is unplugged. Under Restart=always
-# systemd would bring it straight back, and a restarted autoapp draws
-# its full-screen "Waiting for device" window on :0 - directly on top
-# of the instrument cluster. Unplugging your phone would permanently
-# cover your gauges with a splash screen.
+# This was Restart=on-failure, on the reasoning that an unplug is a
+# clean exit and a crash deserves a retry. On the Pi, unplugging the
+# phone put the "Waiting for device" splash straight back over the
+# instrument cluster - so autoapp exits non-zero when the phone drops,
+# and on-failure is indistinguishable from always for the one case
+# that actually happens.
 #
-# So a clean exit stays exited, the dash comes back, and the udev rule
-# in 52-frank-openauto.rules starts it again the next time a phone
-# appears. A crash still gets retried, which is what on-failure is for.
-Restart=on-failure
-RestartSec=3
+# That is not a setting worth tuning. A head unit has no business
+# drawing anything over a driver's gauges while no phone is attached,
+# and the only exit code that matters here is the one nobody can
+# predict from the source.
+#
+# So: udev starts this when a phone appears and stops it when the
+# Android Auto session ends. Nothing else starts it, and nothing
+# restarts it behind udev's back. If autoapp dies mid-drive, the dash
+# comes back - which is the right failure - and replugging the phone
+# starts it again.
+Restart=no
 
 [Install]
 # Deliberately not enabled by install_openauto.sh.
