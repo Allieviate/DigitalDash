@@ -1,4 +1,4 @@
-from fastapi import FastAPI, APIRouter, WebSocket, WebSocketDisconnect, HTTPException
+from fastapi import FastAPI, APIRouter, Request, WebSocket, WebSocketDisconnect, HTTPException
 from dotenv import load_dotenv
 from starlette.middleware.cors import CORSMiddleware
 import os
@@ -13,6 +13,7 @@ from typing import List, Optional, Dict, Any
 from datetime import datetime, timezone
 
 from device_store import DeviceStore, default_store_path
+from navigation import navigation
 from odometer import Odometer, is_simulated
 from signals import (
     COOLANT_WARN_C,
@@ -164,6 +165,85 @@ async def get_odometer():
         "miles": round(odometer.miles, 1),
         "counting": not is_simulated(signal_source.status()),
     }
+
+
+LOOPBACK = {"127.0.0.1", "::1", "localhost"}
+
+
+def require_loopback(request: Request) -> None:
+    """Guidance may only be posted from this machine.
+
+    The backend answers on the LAN - that is how the panel reaches it -
+    so without this, anything on the network could put a turn arrow on
+    the dash of a moving car. OpenAuto runs on the Pi, so loopback
+    costs it nothing.
+    """
+    host = request.client.host if request.client else None
+    if host not in LOOPBACK:
+        raise HTTPException(status_code=403, detail="navigation is local-only")
+
+
+class NavStatusIn(BaseModel):
+    status: int
+
+
+class NavTurnIn(BaseModel):
+    maneuver_type: int
+    maneuver_direction: int = 0
+    street_name: str = ""
+    roundabout_exit: int = 0
+
+
+class NavDistanceIn(BaseModel):
+    meters: int
+    seconds: int = 0
+    unit: int = 0
+
+
+@api_router.get("/navigation")
+async def get_navigation():
+    """Turn-by-turn from Android Auto, or nothing.
+
+    Assembled from three separate event streams, and expires on its
+    own if they stop - see navigation.py. A turn arrow that outlives
+    its turn is worse than no turn arrow.
+    """
+    return navigation.snapshot()
+
+
+@api_router.post("/navigation/status")
+async def post_nav_status(body: NavStatusIn, request: Request):
+    require_loopback(request)
+    navigation.on_status(body.status)
+    return {"status": "ok"}
+
+
+@api_router.post("/navigation/turn")
+async def post_nav_turn(body: NavTurnIn, request: Request):
+    require_loopback(request)
+    navigation.on_turn(
+        maneuver_type=body.maneuver_type,
+        maneuver_direction=body.maneuver_direction,
+        street_name=body.street_name,
+        roundabout_exit=body.roundabout_exit,
+    )
+    return {"status": "ok"}
+
+
+@api_router.post("/navigation/distance")
+async def post_nav_distance(body: NavDistanceIn, request: Request):
+    require_loopback(request)
+    navigation.on_distance(meters=body.meters, seconds=body.seconds, unit=body.unit)
+    return {"status": "ok"}
+
+
+@api_router.post("/navigation/clear")
+async def post_nav_clear(request: Request):
+    """Phone unplugged. Drops guidance now rather than letting it
+    time out, since in this case we actually know."""
+    require_loopback(request)
+    navigation.clear()
+    return {"status": "ok"}
 
 
 @api_router.get("/source-status")

@@ -9,6 +9,8 @@ import {
 } from '../chrome';
 import { useSmoothedSignal } from '../useSmoothedSignal';
 import { useOdometer } from '../useOdometer';
+import { useNavigation } from '../useNavigation';
+import { NavGuidance } from '../NavGuidance';
 import { useLampStates } from '../useLampStates';
 import { useVehicleSignal, useSignalIsAvailable } from '../../contexts/VehicleDataContext';
 
@@ -145,6 +147,7 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
   const gearRaw = useVehicleSignal('gear');
   const lampStates = useLampStates();
   const odoMiles = useOdometer();
+  const nav = useNavigation();
 
   const gearSlotEls = useRef([]);
   const prevGear = useRef(gearRaw);
@@ -449,7 +452,14 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
       />
 
       <LowerZone>
-        <MediaSlot cx={452} cy={532} track={null} />
+        {/* Navigation takes this slot while it has something to
+            say, and gives it straight back when it does not. Both
+            are "what is my phone doing", and a turn beats a track -
+            which is also what every factory cluster does with the
+            same square of glass. */}
+        {nav && nav.guidance
+          ? <NavGuidance cx={452} cy={532} nav={nav} />
+          : <MediaSlot cx={452} cy={532} track={null} />}
         <text x="452" y="634" fontFamily={FONT_NUM} fontSize="19" textAnchor="middle"
           fill={COLORS.value}>{clock}</text>
         <DataGrid items={grid} />
