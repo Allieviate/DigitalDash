@@ -221,6 +221,8 @@ apt-get install -y \
     libboost-all-dev \
     libusb-1.0-0-dev \
     libssl-dev \
+    libprotobuf-dev \
+    protobuf-compiler \
     libglib2.0-dev \
     libqt5multimedia5 \
     libqt5multimedia5-plugins \
@@ -332,7 +334,7 @@ else
     rm -rf build 2>/dev/null || true
     mkdir -p build && cd build
     
-    # Build with C++17 (required for protobuf FetchContent on modern compilers)
+    # C++17 for the Boost and protobuf headers on modern compilers.
     cmake .. \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_CXX_STANDARD=17
@@ -342,28 +344,27 @@ else
     make install
     ldconfig
     
-    # ── Copy protobuf headers from FetchContent build ──
-    # aasdk uses CMake FetchContent to download and compile protobuf.
-    # The generated headers need to be available for openauto to find.
-    echo -e "${YELLOW}Copying protobuf headers for openauto...${NC}"
-    
-    PROTO_SRC_DIRS=(
-        "/opt/openauto/aasdk/build/_deps/protobuf-src/src/google"
-        "/opt/openauto/aasdk/build/_deps/protobuf-src/third_party/utf8_range"
-    )
-    
-    for proto_dir in "${PROTO_SRC_DIRS[@]}"; do
-        if [ -d "$proto_dir" ]; then
-            cp -r "$proto_dir" /usr/local/include/ 2>/dev/null || true
-            echo -e "${GREEN}Copied: $proto_dir${NC}"
-        fi
-    done
-    
-    # Also copy the generated protobuf libraries if they exist
-    if [ -d "/opt/openauto/aasdk/build/_deps/protobuf-build" ]; then
-        find /opt/openauto/aasdk/build/_deps/protobuf-build -name "*.a" -exec cp {} /usr/local/lib/ \; 2>/dev/null || true
-    fi
-    
+    # There used to be a block here that copied protobuf headers out
+    # of aasdk/build/_deps/protobuf-src/, on the stated grounds that
+    # "aasdk uses CMake FetchContent to download and compile
+    # protobuf."
+    #
+    # It does not. openDsh/aasdk calls find_package(Protobuf REQUIRED)
+    # in both CMakeLists, and its own Debian packaging lists
+    # libprotobuf-dev as a dependency. There is no FetchContent
+    # anywhere in it, so _deps/ never existed and that block copied
+    # nothing, every time, in silence.
+    #
+    # What it masked was that protobuf was never installed at all -
+    # which is why a clean machine failed at cmake with
+    #
+    #   Could NOT find Protobuf (missing: Protobuf_LIBRARIES
+    #   Protobuf_INCLUDE_DIR)
+    #
+    # libprotobuf-dev and protobuf-compiler are in step 1 now. Debian
+    # trixie ships 3.21, which is the era aasdk was written for and
+    # predates protobuf's abseil dependency, so this needs no
+    # source build and no pinning.
     ldconfig
 fi
 
