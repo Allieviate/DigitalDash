@@ -29,51 +29,68 @@ const gearLabel = (g) => {
   return String(g);
 };
 
-/* The shift animation.
+/* The shift animation: a strip of gears that slams sideways.
  *
- * The number punches outward and settles back, white going up and red
- * coming down. Supercar clusters do this and it is worth having for a
- * plain reason: a gear number that simply swaps glyphs is a change you
- * can miss, and a shift is one of the few things on this dash you
- * genuinely want confirmed without looking straight at it. Motion in
- * the periphery is noticed; a changed digit is not.
+ * The whole row moves right to left on an upshift, so the next gear
+ * arrives in the centre and the one you just left slides out. The
+ * numbers either side are ghosts - barely there at rest, and only
+ * really visible as they move. That is the point of them: they make
+ * the motion legible without ever competing with the gear you are in.
  *
- * SHIFT_MS is short on purpose. Long enough to register, over before
- * the next shift in a quick run through the gears.
+ * Why a strip rather than a glyph that swaps: a shift is one of the
+ * few things on this dash you want confirmed without looking straight
+ * at it, and travel across the periphery is noticed where a changed
+ * digit is not.
+ *
+ * SHIFT_MS is short and the easing is brutal on purpose. The number
+ * covers most of the distance almost at once and then stops dead,
+ * which is what reads as a slam. A symmetrical ease glides, and a
+ * glide is the opposite of the thing wanted here.
  */
-const SHIFT_MS = 260;
-const SHIFT_SCALE_UP = 1.26;
-const SHIFT_SCALE_DOWN = 1.16;
+const SHIFT_MS = 170;
 
-/* Where the gear glyph sits, so it scales about its own middle rather
- * than the corner of the panel.
+/* Gears the strip can show: reverse, neutral, then forward gears.
+ * A six-speed that is really a five just never reaches the last slot. */
+const GEAR_SLOTS = [-1, 0, 1, 2, 3, 4, 5, 6];
+const GEAR_LABELS = { '-1': 'R', 0: 'N' };
+
+/* Tight and faint, because there is not much room. +R sits at x=1688
+ * and the fuel gauge starts at 1856, so a wide pitch walks a ghost
+ * straight into both - the first attempt put a 3 directly under the
+ * +R label.
  *
- * Measured per shift instead of hard-coded, because the text is
- * anchored at its right edge: a 1 is narrower than a 4, so the centre
- * moves with the glyph. A fixed origin punches each number slightly
- * off-axis, which is the kind of thing that looks wrong without
- * showing you why.
- *
- * getBBox forces a layout read, so it happens once when the shift
- * starts and never inside the frame loop.
- *
- * Done by hand as translate/scale/translate rather than the tidier
- * transform-box: fill-box with transform-origin: center. If that pair
- * is not honoured the glyph scales about the SVG origin and leaves the
- * screen, which is a poor way to find out on a dashboard. */
-const gearCentre = (el) => {
-  try {
-    const b = el.getBBox();
-    if (b.width > 0) return [b.x + b.width / 2, b.y + b.height / 2];
-  } catch {
-    /* getBBox throws if the element is not rendered yet. */
-  }
-  return [1630, 283];
+ * The ghosts earn their place only while the strip is moving, and
+ * slotOpacity brightens them as they approach the centre. At rest
+ * they are meant to be findable rather than readable: enough to say
+ * there is a strip here, not enough to compete with the gear you are
+ * actually in. */
+const GEAR_PITCH = 84;
+const GHOST_SCALE = 0.33;
+const GHOST_OPACITY = 0.07;
+
+/* The strip's centre, where the active gear comes to rest. Fixed
+ * rather than measured: every slot is anchored middle, so unlike the
+ * old right-anchored single glyph the centre does not move with the
+ * width of the numeral. */
+const GEAR_CX = 1630;
+const GEAR_CY = 283;
+
+const gearSlotX = (i) => GEAR_CX + (i - GEAR_SLOTS.indexOf(0)) * GEAR_PITCH;
+const gearSlotLabel = (g) => (g in GEAR_LABELS ? GEAR_LABELS[g] : String(g));
+
+/* Hard out. Most of the travel happens in the first fifth of the time
+ * and then it arrives and stops. */
+const easeSlam = (u) => (u >= 1 ? 1 : 1 - 2 ** (-11 * u));
+
+/* How present a slot is, by its distance from the centre in slots.
+ * Ghosts fade to nothing by two slots out, so nothing ever reaches
+ * the mode label or the fuel gauge at a visible opacity. */
+const slotOpacity = (d) => {
+  if (d <= 1) return GHOST_OPACITY + (1 - GHOST_OPACITY) * (1 - d) ** 2;
+  if (d >= 2) return 0;
+  return GHOST_OPACITY * (2 - d);
 };
-
-/* Fast out, slow in. The punch should look like it was struck rather
- * than eased into. */
-const easeOut = (u) => 1 - (1 - u) ** 3;
+const slotScale = (d) => (d >= 1 ? GHOST_SCALE : GHOST_SCALE + (1 - GHOST_SCALE) * (1 - d));
 
 /**
  * The S2000 crescent over an FL5 valley.
@@ -125,12 +142,60 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
   const tps = useVehicleSignal('throttle_pct');
   const fuelPct = useVehicleSignal('fuel_pct');
   const gearRaw = useVehicleSignal('gear');
-  const gear = gearLive ? gearLabel(gearRaw) : gearLabel(undefined);
   const lampStates = useLampStates();
 
-  const gearEl = useRef(null);
+  const gearSlotEls = useRef([]);
   const prevGear = useRef(gearRaw);
   const shiftFrame = useRef(null);
+
+  /* Paint the strip at a fractional slot position.
+   *
+   * Fractional because mid-slam the strip sits between two gears, and
+   * both neighbours have to be lit correctly for the travel to read.
+   * Only slots within two of centre are touched; the rest were set to
+   * nothing once and stay there. */
+  /* Cached, the same way the crescent's cell colours are.
+   *
+   * Without this the strip wrote opacity, transform and fill to every
+   * slot in range on every frame of every shift - about 150 attribute
+   * writes a second with the simulator rowing through the gears, and
+   * enough to cost real frames under throttle. opacity and transform
+   * genuinely change each frame while it moves; fill does not, and
+   * slots sitting at zero do not need telling twice. */
+  const slotState = useRef([]);
+
+  const paintStrip = useCallback((pos, flash) => {
+    /* 1.75 rather than 2.2: slotOpacity is already under 0.02 by
+     * then, so the extra pair of slots was being painted to no
+     * visible end. */
+    const dx = -(pos - GEAR_SLOTS.indexOf(0)) * GEAR_PITCH;
+
+    for (let i = 0; i < GEAR_SLOTS.length; i += 1) {
+      const el = gearSlotEls.current[i];
+      if (!el) continue;
+      const cache = slotState.current[i] || (slotState.current[i] = {});
+      const d = Math.abs(i - pos);
+
+      if (d >= 1.75) {
+        if (cache.o !== '0') {
+          el.setAttribute('opacity', '0');
+          cache.o = '0';
+        }
+        continue;
+      }
+
+      const x = gearSlotX(i);
+      const sc = slotScale(d);
+      const o = slotOpacity(d).toFixed(3);
+      const tr = `translate(${dx.toFixed(2)} 0) translate(${x} ${GEAR_CY}) `
+        + `scale(${sc.toFixed(3)}) translate(${-x} ${-GEAR_CY})`;
+      const fill = flash && d < 0.5 ? flash : COLORS.white;
+
+      if (cache.o !== o) { el.setAttribute('opacity', o); cache.o = o; }
+      if (cache.t !== tr) { el.setAttribute('transform', tr); cache.t = tr; }
+      if (cache.f !== fill) { el.setAttribute('fill', fill); cache.f = fill; }
+    }
+  }, []);
 
   /* Runs only while a shift is settling, then stops.
    *
@@ -142,42 +207,41 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
     const from = prevGear.current;
     prevGear.current = gearRaw;
 
-    const el = gearEl.current;
-    if (!el) return undefined;
-    if (!gearLive || !Number.isFinite(gearRaw) || !Number.isFinite(from)) return undefined;
-    if (gearRaw === from) return undefined;
+    const toIdx = GEAR_SLOTS.indexOf(gearRaw);
+    const fromIdx = GEAR_SLOTS.indexOf(from);
 
-    const up = gearRaw > from;
-    const peak = up ? SHIFT_SCALE_UP : SHIFT_SCALE_DOWN;
-    const flash = up ? COLORS.white : COLORS.red;
-    const [cx, cy] = gearCentre(el);
+    /* No signal, or a gear this strip has no slot for: park it on
+     * neutral's position with everything ghosted and leave it. */
+    if (!gearLive || toIdx < 0) {
+      paintStrip(GEAR_SLOTS.indexOf(0), null);
+      for (const el of gearSlotEls.current) {
+        if (el) el.setAttribute('opacity', '0');
+      }
+      return undefined;
+    }
+
+    if (fromIdx < 0 || fromIdx === toIdx) {
+      paintStrip(toIdx, null);
+      return undefined;
+    }
+
+    /* White going up, red coming down - the one piece kept from the
+     * old single-glyph version, because direction is worth knowing at
+     * a glance and colour carries it without costing a pixel. */
+    const flash = gearRaw > from ? COLORS.white : COLORS.red;
     const start = performance.now();
 
     if (shiftFrame.current !== null) cancelAnimationFrame(shiftFrame.current);
 
     const step = (now) => {
       const u = Math.min(1, (now - start) / SHIFT_MS);
-      const e = easeOut(u);
-      const scale = peak + (1 - peak) * e;
-
-      /* No filter anywhere in here. The component this grew out of
-       * animated a drop-shadow from 30px to 0, which is the worst
-       * thing to ask the Pi's V3D for: the filter is re-rendered
-       * every frame of the animation. Scale and colour read as the
-       * same gesture and cost a transform. */
-      el.setAttribute(
-        'transform',
-        `translate(${cx} ${cy}) scale(${scale.toFixed(4)}) `
-        + `translate(${-cx} ${-cy})`,
-      );
-      el.setAttribute('fill', u < 1 ? flash : COLORS.white);
+      const pos = fromIdx + (toIdx - fromIdx) * easeSlam(u);
+      paintStrip(pos, u < 1 ? flash : null);
 
       if (u < 1) {
         shiftFrame.current = requestAnimationFrame(step);
       } else {
-        /* Settle exactly, rather than at 0.9997 of the way. */
-        el.removeAttribute('transform');
-        el.setAttribute('fill', COLORS.white);
+        paintStrip(toIdx, null);
         shiftFrame.current = null;
       }
     };
@@ -187,13 +251,12 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
       if (shiftFrame.current !== null) {
         cancelAnimationFrame(shiftFrame.current);
         shiftFrame.current = null;
-        /* Unmounting or shifting again mid-animation must not leave
-         * the glyph parked at 1.2x in red. */
-        el.removeAttribute('transform');
-        el.setAttribute('fill', COLORS.white);
+        /* Shifting again mid-slam must not leave the strip parked
+         * between two gears. */
+        paintStrip(toIdx, null);
       }
     };
-  }, [gearRaw, gearLive]);
+  }, [gearRaw, gearLive, paintStrip]);
 
   // Refs so the animation loop sees current values without being
   // rebuilt every time one of them ticks.
@@ -339,8 +402,27 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
       <text x="960" y="446" fontFamily={FONT_UI} fontSize="33" fontWeight="500" letterSpacing="2"
         textAnchor="middle" fill={COLORS.white}>mph</text>
 
-      <text ref={gearEl} x="1664" y="322" fontFamily={FONT_NUM} fontSize="108"
-        fontWeight="900" textAnchor="end" fill={COLORS.white}>{gear}</text>
+      {/* The gear strip. Every slot is drawn once and never
+          re-rendered; the slam moves and fades them by attribute, the
+          same way the crescent's cells are driven. */}
+      <g>
+        {GEAR_SLOTS.map((g, i) => (
+          <text
+            key={g}
+            ref={(el) => { gearSlotEls.current[i] = el; }}
+            x={gearSlotX(i)}
+            y="322"
+            fontFamily={FONT_NUM}
+            fontSize="108"
+            fontWeight="900"
+            textAnchor="middle"
+            fill={COLORS.white}
+            opacity="0"
+          >
+            {gearSlotLabel(g)}
+          </text>
+        ))}
+      </g>
       <text x="1688" y="268" fontFamily={FONT_UI} fontSize="22" fontWeight="500" letterSpacing="2"
         fill={COLORS.red}>{mode}</text>
 
