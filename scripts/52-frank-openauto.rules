@@ -14,13 +14,23 @@
 # Wants= edge from the device unit is the supported way to say "this
 # device should bring up that service".
 #
-# The dependency is deliberately one-directional. When the device goes
-# away the device unit deactivates, but Wants= does not stop what it
-# wanted - which matters more than it looks, because the Android Auto
-# handshake *is* a disconnect: the phone drops its normal identity and
-# re-enumerates in accessory mode as 18d1:2d0x. A rule that stopped
-# the service on removal would kill autoapp halfway through the switch
-# it had just asked for.
+# Stopping it again is a separate rule, and the reason it has to be
+# separate is the whole subtlety here: the Android Auto handshake *is*
+# a disconnect. The phone drops its normal identity and re-enumerates
+# in accessory mode as 18d1:2d0x. So a blanket "stop on removal" rule
+# would kill autoapp halfway through the switch it had just asked for.
+#
+# The stop rules below therefore match only the accessory-mode product
+# ids. Losing one of those means the Android Auto session really has
+# ended, which is the only moment the splash screen should be allowed
+# to come down and the cluster to come back.
+#
+# They use ENV{} rather than ATTR{}: on a remove event the device is
+# already gone from sysfs, and these come from udev's own database.
+#
+# RUN+= rather than SYSTEMD_WANTS because there is no "wants-not" to
+# express a stop. --no-block keeps it to the short synchronous command
+# udev expects rather than something it would have to wait on.
 #
 # Vendor ids match 51-android.rules. A phone not listed there will not
 # have permission to be opened anyway, so there is nothing to gain by
@@ -50,3 +60,16 @@ ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="22d9", TAG+="systemd", ENV{SYS
 ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="0421", TAG+="systemd", ENV{SYSTEMD_WANTS}+="frank-openauto.service"
 # Nothing Phone
 ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="2970", TAG+="systemd", ENV{SYSTEMD_WANTS}+="frank-openauto.service"
+
+# ── Session over: bring the cluster back ──
+#
+# Accessory-mode ids only. 2d00 accessory, 2d01 +adb, 2d02 audio,
+# 2d03 audio+adb, 2d04 accessory+audio, 2d05 all three. Android Auto
+# uses 2d00 or 2d01 in practice; the rest are here so a phone that
+# negotiates differently still releases the screen.
+ACTION=="remove", SUBSYSTEM=="usb", ENV{ID_VENDOR_ID}=="18d1", ENV{ID_MODEL_ID}=="2d00", RUN+="/usr/bin/systemctl --no-block stop frank-openauto.service"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{ID_VENDOR_ID}=="18d1", ENV{ID_MODEL_ID}=="2d01", RUN+="/usr/bin/systemctl --no-block stop frank-openauto.service"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{ID_VENDOR_ID}=="18d1", ENV{ID_MODEL_ID}=="2d02", RUN+="/usr/bin/systemctl --no-block stop frank-openauto.service"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{ID_VENDOR_ID}=="18d1", ENV{ID_MODEL_ID}=="2d03", RUN+="/usr/bin/systemctl --no-block stop frank-openauto.service"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{ID_VENDOR_ID}=="18d1", ENV{ID_MODEL_ID}=="2d04", RUN+="/usr/bin/systemctl --no-block stop frank-openauto.service"
+ACTION=="remove", SUBSYSTEM=="usb", ENV{ID_VENDOR_ID}=="18d1", ENV{ID_MODEL_ID}=="2d05", RUN+="/usr/bin/systemctl --no-block stop frank-openauto.service"
