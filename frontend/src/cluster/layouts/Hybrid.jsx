@@ -435,8 +435,12 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
         ))}
       </g>
 
-      <LampBand y={28} states={lampStates} />
-      <SettingsCog y={28} onOpen={onOpenSettings} />
+      {/* 34, not 28: at 56px a lamp is 42px tall, and centred on 28
+          its top edge sat 7px from the panel edge where a bezel can
+          eat it. Nothing else lives here until the edge gauges at
+          y=196. */}
+      <LampBand y={34} states={lampStates} />
+      <SettingsCog y={34} onOpen={onOpenSettings} />
 
       <EdgeGauges
         coolantFrac={coolantFrac}

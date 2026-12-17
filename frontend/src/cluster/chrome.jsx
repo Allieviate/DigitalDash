@@ -187,10 +187,29 @@ const ICONS = {
   ),
 };
 
-export const Lamp = ({ x, y, icon, color }) => {
+/**
+ * How wide a lamp is drawn, in panel pixels.
+ *
+ * The panel is 1920px across 292.5mm, so 6.56px/mm: at the original
+ * 30px these were 4.6mm wide, and a production tell-tale is 9-11mm.
+ * They were less than half size, which is why they read as scribbles
+ * rather than as symbols - the drawings were fine, there just were
+ * not enough pixels to resolve them. 56px is 8.5mm.
+ *
+ * The icons are authored in a 30x22 box, so this is also the scale
+ * factor: stroke weight rides along with it, which is what wants to
+ * happen. Holding strokes at a fixed width while the symbol grows
+ * makes it spindly.
+ */
+export const LAMP_SIZE = 56;
+const LAMP_BOX = 30;
+
+export const Lamp = ({ x, y, icon, color, size = LAMP_SIZE }) => {
   const draw = ICONS[icon] || ICONS.mil;
+  const k = size / LAMP_BOX;
   return (
-    <g transform={`translate(${x - 15},${y - 11})`} stroke={color} fill="none"
+    <g transform={`translate(${x},${y}) scale(${k}) translate(-15,-11)`}
+      stroke={color} fill="none"
       strokeWidth="2.8" strokeLinejoin="round" strokeLinecap="round">
       {draw(color)}
     </g>
@@ -203,8 +222,15 @@ export const Lamp = ({ x, y, icon, color }) => {
  * Pinned to the panel, never to the layout - so switching profiles
  * cannot move a warning lamp. A lamp you have to hunt for is a lamp
  * that has already failed.
+ *
+ * Colour is ISO 2575's convention and comes from the lamp's severity
+ * rather than from the icon, so red means stop and amber means see
+ * to it, consistently, and a lamp added later inherits that instead
+ * of picking a colour for itself. An unlit lamp is near-black: dark
+ * is healthy, and the only thing on this panel that carries colour
+ * is a thing that means something.
  */
-export const LampBand = ({ y = 28, states }) => {
+export const LampBand = ({ y = 34, states }) => {
   const left = LAMP_CATALOGUE.slice(0, 4);
   const right = LAMP_CATALOGUE.slice(4);
   const colorFor = (lamp) => {
