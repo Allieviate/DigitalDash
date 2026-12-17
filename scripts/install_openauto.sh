@@ -98,21 +98,45 @@ if ls /etc/apt/sources.list.d/mongodb*.list 1>/dev/null 2>&1; then
     echo -e "${YELLOW}Disabled conflicting MongoDB repo files${NC}"
 fi
 
-# Clean ALL conflicting protobuf/abseil libraries from /usr/local
-# This is critical: stale headers cause runtime_version.h conflicts
-echo -e "${YELLOW}Cleaning conflicting protobuf/abseil libraries from /usr/local...${NC}"
-rm -rf /usr/local/include/google 2>/dev/null || true
-rm -rf /usr/local/include/absl 2>/dev/null || true
-rm -rf /usr/local/include/aap_protobuf 2>/dev/null || true
-rm -rf /usr/local/include/utf8_range 2>/dev/null || true
-rm -rf /usr/local/lib/cmake/protobuf 2>/dev/null || true
-rm -rf /usr/local/lib/cmake/absl 2>/dev/null || true
-rm -rf /usr/local/lib/cmake/utf8_range 2>/dev/null || true
-rm -f /usr/local/lib/libprotobuf* 2>/dev/null || true
-rm -f /usr/local/lib/libabsl* 2>/dev/null || true
-rm -f /usr/local/lib/libutf8* 2>/dev/null || true
-rm -f /usr/local/bin/protoc 2>/dev/null || true
-ldconfig
+# Move conflicting protobuf/abseil out of /usr/local.
+#
+# Stale headers here cause runtime_version.h conflicts, so the build
+# does need a clean /usr/local. But this used to be `rm -rf`, run
+# unconditionally on every invocation - so anything else on the Pi
+# that had installed protobuf from source was destroyed silently, by
+# a script the user ran to install a car stereo.
+#
+# Now it moves rather than deletes. The build gets the same clean
+# tree, and nothing is unrecoverable.
+PROTOBUF_BACKUP="/opt/frank-usrlocal-backup-$(date +%Y%m%d-%H%M%S)"
+stash_usrlocal() {
+    local p
+    local moved=0
+    for p in /usr/local/include/google /usr/local/include/absl \
+             /usr/local/include/aap_protobuf /usr/local/include/utf8_range \
+             /usr/local/lib/cmake/protobuf /usr/local/lib/cmake/absl \
+             /usr/local/lib/cmake/utf8_range /usr/local/bin/protoc \
+             /usr/local/lib/libprotobuf* /usr/local/lib/libabsl* \
+             /usr/local/lib/libutf8*; do
+        # The globs stay unexpanded when nothing matches, so test first.
+        [ -e "$p" ] || continue
+        if [ "$moved" -eq 0 ]; then
+            echo -e "${YELLOW}Moving conflicting protobuf/abseil out of /usr/local...${NC}"
+            mkdir -p "$PROTOBUF_BACKUP"
+            moved=1
+        fi
+        # Keep the tree shape so a restore is a straight copy back.
+        local dest="$PROTOBUF_BACKUP${p#/usr/local}"
+        mkdir -p "$(dirname "$dest")"
+        mv "$p" "$dest" 2>/dev/null || true
+    done
+    if [ "$moved" -eq 1 ]; then
+        echo -e "${GREEN}Moved to ${PROTOBUF_BACKUP}${NC}"
+        echo -e "${CYAN}  To put it back:  sudo cp -a ${PROTOBUF_BACKUP}/. /usr/local/ && sudo ldconfig${NC}"
+        ldconfig
+    fi
+}
+stash_usrlocal
 
 # Force rebuild: clean everything
 if [ "$FORCE_REBUILD" = true ]; then
@@ -125,16 +149,54 @@ if [ "$FORCE_REBUILD" = true ]; then
 fi
 
 # Increase swap for compilation (Pi 5 4GB can OOM during protobuf build)
+#
+# This runs under `set -e`, and the build OOMing is precisely the case
+# that aborts the script - which used to leave 2GB of swap in place
+# permanently, because the restore lived at step 7 and step 7 was
+# never reached. 2GB of swap on an SD card is a lot of write wear to
+# inherit from a failed install. A trap restores it on any exit.
+SWAP_RAISED=""
+SWAP_ORIGINAL=""
+
+restore_swap() {
+    # Deliberately always returns 0. This is called directly at step 7
+    # as well as from the trap, and the script runs under `set -e`: a
+    # non-zero return from the direct call would kill the install at
+    # the last moment, having done all the work.
+    case "$SWAP_RAISED" in
+        dphys)
+            # Put back whatever was there, rather than a number of our
+            # choosing: the size was the user's setting, not ours.
+            sed -i "s/CONF_SWAPSIZE=.*/CONF_SWAPSIZE=${SWAP_ORIGINAL:-100}/" /etc/dphys-swapfile
+            dphys-swapfile swapoff 2>/dev/null || true
+            dphys-swapfile setup 2>/dev/null || true
+            dphys-swapfile swapon 2>/dev/null || true
+            echo -e "${GREEN}Swap restored to ${SWAP_ORIGINAL:-100}MB${NC}"
+            ;;
+        manual)
+            swapoff /opt/openauto_swap 2>/dev/null || true
+            rm -f /opt/openauto_swap 2>/dev/null || true
+            echo -e "${GREEN}Build swap removed${NC}"
+            ;;
+    esac
+    SWAP_RAISED=""
+    return 0
+}
+
 echo -e "${YELLOW}Setting up 2GB swap for compilation...${NC}"
 if [ -f /etc/dphys-swapfile ]; then
-    ORIGINAL_SWAP=$(grep '^CONF_SWAPSIZE=' /etc/dphys-swapfile | cut -d= -f2)
+    SWAP_ORIGINAL=$(grep '^CONF_SWAPSIZE=' /etc/dphys-swapfile | cut -d= -f2)
+    SWAP_RAISED=dphys
+    trap restore_swap EXIT
     sed -i 's/CONF_SWAPSIZE=.*/CONF_SWAPSIZE=2048/' /etc/dphys-swapfile
     dphys-swapfile swapoff 2>/dev/null || true
     dphys-swapfile setup 2>/dev/null || true
     dphys-swapfile swapon 2>/dev/null || true
-    echo -e "${GREEN}Swap set to 2048MB (was ${ORIGINAL_SWAP:-100}MB)${NC}"
+    echo -e "${GREEN}Swap set to 2048MB (was ${SWAP_ORIGINAL:-100}MB)${NC}"
 else
     # Manual swap if dphys-swapfile not available
+    SWAP_RAISED=manual
+    trap restore_swap EXIT
     if [ ! -f /opt/openauto_swap ]; then
         fallocate -l 2G /opt/openauto_swap
         chmod 600 /opt/openauto_swap
@@ -460,8 +522,22 @@ SUBSYSTEM=="usb", ATTR{idVendor}=="22d9", MODE="0666", GROUP="plugdev"
 SUBSYSTEM=="usb", ATTR{idVendor}=="0421", MODE="0666", GROUP="plugdev"
 # Nothing Phone
 SUBSYSTEM=="usb", ATTR{idVendor}=="2970", MODE="0666", GROUP="plugdev"
-# Catch-all fallback
-SUBSYSTEM=="usb", MODE="0666", GROUP="plugdev"
+
+# There used to be a catch-all here:
+#
+#   SUBSYSTEM=="usb", MODE="0666", GROUP="plugdev"
+#
+# with no ATTR match, so it applied to EVERY USB device on the Pi -
+# storage, a USB-CAN adapter, anything plugged in - and made all of
+# them world-writable. It also made every rule above it pointless,
+# since the last matching rule wins.
+#
+# If a phone is not in the list above, add it rather than widening
+# the net. Plug it in and run:
+#
+#   lsusb
+#
+# then take the four hex digits before the colon as idVendor.
 EOF
 
 udevadm control --reload-rules
@@ -478,21 +554,11 @@ echo -e "${GREEN}[6/8] USB auto-detect + permissions configured for user: $REAL_
 # ============================================
 step_header "7/8" "Restoring swap to normal size..."
 
-if [ -f /etc/dphys-swapfile ]; then
-    # Restore to a reasonable 512MB (instead of the 2GB build swap)
-    sed -i 's/CONF_SWAPSIZE=.*/CONF_SWAPSIZE=512/' /etc/dphys-swapfile
-    dphys-swapfile swapoff 2>/dev/null || true
-    dphys-swapfile setup 2>/dev/null || true
-    dphys-swapfile swapon 2>/dev/null || true
-    echo -e "${GREEN}Swap restored to 512MB${NC}"
-fi
-
-# Clean up manual swap if used
-if [ -f /opt/openauto_swap ]; then
-    swapoff /opt/openauto_swap 2>/dev/null || true
-    rm -f /opt/openauto_swap
-    echo -e "${GREEN}Temporary build swap removed${NC}"
-fi
+# One implementation, called here on the happy path and by the EXIT
+# trap on any other. restore_swap clears SWAP_RAISED, so the trap
+# firing afterwards is a no-op rather than a second restore.
+restore_swap
+trap - EXIT
 
 echo -e "${GREEN}[7/8] Swap restored${NC}"
 
