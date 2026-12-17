@@ -1,0 +1,61 @@
+#!/bin/bash
+# FRANK Dashboard - OpenAuto Launcher
+#
+# Sets up the environment and launches autoapp.
+
+export DISPLAY=:0
+export QT_QPA_PLATFORM=xcb
+export LD_LIBRARY_PATH=/opt/openauto/openauto/build/lib:/opt/openauto/openauto/lib:/usr/local/lib:$LD_LIBRARY_PATH
+export PULSE_SERVER=unix:/run/user/$(id -u)/pulse/native
+
+# Kill any existing instance
+pkill autoapp 2>/dev/null || true
+sleep 0.5
+
+# ── Where autoapp keeps its settings ──
+#
+# openauto.ini and openauto_wifi_recent.ini are opened by relative
+# path, so autoapp reads and writes them in whatever directory it was
+# started from. This script used to start it from its own bin
+# directory under /opt, which install_openauto.sh creates as root
+# while this runs as the login user.
+#
+# So autoapp could never write them. Every resolution change, every
+# setting, every remembered wireless address was discarded the moment
+# the window closed, and the log said so on every single start:
+#
+#   failed to read configuration file: openauto.ini,
+#   error: openauto.ini: cannot open file. Using default configuration.
+#
+# A warning about a missing file reads like a first-run message. It
+# was actually the settings system being broken.
+#
+# Run it from a directory the user owns and they persist.
+CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/openauto"
+mkdir -p "$CONFIG_DIR" || {
+    echo "ERROR: cannot create $CONFIG_DIR - settings will not persist"
+    exit 1
+}
+
+# Build directory first (standard cmake output), then flat bin.
+AUTOAPP=""
+for candidate in /opt/openauto/openauto/build/bin/autoapp \
+                 /opt/openauto/openauto/bin/autoapp; do
+    if [ -x "$candidate" ]; then
+        AUTOAPP="$candidate"
+        break
+    fi
+done
+
+if [ -z "$AUTOAPP" ]; then
+    echo "ERROR: autoapp binary not found at expected paths:"
+    echo "  /opt/openauto/openauto/build/bin/autoapp"
+    echo "  /opt/openauto/openauto/bin/autoapp"
+    echo "Run: sudo bash install_openauto.sh --force"
+    exit 1
+fi
+
+# Absolute path, because the working directory is no longer the one
+# holding the binary.
+cd "$CONFIG_DIR"
+exec "$AUTOAPP" "$@"
