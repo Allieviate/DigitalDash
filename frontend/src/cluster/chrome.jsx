@@ -75,31 +75,106 @@ export const LAMP_CATALOGUE = [
   { id: 'ecu_link', icon: 'ecu', severity: 'caution', source: null, name: 'ECU link', permanent: true },
 ];
 
+/* Warning lamps, drawn to ISO 2575.
+ *
+ * These symbols are standardised across every manufacturer - that is
+ * the point of them, so a driver reads the same thing in any car. So
+ * drawing them accurately is drawing the standard rather than copying
+ * anyone's artwork, and accuracy is the whole job: a lamp that does
+ * not read instantly as what it is has failed at the one moment it
+ * matters.
+ *
+ * Each entry is a complete drawing. They used to be a path here plus
+ * a pile of `icon === 'brake' &&` branches in Lamp, which meant one
+ * symbol lived in two places and the branches grew with every lamp.
+ *
+ * Drawn in a 30x22 box; Lamp translates it into place.
+ */
 const ICONS = {
-  mil: 'M4 7h5V3h7v4h4l3-3v5h3v6h-3v5l-3-3h-4v4H9v-4H4a3 3 0 0 1-3-3v-5a3 3 0 0 1 3-3z',
-  oil: 'M2 14h14l5-4h4v4h-4M2 14v4a3 3 0 0 0 3 3h11a4 4 0 0 0 4-4v-3',
-  temp: 'M13 3a3 3 0 0 1 3 3v9a5 5 0 1 1-6 0V6a3 3 0 0 1 3-3zM1 21q3-3 6 0M19 21q3-3 6 0',
-  batt: 'M2 5h26v16H2zM8 2h5v3M19 2h5v3M7 13h6M10 10v6M18 13h6',
-  brake: 'M3 4q-3 8 0 16M27 4q3 8 0 16',
-  abs: 'M3 4q-3 8 0 16M27 4q3 8 0 16',
-  airbag: 'M3 21v-6a5 5 0 0 1 5-5h3M13 21h12',
-  ecu: 'M6 5h18v14H6zM2 9h4M2 15h4M24 9h4M24 15h4M11 12h8',
+  // Engine block: cam cover stepped up top, gear teeth on the left
+  // edge, angled snout right. The old drawing had neither teeth nor
+  // step and read as a cross with a notch.
+  mil: () => (
+    <path d="M4 19.5V15H1.2v-3.4H4V9h4.2V5.5h8.6V9h3.4l4-3.4v4.6h3.6v4.4h-3.6v4.6l-4-3.4h-3.4v3.7H8.2V19.5z" />
+  ),
+
+  // Oil can with a spout and - the part that was missing, and the
+  // part that makes it an oil can rather than a gravy boat - a drip.
+  oil: (color) => (
+    <>
+      <path d="M2 13c0-2.6 2.2-4.2 5.4-4.2h5.2l6.4-4.3h5.6l-4.6 5.4c2.2 1 3.4 2.4 3.4 4.3 0 3.2-2.8 5.3-6.8 5.3H8.4C4.6 19.5 2 17.3 2 13.6z" />
+      <path d="M26.4 13.2c1.6 2.1 2.4 3.4 2.4 4.3a2.4 2.4 0 0 1-4.8 0c0-.9.8-2.2 2.4-4.3z"
+        fill={color} stroke="none" />
+    </>
+  ),
+
+  // Thermometer over water.
+  temp: () => (
+    <>
+      <path d="M13 3a2.9 2.9 0 0 1 2.9 2.9v8.6a4.8 4.8 0 1 1-5.8 0V5.9A2.9 2.9 0 0 1 13 3z" />
+      <path d="M1 20.4q2.4-2.2 4.8 0M19.6 20.4q2.4-2.2 4.8 0t4.8 0" />
+    </>
+  ),
+
+  batt: () => (
+    <>
+      <rect x="2" y="6" width="26" height="14" rx="1.4" />
+      <path d="M8 3h5v3M19 3h5v3M7 13h6M10 10v6M18 13h6" />
+    </>
+  ),
+
+  // Circle, exclamation, flanking arcs. This one was already right.
+  brake: (color) => (
+    <>
+      <path d="M2.6 3q-3 9 0 18M27.4 3q3 9 0 18" />
+      <circle cx="15" cy="12" r="8" />
+      <path d="M15 7v6" strokeWidth="3" />
+      <circle cx="15" cy="17.6" r="1.4" fill={color} stroke="none" />
+    </>
+  ),
+
+  // Same arcs, lettered instead. The letters used to be set at 10px
+  // inside a radius-8.5 circle, so the circle struck straight through
+  // them - it looked broken on the panel rather than merely wrong.
+  abs: (color) => (
+    <>
+      <path d="M2.6 3q-3 9 0 18M27.4 3q3 9 0 18" />
+      <circle cx="15" cy="12" r="9.6" />
+      <text x="15" y="15.6" fontFamily={FONT_UI} fontSize="8.2" fontWeight="700"
+        letterSpacing="-0.3" fill={color} stroke="none" textAnchor="middle">ABS</text>
+    </>
+  ),
+
+  // A seated person facing the inflated bag, with the seat beneath.
+  // The old drawing was a head above an L and read as a lamp post.
+  airbag: () => (
+    <>
+      <circle cx="7.6" cy="4.6" r="2.9" />
+      <path d="M7 8q-1.4 4 .6 6.6h5.8l3 5.6" />
+      <circle cx="21.8" cy="10.2" r="5.2" />
+      <path d="M3 20.6h10" />
+    </>
+  ),
+
+  // Not an ISO symbol - there is none for "the ECU is talking to me" -
+  // so this is ours: a chip with its pins.
+  ecu: () => (
+    <>
+      <rect x="7" y="5" width="16" height="13" rx="1.6" />
+      <path d="M3 9h4M3 14h4M23 9h4M23 14h4M11.5 11.5h7" />
+    </>
+  ),
 };
 
-export const Lamp = ({ x, y, icon, color }) => (
-  <g transform={`translate(${x - 15},${y - 11})`} stroke={color} fill="none" strokeWidth="2.3">
-    <path d={ICONS[icon] || ICONS.mil} />
-    {icon === 'brake' && <circle cx="15" cy="12" r="8" />}
-    {icon === 'brake' && <path d="M15 7v6" strokeWidth="3" />}
-    {icon === 'brake' && <circle cx="15" cy="18" r="1.4" fill={color} stroke="none" />}
-    {icon === 'abs' && <circle cx="15" cy="12" r="8.5" />}
-    {icon === 'abs' && (
-      <text x="15" y="16" fontFamily={FONT_UI} fontSize="10" fill={color} stroke="none" textAnchor="middle">ABS</text>
-    )}
-    {icon === 'airbag' && <circle cx="8" cy="5" r="3.4" />}
-    {icon === 'airbag' && <circle cx="22" cy="13" r="5" />}
-  </g>
-);
+export const Lamp = ({ x, y, icon, color }) => {
+  const draw = ICONS[icon] || ICONS.mil;
+  return (
+    <g transform={`translate(${x - 15},${y - 11})`} stroke={color} fill="none"
+      strokeWidth="2.1" strokeLinejoin="round" strokeLinecap="round">
+      {draw(color)}
+    </g>
+  );
+};
 
 /**
  * Lamps at the panel's corners with the shift lights between them.
