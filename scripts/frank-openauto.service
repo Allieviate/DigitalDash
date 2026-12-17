@@ -1,0 +1,49 @@
+[Unit]
+Description=FRANK Android Auto (OpenAuto)
+
+# autoapp is a Qt application on :0, so there has to be an X server
+# before it starts or it exits immediately.
+After=frank-display.service
+Wants=frank-display.service
+
+# In [Unit], not [Service]. Putting them in [Service] gets "Unknown key
+# 'StartLimitIntervalSec' in section [Service], ignoring" and no limit
+# at all - the same trap frank-kiosk.service already fell into once.
+StartLimitBurst=5
+StartLimitIntervalSec=60
+
+[Service]
+Type=simple
+User=__USER__
+Environment=HOME=__HOME__
+
+# For XDG_RUNTIME_DIR, which the launcher needs to find PulseAudio at
+# /run/user/<uid>/pulse/native. Without a login session that path does
+# not exist and Android Auto comes up silent.
+PAMName=login
+
+ExecStart=/usr/local/bin/openauto-launcher
+
+# on-failure, NOT always, and for a reason specific to this unit.
+#
+# autoapp exits when the phone is unplugged. Under Restart=always
+# systemd would bring it straight back, and a restarted autoapp draws
+# its full-screen "Waiting for device" window on :0 - directly on top
+# of the instrument cluster. Unplugging your phone would permanently
+# cover your gauges with a splash screen.
+#
+# So a clean exit stays exited, the dash comes back, and the udev rule
+# in 52-frank-openauto.rules starts it again the next time a phone
+# appears. A crash still gets retried, which is what on-failure is for.
+Restart=on-failure
+RestartSec=3
+
+[Install]
+# Deliberately not enabled by install_openauto.sh.
+#
+# Enabling this starts Android Auto at boot with no phone attached,
+# which means "Waiting for device" sitting over the cluster from the
+# moment the car starts. The udev rule is the intended trigger. This
+# section exists so `systemctl enable frank-openauto` is available to
+# anyone who wants the always-on behaviour anyway.
+WantedBy=multi-user.target

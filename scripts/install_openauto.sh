@@ -541,12 +541,34 @@ SUBSYSTEM=="usb", ATTR{idVendor}=="2970", MODE="0666", GROUP="plugdev"
 # then take the four hex digits before the colon as idVendor.
 EOF
 
-udevadm control --reload-rules
-udevadm trigger
-
 # Add the actual user (not root) to plugdev group for USB access
 REAL_USER="${SUDO_USER:-$(logname 2>/dev/null || echo pi)}"
 usermod -aG plugdev "$REAL_USER" 2>/dev/null || true
+
+# ── Start Android Auto when a phone appears ──
+#
+# autoapp exits when the phone is unplugged, so without this nothing
+# is listening the next time you plug in: the phone charges, the head
+# unit stays dark, and the only way back is an ssh session.
+#
+# Not enabled at boot on purpose - see the [Install] note in the unit.
+REAL_HOME="$(getent passwd "$REAL_USER" | cut -d: -f6)"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+
+if [ -f "$SCRIPT_DIR/frank-openauto.service" ]; then
+    sed -e "s#__USER__#$REAL_USER#g" \
+        -e "s#__HOME__#${REAL_HOME:-/home/$REAL_USER}#g" \
+        "$SCRIPT_DIR/frank-openauto.service" \
+        > /etc/systemd/system/frank-openauto.service
+    cp "$SCRIPT_DIR/52-frank-openauto.rules" /etc/udev/rules.d/52-frank-openauto.rules
+    systemctl daemon-reload
+    echo -e "${GREEN}Android Auto starts on plug-in (frank-openauto.service)${NC}"
+else
+    echo -e "${YELLOW}frank-openauto.service not found next to this script - skipping${NC}"
+fi
+
+udevadm control --reload-rules
+udevadm trigger
 
 echo -e "${GREEN}[6/8] USB auto-detect + permissions configured for user: $REAL_USER${NC}"
 
