@@ -1,7 +1,7 @@
 import React, { useState, useCallback } from 'react';
 import { Loader2, X } from 'lucide-react';
 
-const API_URL = process.env.REACT_APP_BACKEND_URL || '';
+import { API_URL } from '../../apiUrl';
 
 export default function AndroidAutoPanel({ isActive = false, onModeChange }) {
   const [launching, setLaunching] = useState(false);

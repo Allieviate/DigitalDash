@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Smartphone, Usb, Bluetooth, X } from 'lucide-react';
 
-const API_URL = process.env.REACT_APP_BACKEND_URL || '';
+import { API_URL } from '../../apiUrl';
 
 export default function DevicePromptModal({ device, onConfirm, onDismiss }) {
   const [connectionType, setConnectionType] = useState('usb');
