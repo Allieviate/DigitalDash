@@ -927,7 +927,8 @@ def create_source(name: str) -> SignalSource:
     return NullSource(key, "unrecognised source name")
 
 
-async def run_source(source: SignalSource, snapshot: SignalSnapshot) -> None:
+async def run_source(source: SignalSource, snapshot: SignalSnapshot,
+                     odometer=None) -> None:
     """Background loop. Owns the source for the life of the process.
 
     start() belongs inside the try. It used to sit outside it, and that
@@ -958,6 +959,18 @@ async def run_source(source: SignalSource, snapshot: SignalSnapshot) -> None:
 
             if signals is not None:
                 snapshot.set(signals)
+                # Every signal update passes through here, which makes
+                # it the one place the odometer can be fed without
+                # inventing a second clock or a second loop. It decides
+                # for itself whether the source is real; see
+                # odometer.is_simulated.
+                if odometer is not None:
+                    try:
+                        odometer.update(signals.speed_mph, source.status())
+                    except Exception:
+                        # Mileage accounting must never take the dash
+                        # down with it.
+                        logger.exception("Odometer update failed")
     except asyncio.CancelledError:
         raise
     except Exception:
