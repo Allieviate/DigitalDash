@@ -1,0 +1,75 @@
+/**
+ * The clusters this dash can draw.
+ *
+ * One entry is one complete instrument: which gauges exist, where they
+ * sit, and what colour they are. Colour is baked in rather than being a
+ * second axis, because a layout and a palette are not independent here -
+ * the crescent's cell ramp and the FL5 valley glow are the design, not
+ * decoration applied to it.
+ *
+ * Adding a cluster should be an entry in this list and nothing else. It
+ * used to be a branch in App.js, which meant every new layout touched
+ * the file that decides what the whole app does.
+ *
+ * `built: false` entries are listed on purpose. A dash that shows only
+ * what exists today tells you nothing about where it is going, and the
+ * picker greys them out rather than hiding them - the same reasoning as
+ * `unavailable` not being the same as `off`.
+ */
+
+import Hybrid from './layouts/Hybrid';
+import { Dashboard } from '../components/hmi/Dashboard';
+
+export const CLUSTERS = [
+  {
+    id: 'hybrid',
+    name: 'Hybrid',
+    blurb: 'S2000 crescent over an FL5 valley',
+    component: Hybrid,
+    built: true,
+  },
+  {
+    id: 'classic',
+    name: 'Classic',
+    blurb: 'The original dash',
+    component: Dashboard,
+    built: true,
+  },
+  {
+    id: 'twin_ring',
+    name: 'Twin Ring',
+    blurb: 'Road and comfort view',
+    component: null,
+    built: false,
+  },
+  {
+    id: 'neoclassical',
+    name: "Neoclassical '89",
+    blurb: "FRAN's own three-dial cluster, by instrument colour",
+    component: null,
+    built: false,
+  },
+];
+
+/** The id used when nothing has been chosen, or the choice is unusable. */
+export const DEFAULT_CLUSTER_ID = 'hybrid';
+
+export const clusterById = (id) =>
+  CLUSTERS.find((c) => c.id === id) || null;
+
+/**
+ * Resolve an id to something that can actually be rendered.
+ *
+ * Falls back rather than throwing. A cluster id can outlive the cluster
+ * that owned it - a saved setting from a build where it existed, a URL
+ * someone kept, a typo. None of those should leave a car with a blank
+ * screen, so an unknown or unbuilt id lands on the default.
+ */
+export const resolveCluster = (id) => {
+  const wanted = clusterById(id);
+  if (wanted && wanted.built && wanted.component) return wanted;
+  return clusterById(DEFAULT_CLUSTER_ID);
+};
+
+/** Those a person can actually switch to. */
+export const selectableClusters = () => CLUSTERS.filter((c) => c.built);

@@ -49,6 +49,18 @@ const SETTINGS_STORAGE_KEY = 'fran.dashboard.settings.v2';
 const DEFAULT_SETTINGS = {
   version: 2,
 
+  // which cluster is drawn
+  //
+  // Stored rather than read from the URL, so the Pi boots into the
+  // chosen instrument. It was ?cluster= only, which meant the kiosk
+  // needed an environment override in its systemd unit to show
+  // anything but the default - a unit edit, on a car computer, to
+  // change which gauges you look at.
+  //
+  // An unknown id here resolves to the default rather than failing;
+  // see cluster/registry.js.
+  cluster_id: 'hybrid',
+
   // appearance
   theme_id: 'type_r',
   brightness: 100,

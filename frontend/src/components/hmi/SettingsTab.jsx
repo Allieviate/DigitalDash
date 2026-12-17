@@ -2,8 +2,9 @@ import React, { useState } from 'react';
 import { X, Activity, Sliders, Wifi, ChevronRight } from 'lucide-react';
 import DiagnosticsTab from './DiagnosticsTab';
 import ConnectivityTab from './ConnectivityTab';
-import { Settings2, Smartphone } from 'lucide-react'; 
+import { Settings2, Smartphone, LayoutGrid } from 'lucide-react'; 
 import GeneralSettingsTab from './GeneralSettingsTab';
+import ClusterTab from './ClusterTab';
 import SavedDevicesTab from './SavedDevicesTab';
 import { useSettings } from '../../contexts/SettingsContext';
 
@@ -214,6 +215,7 @@ const VehicleParamsTab = () => {
 // ── Nav config ───────────────────────────────────────────────────────────────
 
 const NAV_ITEMS = [
+  { id: 'cluster',      label: 'Cluster',             icon: LayoutGrid,  component: ClusterTab },
   { id: 'diagnostics',  label: 'Live Diagnostics',    icon: Activity,    component: DiagnosticsTab },
   { id: 'general',      label: 'General Settings',    icon: Settings2,   component: GeneralSettingsTab },
   { id: 'devices',      label: 'Saved Devices',       icon: Smartphone,  component: SavedDevicesTab },

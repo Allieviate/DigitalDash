@@ -5,8 +5,7 @@ import { VehicleDataProvider } from './contexts/VehicleDataContext';
 import { SettingsProvider, useSettings } from './contexts/SettingsContext';
 import { useCanvasScale } from './hooks/useCanvasScale';
 import { BootSequence } from './components/hmi/BootSequence';
-import { Dashboard } from './components/hmi/Dashboard';
-import Hybrid from './cluster/layouts/Hybrid';
+import { resolveCluster } from './cluster/registry';
 import { SettingsPanel } from './components/hmi/SettingsTab';
 import { Toaster } from './components/ui/sonner';
 import './App.css';
@@ -16,13 +15,22 @@ const HMIApp = () => {
   const [showSettings, setShowSettings] = useState(false);
   const { settings } = useSettings();
 
-  // ?cluster=hybrid picks the new SVG cluster. Read once: changing it
-  // means reloading, which is the right amount of ceremony for
-  // swapping the instrument you are driving behind.
-  const clusterProfile = useMemo(() => {
-    if (typeof window === 'undefined') return 'classic';
-    return new URLSearchParams(window.location.search).get('cluster') || 'classic';
+  // Which instrument is drawn.
+  //
+  // The saved setting decides, so the Pi boots into whatever was last
+  // chosen with no URL and no systemd override. ?cluster= still works
+  // and still wins, because being able to force a layout from the
+  // address bar is how you check one without committing to it - and
+  // how you get back if a saved choice ever renders badly.
+  //
+  // Unknown ids resolve to the default rather than blanking the screen.
+  const urlCluster = useMemo(() => {
+    if (typeof window === 'undefined') return null;
+    return new URLSearchParams(window.location.search).get('cluster');
   }, []);
+
+  const cluster = resolveCluster(urlCluster || settings.cluster_id);
+  const ClusterComponent = cluster.component;
 
   // One clock for the whole cluster, ticking once a minute rather than
   // once a frame.
@@ -96,17 +104,23 @@ const HMIApp = () => {
         <BootSequence onComplete={handleBootComplete} />
       )}
 
-      {/* Main Dashboard.
+      {/* The cluster.
         *
-        * The cluster profile is chosen by ?cluster= on the URL for now.
-        * Deliberately not a setting yet: the new layouts have never run
-        * on the panel, and a setting that can strand you on a broken
-        * dash after a reboot is worse than a query string you can edit.
-        * It becomes a setting once it has earned it. */}
+        * This was a query string only, on the reasoning that a setting
+        * which can strand you on a broken dash after a reboot is worse
+        * than one you can edit in the address bar - and that it would
+        * become a setting once a new layout had actually run on the
+        * panel. The hybrid has now done that, so it has.
+        *
+        * The stranding worry still stands, and ?cluster= is the answer
+        * to it: the URL overrides the saved choice, so a layout that
+        * renders badly is one address bar away from being escaped
+        * rather than needing the settings panel it just broke. */}
       {!isBooting && (
-        clusterProfile === 'hybrid'
-          ? <Hybrid clock={clock} />
-          : <Dashboard onOpenSettings={() => setShowSettings(true)} />
+        <ClusterComponent
+          clock={clock}
+          onOpenSettings={() => setShowSettings(true)}
+        />
       )}
 
       {/* Settings Panel (Modal) */}
