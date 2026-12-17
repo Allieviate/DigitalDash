@@ -94,8 +94,12 @@ const ICONS = {
   // Engine block: cam cover stepped up top, gear teeth on the left
   // edge, angled snout right. The old drawing had neither teeth nor
   // step and read as a cross with a notch.
-  mil: () => (
-    <path d="M4 19.5V15H1.2v-3.4H4V9h4.2V5.5h8.6V9h3.4l4-3.4v4.6h3.6v4.4h-3.6v4.6l-4-3.4h-3.4v3.7H8.2V19.5z" />
+  mil: (color) => (
+    <>
+      <path d="M5 19.5V15.4H2v-3.2h3V9.6h3.8V7h8.4v2.6h3.2l3.8-3.2v4.2h3.4v3.4h-3.4v4.2l-3.8-3.2h-3.2v3.4H8.8v-1.9z" />
+      <path d="M9.6 3.4h6.6v2.2H9.6z" fill={color} stroke="none" />
+      <path d="M11.9 5.2h2v2.4h-2z" fill={color} stroke="none" />
+    </>
   ),
 
   // Oil can with a spout and - the part that was missing, and the
@@ -124,10 +128,12 @@ const ICONS = {
     </>
   ),
 
-  batt: () => (
+  batt: (color) => (
     <>
-      <rect x="2" y="6" width="26" height="14" rx="1.4" />
-      <path d="M8 3h5v3M19 3h5v3M7 13h6M10 10v6M18 13h6" />
+      <rect x="2" y="6.6" width="26" height="13.4" rx="1.4" />
+      <path d="M7.4 3h5.2v3.6H7.4zM19.4 3h5.2v3.6h-5.2z" fill={color} stroke="none" />
+      <path d="M7 12.2h6.4v2.4H7z" fill={color} stroke="none" />
+      <path d="M18.6 12.2h6.4v2.4h-6.4zM20.6 10.2h2.4v6.4h-2.4z" fill={color} stroke="none" />
     </>
   ),
 
@@ -155,12 +161,19 @@ const ICONS = {
 
   // A seated person facing the inflated bag, with the seat beneath.
   // The old drawing was a head above an L and read as a lamp post.
-  airbag: () => (
+  // A seated person facing the inflated bag.
+  //
+  // Head and bag are solid, the body is thick round-capped strokes.
+  // A fully filled figure was tried first, to match Honda, and read
+  // as four disconnected blobs at dash size - the shapes have to
+  // stay joined to be a person, and strokes join where separate
+  // polygons do not.
+  airbag: (color) => (
     <>
-      <circle cx="7.6" cy="4.6" r="2.9" />
-      <path d="M7 8q-1.4 4 .6 6.6h5.8l3 5.6" />
-      <circle cx="21.8" cy="10.2" r="5.2" />
-      <path d="M3 20.6h10" />
+      <circle cx="7.4" cy="5.2" r="4.2" fill={color} stroke="none" />
+      <path d="M7.4 10.4v5.2h5.4l3 4.8" strokeWidth="3.6" />
+      <circle cx="21.4" cy="10.6" r="4.6" fill={color} stroke="none" />
+      <path d="M3.4 20.4h9.6" strokeWidth="3" />
     </>
   ),
 
@@ -178,7 +191,7 @@ export const Lamp = ({ x, y, icon, color }) => {
   const draw = ICONS[icon] || ICONS.mil;
   return (
     <g transform={`translate(${x - 15},${y - 11})`} stroke={color} fill="none"
-      strokeWidth="2.1" strokeLinejoin="round" strokeLinecap="round">
+      strokeWidth="2.8" strokeLinejoin="round" strokeLinecap="round">
       {draw(color)}
     </g>
   );
