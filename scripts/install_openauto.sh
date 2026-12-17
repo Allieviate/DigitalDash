@@ -46,6 +46,7 @@ fi
 
 SECONDS=0
 OPENAUTO_DIR="/opt/openauto"
+SCRIPT_DIR_EARLY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 # ============================================
 # Helper: Git clone with retry
@@ -441,35 +442,16 @@ echo -e "${GREEN}[4/8] OpenAuto ready${NC}"
 # ============================================
 step_header "5/8" "Creating launcher..."
 
-cat > /usr/local/bin/openauto-launcher << 'EOF'
-#!/bin/bash
-# FRANK Dashboard - OpenAuto Launcher
-# Sets up the environment and launches autoapp
-
-export DISPLAY=:0
-export QT_QPA_PLATFORM=xcb
-export LD_LIBRARY_PATH=/opt/openauto/openauto/build/lib:/opt/openauto/openauto/lib:/usr/local/lib:$LD_LIBRARY_PATH
-export PULSE_SERVER=unix:/run/user/$(id -u)/pulse/native
-
-# Kill any existing instance
-pkill autoapp 2>/dev/null || true
-sleep 0.5
-
-# Try build directory first (standard cmake output), then flat bin
-if [ -x /opt/openauto/openauto/build/bin/autoapp ]; then
-    cd /opt/openauto/openauto/build/bin
-    exec ./autoapp "$@"
-elif [ -x /opt/openauto/openauto/bin/autoapp ]; then
-    cd /opt/openauto/openauto/bin
-    exec ./autoapp "$@"
+# The launcher lives in scripts/openauto-launcher as a real file
+# rather than a heredoc, so it can be fixed with a cp instead of a
+# full reinstall. It is also the file that decides where autoapp
+# keeps its settings - see the comment in it.
+if [ -f "$SCRIPT_DIR_EARLY/openauto-launcher" ]; then
+    cp "$SCRIPT_DIR_EARLY/openauto-launcher" /usr/local/bin/openauto-launcher
 else
-    echo "ERROR: autoapp binary not found at expected paths:"
-    echo "  /opt/openauto/openauto/build/bin/autoapp"
-    echo "  /opt/openauto/openauto/bin/autoapp"
-    echo "Run: sudo bash install_openauto.sh --force"
+    echo -e "${RED}openauto-launcher not found next to this script${NC}"
     exit 1
 fi
-EOF
 
 chmod +x /usr/local/bin/openauto-launcher
 
