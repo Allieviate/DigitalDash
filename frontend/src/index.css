@@ -183,13 +183,17 @@ img {
   filter: drop-shadow(0 0 12px rgba(239, 68, 68, 0.8));
 }
 
-/* Glass morphism for cards */
-.glass-card {
-  background: rgba(9, 9, 11, 0.8);
-  backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 12px;
-}
+/* No .glass-card here any more.
+ *
+ * It set backdrop-filter: blur(12px) and was applied by nothing, so it
+ * never cost a frame - but it sat in the stylesheet as a ready-made
+ * way to break the dash. The Pi's V3D GPU is bad at filters, which is
+ * why the project rule is no filter: blur(), ever; backdrop-filter is
+ * the worse one, because it has to read back what is behind the
+ * element every frame rather than just the element.
+ *
+ * If something needs to look like frosted glass, a flat rgba
+ * background over a gradient gives the same impression for free. */
 
 /* Touch-friendly buttons */
 .touch-btn {
