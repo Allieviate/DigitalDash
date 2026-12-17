@@ -108,11 +108,19 @@ const ICONS = {
     </>
   ),
 
-  // Thermometer over water.
-  temp: () => (
+  // Thermometer over water, with an H.
+  //
+  // The H is Honda's, not ISO's, and it is the one symbol of the
+  // eight where Honda genuinely differs from the generic standard:
+  // their high-coolant lamp carries an H and their low-coolant lamp
+  // the same drawing with a C. A bare thermometer is ambiguous
+  // between the two, and this car is a Honda.
+  temp: (color) => (
     <>
-      <path d="M13 3a2.9 2.9 0 0 1 2.9 2.9v8.6a4.8 4.8 0 1 1-5.8 0V5.9A2.9 2.9 0 0 1 13 3z" />
-      <path d="M1 20.4q2.4-2.2 4.8 0M19.6 20.4q2.4-2.2 4.8 0t4.8 0" />
+      <text x="4.5" y="13.5" fontFamily={FONT_UI} fontSize="13" fontWeight="700"
+        fill={color} stroke="none" textAnchor="middle">H</text>
+      <path d="M18.5 2.6a2.7 2.7 0 0 1 2.7 2.7v7.9a4.5 4.5 0 1 1-5.4 0V5.3a2.7 2.7 0 0 1 2.7-2.7z" />
+      <path d="M10.5 20.4q2.3-2.1 4.6 0t4.6 0M24 20.4q2.3-2.1 4.6 0" />
     </>
   ),
 
