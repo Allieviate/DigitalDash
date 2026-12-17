@@ -16,8 +16,15 @@ import logging
 
 from sources import HondataCanSource
 
-# A channel that cannot resolve to a real interface, so the open fails
-# the same way a down can0 fails, on any machine, with no HAT.
+# A channel that cannot be opened, on any machine, with no HAT fitted.
+#
+# Worth being precise about why, because it differs by machine and the
+# test is sound either way: with python-can installed the open fails
+# because the interface does not exist, and without it the deferred
+# `import can` inside _open() raises first. Both are "the bus did not
+# open", which is the only thing these tests are about - they assert on
+# how often a failure is logged, never on which failure it was. The one
+# test that depends on a specific error raises it explicitly.
 MISSING_CHANNEL = "can_nope0"
 
 

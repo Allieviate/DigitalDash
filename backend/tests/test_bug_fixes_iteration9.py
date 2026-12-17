@@ -13,7 +13,10 @@ import requests
 import os
 import time
 
-BASE_URL = os.environ.get('REACT_APP_BACKEND_URL', '').rstrip('/')
+from integration import BASE_URL, require_server
+
+# Integration tests: skip, do not fail, when nothing is listening.
+require_server()
 
 class TestDHUStatusEndpoint:
     """Test GET /api/dhu/status returns correct phone_connected state"""
