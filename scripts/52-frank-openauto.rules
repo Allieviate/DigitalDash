@@ -14,24 +14,35 @@
 # Wants= edge from the device unit is the supported way to say "this
 # device should bring up that service".
 #
-# Stopping it again is a separate rule, and the reason it has to be
-# separate is the whole subtlety here: the Android Auto handshake *is*
-# a disconnect. The phone drops its normal identity and re-enumerates
-# in accessory mode as 18d1:2d0x. So a blanket "stop on removal" rule
-# would kill autoapp halfway through the switch it had just asked for.
+# There is no stop rule here, and that is a measurement rather than a
+# preference. On this Pi, a usb_device remove event carries no
+# ID_VENDOR_ID and no ID_MODEL_ID at all:
 #
-# The stop rules below therefore match only the accessory-mode product
-# ids. Losing one of those means the Android Auto session really has
-# ended, which is the only moment the splash screen should be allowed
-# to come down and the cluster to come back.
+#   UDEV [4432.800205] remove /devices/.../usb1/1-1 (usb)
+#   ACTION=remove
+#   <nothing else>
 #
-# They use ENV{} rather than ATTR{}: on a remove event the device is
-# already gone from sysfs, and these come from udev's own database.
+# while the add two seconds earlier carried ID_VENDOR_ID=18d1 and
+# ID_MODEL_ID=2d01. udev does not restore those properties for the raw
+# usb device on removal, so a rule matching them on remove can never
+# fire - which is exactly what the first attempt at this did.
 #
-# RUN+= rather than SYSTEMD_WANTS because there is no "wants-not" to
-# express a stop. --no-block keeps it to the short synchronous command
-# udev expects rather than something it would have to wait on.
+# Nothing is lost by dropping it. autoapp exits on its own when the
+# phone goes, and the unit is Restart=no, so the dash comes back
+# without anything having to notice the unplug.
 #
+# The one case that leaves behind: ending Android Auto on the phone
+# while the cable stays in. The phone leaves accessory mode and comes
+# back as its ordinary self, which is an add, which starts autoapp
+# again. Phone plugged in and waiting is at least an honest thing for
+# it to be showing. Unplug to clear it.
+#
+# Worth knowing before anyone tries to be clever here: the Android
+# Auto handshake *is* a disconnect. In the trace above the phone drops
+# 04e8:6860 and re-enumerates as 18d1:2d01 one second later. Any stop
+# rule that did fire on removal would have to survive that, or it
+# would kill autoapp halfway through the switch it just asked for.
+
 # Vendor ids match 51-android.rules. A phone not listed there will not
 # have permission to be opened anyway, so there is nothing to gain by
 # starting the service for it.
@@ -61,15 +72,3 @@ ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="0421", TAG+="systemd", ENV{SYS
 # Nothing Phone
 ACTION=="add", SUBSYSTEM=="usb", ATTR{idVendor}=="2970", TAG+="systemd", ENV{SYSTEMD_WANTS}+="frank-openauto.service"
 
-# ── Session over: bring the cluster back ──
-#
-# Accessory-mode ids only. 2d00 accessory, 2d01 +adb, 2d02 audio,
-# 2d03 audio+adb, 2d04 accessory+audio, 2d05 all three. Android Auto
-# uses 2d00 or 2d01 in practice; the rest are here so a phone that
-# negotiates differently still releases the screen.
-ACTION=="remove", SUBSYSTEM=="usb", ENV{ID_VENDOR_ID}=="18d1", ENV{ID_MODEL_ID}=="2d00", RUN+="/usr/bin/systemctl --no-block stop frank-openauto.service"
-ACTION=="remove", SUBSYSTEM=="usb", ENV{ID_VENDOR_ID}=="18d1", ENV{ID_MODEL_ID}=="2d01", RUN+="/usr/bin/systemctl --no-block stop frank-openauto.service"
-ACTION=="remove", SUBSYSTEM=="usb", ENV{ID_VENDOR_ID}=="18d1", ENV{ID_MODEL_ID}=="2d02", RUN+="/usr/bin/systemctl --no-block stop frank-openauto.service"
-ACTION=="remove", SUBSYSTEM=="usb", ENV{ID_VENDOR_ID}=="18d1", ENV{ID_MODEL_ID}=="2d03", RUN+="/usr/bin/systemctl --no-block stop frank-openauto.service"
-ACTION=="remove", SUBSYSTEM=="usb", ENV{ID_VENDOR_ID}=="18d1", ENV{ID_MODEL_ID}=="2d04", RUN+="/usr/bin/systemctl --no-block stop frank-openauto.service"
-ACTION=="remove", SUBSYSTEM=="usb", ENV{ID_VENDOR_ID}=="18d1", ENV{ID_MODEL_ID}=="2d05", RUN+="/usr/bin/systemctl --no-block stop frank-openauto.service"
