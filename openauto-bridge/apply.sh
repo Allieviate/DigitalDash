@@ -45,6 +45,21 @@ grep -q 'navigationTurnEvent' "$IFACE" \
     || die "IAndroidAutoInterface exists but has no navigationTurnEvent.
        This openauto is too old for the navigation channel."
 
+# install_openauto.sh runs under sudo, so everything it built is owned
+# by root. Checked up front, because the alternative is a bare
+# "cp: Permission denied" after the script has already reported two
+# green ticks, which reads like a half-finished install.
+if [ ! -w "$TREE/autoapp" ] || [ ! -w "$MAIN" ] || [ ! -w "$CMAKE" ]; then
+    die "$TREE is not writable by $(id -un).
+       The installer built it as root, so this needs sudo too:
+
+           sudo $0 $TREE
+
+       The build afterwards needs it for the same reason:
+
+           cd $TREE/build && sudo cmake .. && sudo make -j2"
+fi
+
 say "Applying FRANK navigation bridge to $TREE"
 
 # ---------------------------------------------------------------- 1
