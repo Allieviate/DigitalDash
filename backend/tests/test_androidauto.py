@@ -27,9 +27,23 @@ class Recorder:
         return subprocess.CompletedProcess(argv, self.returncode, "", self.stderr)
 
 
+def verbs(rec):
+    """argv with the absolute binary paths reduced to basenames, so
+    the assertions read as commands rather than as filesystem trivia."""
+    import os
+    return [[os.path.basename(a) if a.startswith("/") else a for a in c]
+            for c in rec.calls]
+
+
 def sudo_calls(rec):
-    """Only the calls that actually ask for privilege."""
-    return [c for c in rec.calls if c and c[0] == "sudo"]
+    """Only the calls that actually ask for privilege, with absolute
+    binary paths shortened to basenames."""
+    import os
+    out = []
+    for c in rec.calls:
+        if c and os.path.basename(c[0]) == "sudo":
+            out.append([os.path.basename(a) if a.startswith("/") else a for a in c])
+    return out
 
 
 @pytest.fixture
@@ -126,8 +140,9 @@ class TestStatus:
         assert s["options_open"] is True
 
     def test_status_never_needs_sudo(self, run):
+        import os
         androidauto.status()
-        assert all("sudo" not in argv for argv in run.calls)
+        assert all(os.path.basename(argv[0]) != "sudo" for argv in run.calls)
 
 
 class TestInstalledDetection:
@@ -171,3 +186,33 @@ class TestInstalledDetection:
         androidauto.status()
         listing = [c for c in seen if "list-unit-files" in c]
         assert listing and "--no-legend" in listing[0]
+
+
+class TestItDoesNotTrustPATH:
+    """frank-backend.service pins PATH to the venv, with no /usr/bin.
+
+    Looking systemctl up through PATH therefore found nothing, and the
+    page reported Android Auto as not installed on a Pi where it was
+    installed and running.
+    """
+
+    def test_systemctl_is_an_absolute_path(self):
+        assert androidauto.SYSTEMCTL.startswith("/"), \
+            "a bare name would be resolved through PATH"
+
+    def test_usr_bin_is_preferred_because_sudoers_names_it(self):
+        # The drop-in permits /usr/bin/systemctl exactly. Resolving to
+        # /bin/systemctl - the same binary by another name on Debian -
+        # would fail the match and every privileged call would be
+        # refused with nothing on screen to explain it.
+        assert androidauto._SYSTEMCTL_CANDIDATES[0] == "/usr/bin/systemctl"
+
+    def test_commands_use_the_resolved_path(self, run):
+        androidauto.act("stop")
+        privileged = [c for c in run.calls if c[0].endswith("sudo")]
+        assert privileged and androidauto.SYSTEMCTL in privileged[0]
+
+    def test_an_empty_resolution_reports_unavailable(self, monkeypatch):
+        monkeypatch.setattr(androidauto, "SYSTEMCTL", "")
+        assert androidauto.available() is False
+        assert androidauto.act("stop")["ok"] is False
