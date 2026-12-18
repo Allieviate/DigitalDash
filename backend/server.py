@@ -13,6 +13,7 @@ from typing import List, Optional, Dict, Any
 from datetime import datetime, timezone
 
 from device_store import DeviceStore, default_store_path
+from androidauto import act as aa_act, status as aa_status
 from navigation import navigation
 from odometer import Odometer, is_simulated
 from signals import (
@@ -244,6 +245,32 @@ async def post_nav_clear(request: Request):
     require_loopback(request)
     navigation.clear()
     return {"status": "ok"}
+
+
+class AndroidAutoIn(BaseModel):
+    action: str
+
+
+@api_router.get("/androidauto")
+async def get_androidauto():
+    """Whether Android Auto is running, and whether its options
+    window is open."""
+    return aa_status()
+
+
+@api_router.post("/androidauto")
+async def post_androidauto(body: AndroidAutoIn, request: Request):
+    """stop | setup | close.
+
+    Loopback only, like navigation: this one moves what is on the
+    driver's screen, and the panel reaching it is a browser on this
+    same machine.
+    """
+    require_loopback(request)
+    result = aa_act(body.action)
+    if not result.get("ok"):
+        raise HTTPException(status_code=400, detail=result.get("error", "failed"))
+    return result
 
 
 @api_router.get("/source-status")

@@ -150,6 +150,38 @@ def patch_qrc(path: Path) -> bool:
     return True
 
 
+SETUP_PATCH = """
+    // FRANK: these four are setup controls, not driving controls.
+    //
+    // Normally this window is a two-second transition between
+    // plugging a phone in and Android Auto appearing, shown over an
+    // instrument cluster. A row of buttons there is clutter on a
+    // screen nobody is meant to be reading.
+    //
+    // The dash summons this with --setup when the Android Auto
+    // Options page needs them, and only then do they appear.
+    const bool frankSetupMode = QCoreApplication::arguments().contains("--setup");
+    ui_->pushButtonSettings->setVisible(frankSetupMode);
+    ui_->pushButtonExit->setVisible(frankSetupMode);
+    ui_->pushButtonToggleCursor->setVisible(frankSetupMode);
+    ui_->pushButtonWirelessConnection->setVisible(frankSetupMode);
+"""
+
+
+def patch_mainwindow(path: Path) -> bool:
+    """Hide the button row unless autoapp was started with --setup."""
+    text = path.read_text()
+    if "frankSetupMode" in text:
+        return False
+    anchor = ("    connect(ui_->pushButtonWirelessConnection, &QPushButton::clicked,"
+              " this, &MainWindow::openConnectDialog);\n")
+    if anchor not in text:
+        sys.exit(f"{path}: cannot find the button connect block to anchor to")
+    shutil.copy2(path, path.with_suffix(path.suffix + ".frank-backup"))
+    path.write_text(text.replace(anchor, anchor + SETUP_PATCH, 1))
+    return True
+
+
 def main() -> None:
     if len(sys.argv) != 2:
         sys.exit("usage: patch_splash.py <openauto-tree>")
@@ -158,7 +190,8 @@ def main() -> None:
 
     ui = tree_root / "autoapp" / "UI" / "mainwindow.ui"
     qrc = tree_root / "autoapp" / "assets" / "resources.qrc"
-    for p in (ui, qrc):
+    mainwindow = tree_root / "autoapp" / "UI" / "MainWindow.cpp"
+    for p in (ui, qrc, mainwindow):
         if not p.is_file():
             sys.exit(f"not an openauto tree: {p} missing")
 
@@ -169,8 +202,9 @@ def main() -> None:
 
     did_qrc = patch_qrc(qrc)
     did_ui = patch_ui(ui)
+    did_cpp = patch_mainwindow(mainwindow)
 
-    if did_ui or did_qrc:
+    if did_ui or did_qrc or did_cpp:
         print(f"  splash patched ({BADGE} in place, warnings and adverts removed)")
     else:
         print("  splash already patched")

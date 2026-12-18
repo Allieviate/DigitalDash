@@ -97,6 +97,17 @@ android_present() {
     return 1
 }
 
+# --setup is the dash asking for the options window, with no phone
+# in the picture. The watchdog below would shut it down six seconds
+# later for exactly the reason it exists, so it is skipped and the
+# window stays until Exit is pressed.
+for arg in "$@"; do
+    if [ "$arg" = "--setup" ]; then
+        cd "$CONFIG_DIR"
+        exec "$AUTOAPP" "$@"
+    fi
+done
+
 cd "$CONFIG_DIR"
 "$AUTOAPP" "$@" &
 APP_PID=$!
