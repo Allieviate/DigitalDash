@@ -2,10 +2,11 @@ import React, { useState } from 'react';
 import { X, Activity, Sliders, Wifi, ChevronRight } from 'lucide-react';
 import DiagnosticsTab from './DiagnosticsTab';
 import ConnectivityTab from './ConnectivityTab';
-import { Settings2, Smartphone, LayoutGrid } from 'lucide-react'; 
+import { Settings2, Smartphone, LayoutGrid, Car } from 'lucide-react'; 
 import GeneralSettingsTab from './GeneralSettingsTab';
 import ClusterTab from './ClusterTab';
 import SavedDevicesTab from './SavedDevicesTab';
+import AndroidAutoTab from './AndroidAutoTab';
 import { useSettings } from '../../contexts/SettingsContext';
 
 const SHIFT_LIGHT_STYLES = [
@@ -221,6 +222,7 @@ const NAV_ITEMS = [
   { id: 'devices',      label: 'Saved Devices',       icon: Smartphone,  component: SavedDevicesTab },
   { id: 'vehicle',      label: 'Vehicle Parameters',  icon: Sliders,     component: VehicleParamsTab },
   { id: 'connectivity', label: 'Connectivity',         icon: Wifi,        component: ConnectivityTab },
+  { id: 'androidauto',  label: 'Android Auto Options', icon: Car,        component: AndroidAutoTab },
 ];
 
 // ── Main component ────────────────────────────────────────────────────────────

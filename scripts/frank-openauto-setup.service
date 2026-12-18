@@ -1,0 +1,44 @@
+[Unit]
+Description=FRANK Android Auto options window
+
+# Same window as frank-openauto.service, started with --setup so the
+# Settings / Wireless / Exit / Toggle cursor buttons are visible.
+#
+# Those four live in autoapp's own Qt dialogs and cannot be rebuilt in
+# the dash without reimplementing its config editor and its Bluetooth
+# pairing flow. So instead of moving them, the dash summons the window
+# that already has them, from the Android Auto Options page.
+#
+# Opened deliberately, closed with its own Exit button.
+
+After=frank-display.service
+Wants=frank-display.service
+
+# Only one of these may hold the screen.
+Conflicts=frank-openauto.service
+
+StartLimitBurst=5
+StartLimitIntervalSec=60
+
+[Service]
+Type=simple
+User=__USER__
+Environment=HOME=__HOME__
+
+# For XDG_RUNTIME_DIR, same as the main unit.
+PAMName=login
+
+ExecStart=/usr/local/bin/openauto-launcher --setup
+
+# No restart. This one is opened on purpose and closed on purpose;
+# bringing it back afterwards would be the splash-over-the-gauges
+# problem all over again.
+#
+# The launcher also skips its device watchdog in --setup mode. That
+# watchdog shuts autoapp down when no phone has been seen for six
+# seconds, which is exactly the situation this unit runs in.
+Restart=no
+
+[Install]
+# Never enabled. Started on demand from the Android Auto Options page.
+WantedBy=multi-user.target

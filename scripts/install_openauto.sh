@@ -542,7 +542,36 @@ if [ -f "$SCRIPT_DIR/frank-openauto.service" ]; then
         -e "s#__HOME__#${REAL_HOME:-/home/$REAL_USER}#g" \
         "$SCRIPT_DIR/frank-openauto.service" \
         > /etc/systemd/system/frank-openauto.service
+    sed -e "s#__USER__#$REAL_USER#g" \
+        -e "s#__HOME__#${REAL_HOME:-/home/$REAL_USER}#g" \
+        "$SCRIPT_DIR/frank-openauto-setup.service" \
+        > /etc/systemd/system/frank-openauto-setup.service
     cp "$SCRIPT_DIR/52-frank-openauto.rules" /etc/udev/rules.d/52-frank-openauto.rules
+
+    # ── Let the dash start and stop Android Auto, and nothing else ──
+    #
+    # The backend runs as the login user; systemd units need root.
+    # This is the smallest hole that does the job: two verbs, two
+    # units, named in full. visudo -c before installing, because a
+    # malformed sudoers file locks sudo out of the whole machine.
+    SUDOERS_TMP="$(mktemp)"
+    cat > "$SUDOERS_TMP" << SUDOEOF
+# Installed by FRANK install_openauto.sh. Lets the dashboard's
+# Android Auto Options page start and stop these two units without a
+# password. Nothing else is permitted.
+$REAL_USER ALL=(root) NOPASSWD: /usr/bin/systemctl start frank-openauto-setup.service
+$REAL_USER ALL=(root) NOPASSWD: /usr/bin/systemctl stop frank-openauto-setup.service
+$REAL_USER ALL=(root) NOPASSWD: /usr/bin/systemctl stop frank-openauto.service
+SUDOEOF
+    if visudo -c -f "$SUDOERS_TMP" >/dev/null 2>&1; then
+        install -m 0440 "$SUDOERS_TMP" /etc/sudoers.d/frank-openauto
+        echo -e "${GREEN}Dash may start/stop Android Auto (and nothing else)${NC}"
+    else
+        echo -e "${RED}Generated sudoers file did not validate - not installing it.${NC}"
+        echo -e "${YELLOW}The Android Auto Options page will not be able to act.${NC}"
+    fi
+    rm -f "$SUDOERS_TMP"
+
     systemctl daemon-reload
     echo -e "${GREEN}Android Auto starts on plug-in (frank-openauto.service)${NC}"
 else

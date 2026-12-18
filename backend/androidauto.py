@@ -1,0 +1,116 @@
+"""Start and stop Android Auto from the dash.
+
+The dash runs as the login user and systemd units need root, so this
+shells out to sudo. That is a privilege the dashboard did not have
+before, and it is kept as small as it can be:
+
+  - the command is a fixed list, never a shell string, and nothing
+    from a request ever reaches it
+  - only the three units below can be named, by a lookup rather than
+    by interpolation
+  - the sudoers drop-in that install_openauto.sh writes permits
+    exactly `systemctl start|stop` on those two units and nothing else
+
+So the worst a bug here can do is start or stop Android Auto.
+
+WHY THERE ARE TWO UNITS
+
+frank-openauto.service is the driving one, started by udev when a
+phone is plugged in, showing a badge and nothing else.
+
+frank-openauto-setup.service is the same window started with --setup,
+which makes autoapp's own Settings, Wireless, Exit and Toggle cursor
+buttons visible. Those are Qt dialogs living inside autoapp's process;
+they cannot be rebuilt in a browser without reimplementing its config
+editor and its Bluetooth pairing. So the dash summons the window that
+already has them rather than pretending to replace it.
+"""
+
+from __future__ import annotations
+
+import shutil
+import subprocess
+from typing import Any, Dict
+
+RUNNING_UNIT = "frank-openauto.service"
+SETUP_UNIT = "frank-openauto-setup.service"
+
+# Lookup, not interpolation. A request names an action; it never names
+# a unit, and nothing a request carries is ever part of a command.
+_ACTIONS = {
+    "stop":  ("stop", RUNNING_UNIT),
+    "setup": ("start", SETUP_UNIT),
+    "close": ("stop", SETUP_UNIT),
+}
+
+TIMEOUT_SECONDS = 10
+
+
+def _systemctl(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(
+        ["systemctl", *args],
+        capture_output=True, text=True, timeout=TIMEOUT_SECONDS,
+    )
+
+
+def _sudo_systemctl(verb: str, unit: str) -> subprocess.CompletedProcess:
+    # -n: never prompt. If the sudoers drop-in is missing we want an
+    # immediate failure with a readable message, not a backend worker
+    # blocked on a password prompt nobody can answer.
+    return subprocess.run(
+        ["sudo", "-n", "systemctl", verb, unit],
+        capture_output=True, text=True, timeout=TIMEOUT_SECONDS,
+    )
+
+
+def available() -> bool:
+    """Is this even an installed Android Auto setup?"""
+    return shutil.which("systemctl") is not None
+
+
+def _active(unit: str) -> bool:
+    try:
+        return _systemctl("is-active", "--quiet", unit).returncode == 0
+    except (subprocess.SubprocessError, OSError):
+        return False
+
+
+def status() -> Dict[str, Any]:
+    if not available():
+        return {"installed": False, "running": False, "options_open": False}
+    try:
+        enabled = _systemctl("list-unit-files", RUNNING_UNIT).returncode == 0
+    except (subprocess.SubprocessError, OSError):
+        enabled = False
+    return {
+        "installed": enabled,
+        "running": _active(RUNNING_UNIT),
+        "options_open": _active(SETUP_UNIT),
+    }
+
+
+def act(action: str) -> Dict[str, Any]:
+    """Run one of the three permitted actions."""
+    if action not in _ACTIONS:
+        return {"ok": False, "error": "unknown action"}
+    if not available():
+        return {"ok": False, "error": "systemctl not available"}
+
+    verb, unit = _ACTIONS[action]
+    try:
+        result = _sudo_systemctl(verb, unit)
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "error": "systemctl timed out"}
+    except OSError as exc:
+        return {"ok": False, "error": str(exc)}
+
+    if result.returncode != 0:
+        detail = (result.stderr or result.stdout or "").strip()
+        # The most likely failure by far, and the least obvious from
+        # the raw message.
+        if "password" in detail.lower() or "sudo:" in detail.lower():
+            detail = ("the dash is not permitted to run systemctl - "
+                      "the sudoers drop-in from install_openauto.sh is missing")
+        return {"ok": False, "error": detail[:300] or "systemctl failed"}
+
+    return {"ok": True, **status()}
