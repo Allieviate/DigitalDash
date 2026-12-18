@@ -63,13 +63,13 @@ fi
 say "Applying FRANK navigation bridge to $TREE"
 
 # ---------------------------------------------------------------- 1
-say "[1/3] source files"
+say "[1/4] source files"
 cp "$HERE/FrankNavBridge.hpp" "$TREE/autoapp/FrankNavBridge.hpp"
 cp "$HERE/FrankNavBridge.cpp" "$TREE/autoapp/FrankNavBridge.cpp"
 ok "autoapp/FrankNavBridge.{hpp,cpp}"
 
 # ---------------------------------------------------------------- 2
-say "[2/3] autoapp/CMakeLists.txt"
+say "[2/4] autoapp/CMakeLists.txt"
 if grep -q 'FrankNavBridge.cpp' "$CMAKE"; then
     warn "already listed"
 else
@@ -88,7 +88,7 @@ PY
 fi
 
 # ---------------------------------------------------------------- 3
-say "[3/3] autoapp/autoapp.cpp"
+say "[3/4] autoapp/autoapp.cpp"
 if grep -q 'FrankNavBridge' "$MAIN"; then
     warn "already registered"
 else
@@ -121,6 +121,14 @@ open(p, "w").write(s)
 PY
     ok "included and registered (backup: $(basename "$MAIN").frank-backup)"
 fi
+
+# ---------------------------------------------------------------- 4
+say "[4/4] waiting screen"
+# The screen between plugging a phone in and Android Auto connecting
+# is Qt Designer XML, so the badge goes on and the warnings, the
+# upstream link and the 12V power supply advert come off. See
+# patch_splash.py for what stays and why.
+python3 "$HERE/patch_splash.py" "$TREE"
 
 echo
 echo -e "${GREEN}Applied.${NC} Now build:"
