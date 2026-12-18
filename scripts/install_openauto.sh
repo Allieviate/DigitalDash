@@ -419,8 +419,21 @@ else
     mkdir -p build && cd build
     
     # Build flags for Pi 5:
-    # -DNOPI=ON              : Disable Pi-specific OMX/VideoCore hardware acceleration
     # -DCMAKE_CXX_STANDARD=17 : Required for modern protobuf compatibility
+    #
+    # There used to be a -DNOPI=ON here, commented as disabling
+    # Pi-specific OMX/VideoCore hardware acceleration. openDsh's
+    # openauto has no such variable, and cmake said so on every single
+    # build:
+    #
+    #   CMake Warning:
+    #     Manually-specified variables were not used by the project:
+    #       NOPI
+    #
+    # So the flag did nothing and the comment described behaviour that
+    # was never happening - which is worse than no comment, because
+    # anyone later wondering about hardware decoding would have read
+    # it and looked elsewhere. NOPI belongs to the older f1xpl tree.
     #
     # NOTE: Do NOT use -DGST_BUILD=TRUE — it requires QGlib (qt-gstreamer)
     # which was removed from Debian Bookworm. Qt Multimedia uses GStreamer
@@ -428,7 +441,6 @@ else
     # video decoding still works through GStreamer without the QGlib wrapper.
     cmake .. \
         -DCMAKE_BUILD_TYPE=Release \
-        -DNOPI=ON \
         -DCMAKE_CXX_STANDARD=17
     
     # Use -j2 NOT -j4 to prevent OOM on Pi 5 4GB
