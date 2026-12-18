@@ -494,12 +494,14 @@ echo -e "${GREEN}[5/8] Launcher created (android-auto, openauto, openauto-launch
 step_header "6/8" "Setting up USB auto-detect and permissions..."
 
 # Detect the project directory (where FRANK dashboard is installed)
-FRANK_PROJECT_DIR=""
-if [ -d "/home/${SUDO_USER:-pi}/DigitalDash/scripts" ]; then
-    FRANK_PROJECT_DIR="/home/${SUDO_USER:-pi}/DigitalDash"
-elif [ -d "/opt/frank/scripts" ]; then
-    FRANK_PROJECT_DIR="/opt/frank"
-fi
+# There was a FRANK_PROJECT_DIR probe here, looking for the dash in
+# /home/<user>/DigitalDash or /opt/frank. It was assigned in three
+# places and read in none, and neither path is where the project
+# actually lives on this Pi (~/projects/DigitalDash). So it looked
+# like the script located the project that way, and it never did.
+#
+# SCRIPT_DIR at the top is the real answer, and it works wherever the
+# checkout is.
 
 # USB permissions only — no auto-detect monitor
 
