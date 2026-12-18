@@ -55,7 +55,70 @@ if [ -z "$AUTOAPP" ]; then
     exit 1
 fi
 
-# Absolute path, because the working directory is no longer the one
-# holding the binary.
+# ── Put the cluster back when the phone goes ──
+#
+# autoapp does not exit when the phone is unplugged. It returns to its
+# own full-screen "Waiting for device" window and sits there, on :0,
+# directly over the instrument cluster, until something kills it.
+#
+# That cost three wrong fixes before it was measured. It was read as a
+# restart loop and chased through Restart=always, Restart=on-failure
+# and Restart=no; then through a udev stop rule that could never match,
+# because a usb remove event carries no ID_VENDOR_ID. None of it could
+# have worked, because the process was never dying in the first place.
+#
+# So the launcher watches instead of guessing. autoapp runs in the
+# background and this polls for an Android device; when none has been
+# present for a few seconds, it shuts autoapp down, the unit goes
+# inactive, and the dash is visible again. Plugging back in starts the
+# whole thing over through the udev rule.
+#
+# The delay is not padding. The Android Auto handshake IS a
+# disconnect - the phone drops 04e8:6860 and reappears as 18d1:2d01
+# about a second later - so anything that reacted to a single absent
+# poll would kill autoapp in the middle of the switch it had just
+# asked for.
+POLL_SECONDS=2
+MISSING_POLLS_BEFORE_QUIT=3
+
+# Same vendor ids as 51-android.rules. 18d1 covers both Google phones
+# and the accessory mode every other phone switches into.
+ANDROID_IDS="18d1 04e8 2a70 2717 12d1 22b8 0fce 0bb4 1004 22d9 0421 2970"
+
+android_present() {
+    local ids
+    ids="$(lsusb 2>/dev/null | sed -n 's/.*ID \([0-9a-fA-F]\{4\}\):.*/\1/p')"
+    local want have
+    for want in $ANDROID_IDS; do
+        for have in $ids; do
+            [ "$want" = "$have" ] && return 0
+        done
+    done
+    return 1
+}
+
 cd "$CONFIG_DIR"
-exec "$AUTOAPP" "$@"
+"$AUTOAPP" "$@" &
+APP_PID=$!
+
+# Hand a stop signal straight through rather than leaving autoapp
+# orphaned when systemd stops the unit.
+trap 'kill "$APP_PID" 2>/dev/null' TERM INT
+
+missing=0
+while kill -0 "$APP_PID" 2>/dev/null; do
+    sleep "$POLL_SECONDS"
+    if android_present; then
+        missing=0
+    else
+        missing=$((missing + 1))
+        if [ "$missing" -ge "$MISSING_POLLS_BEFORE_QUIT" ]; then
+            echo "No Android device for $((POLL_SECONDS * missing))s - releasing the display"
+            kill "$APP_PID" 2>/dev/null
+            break
+        fi
+    fi
+done
+
+wait "$APP_PID" 2>/dev/null
+exit 0
