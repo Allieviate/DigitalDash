@@ -46,7 +46,22 @@ fi
 
 SECONDS=0
 OPENAUTO_DIR="/opt/openauto"
-SCRIPT_DIR_EARLY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Resolved once, here, before anything cds anywhere.
+#
+# ${BASH_SOURCE[0]} is however the script was invoked - and invoked as
+# `sudo ./scripts/install_openauto.sh` that is relative. Recomputing
+# it later, after the build steps have cd'd into
+# /opt/openauto/openauto/build, resolves ./scripts against the build
+# directory and dies:
+#
+#   install_openauto.sh: line 550: cd: ./scripts: No such file or directory
+#
+# which took out step 6 and everything after it.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+case "$SCRIPT_DIR" in
+    /*) ;;
+    *) echo "could not resolve an absolute path to this script" >&2; exit 1 ;;
+esac
 
 # ============================================
 # Helper: Git clone with retry
@@ -458,8 +473,8 @@ step_header "5/8" "Creating launcher..."
 # rather than a heredoc, so it can be fixed with a cp instead of a
 # full reinstall. It is also the file that decides where autoapp
 # keeps its settings - see the comment in it.
-if [ -f "$SCRIPT_DIR_EARLY/openauto-launcher" ]; then
-    cp "$SCRIPT_DIR_EARLY/openauto-launcher" /usr/local/bin/openauto-launcher
+if [ -f "$SCRIPT_DIR/openauto-launcher" ]; then
+    cp "$SCRIPT_DIR/openauto-launcher" /usr/local/bin/openauto-launcher
 else
     echo -e "${RED}openauto-launcher not found next to this script${NC}"
     exit 1
@@ -547,8 +562,6 @@ usermod -aG plugdev "$REAL_USER" 2>/dev/null || true
 #
 # Not enabled at boot on purpose - see the [Install] note in the unit.
 REAL_HOME="$(getent passwd "$REAL_USER" | cut -d: -f6)"
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-
 if [ -f "$SCRIPT_DIR/frank-openauto.service" ]; then
     sed -e "s#__USER__#$REAL_USER#g" \
         -e "s#__HOME__#${REAL_HOME:-/home/$REAL_USER}#g" \
