@@ -80,10 +80,19 @@ export default function AndroidAutoTab() {
   const read = useCallback(async () => {
     try {
       const r = await fetch(`${API_URL}/api/androidauto`);
+      // A 404 means this backend predates the endpoint, which is a
+      // completely different problem from Android Auto not being
+      // installed - and saying "Not installed on this Pi" to someone
+      // whose backend simply needs restarting sends them to fix the
+      // wrong machine. Ask me how I know.
+      if (r.status === 404) {
+        setState({ unreachable: 'stale' });
+        return;
+      }
       if (!r.ok) throw new Error(String(r.status));
       setState(await r.json());
     } catch {
-      setState({ installed: false, running: false, options_open: false });
+      setState({ unreachable: 'offline' });
     }
   }, []);
 
@@ -117,13 +126,33 @@ export default function AndroidAutoTab() {
     return <div style={{ color: 'rgba(255,255,255,0.3)', padding: 28 }}>Checking…</div>;
   }
 
+  if (state.unreachable) {
+    return (
+      <div style={{ padding: '8px 0' }}>
+        <div style={SECTION_LABEL}>Android Auto</div>
+        <div style={{ ...CARD, color: 'rgba(255,255,255,0.45)', fontSize: 13, lineHeight: 1.6 }}>
+          {state.unreachable === 'stale' ? (
+            <>
+              The backend is running an older build that does not have this
+              page yet. <code>sudo systemctl restart frank-backend</code>
+            </>
+          ) : (
+            <>Can&rsquo;t reach the backend. Check <code>systemctl status frank-backend</code>.</>
+          )}
+        </div>
+      </div>
+    );
+  }
+
   if (!state.installed) {
     return (
       <div style={{ padding: '8px 0' }}>
         <div style={SECTION_LABEL}>Android Auto</div>
         <div style={{ ...CARD, color: 'rgba(255,255,255,0.45)', fontSize: 13, lineHeight: 1.6 }}>
-          Not installed on this Pi. Run <code>scripts/install_openauto.sh</code>,
-          then <code>openauto-bridge/apply.sh</code> to connect it to the dash.
+          Android Auto is not installed on this Pi yet. Run
+          {' '}<code>sudo ./scripts/install_openauto.sh</code>, then
+          {' '}<code>sudo ./openauto-bridge/apply.sh /opt/openauto/openauto</code>
+          {' '}to connect it to the dash.
         </div>
       </div>
     );
