@@ -79,7 +79,20 @@ def status() -> Dict[str, Any]:
     if not available():
         return {"installed": False, "running": False, "options_open": False}
     try:
-        enabled = _systemctl("list-unit-files", RUNNING_UNIT).returncode == 0
+        # The returncode is useless here: `systemctl list-unit-files
+        # some-unit-that-does-not-exist.service` exits 0 and prints
+        # "0 unit files listed." So this used to report installed=True
+        # on a machine with no Android Auto on it at all.
+        #
+        # --no-legend drops the header, leaving output that is empty
+        # when the unit is absent and a line when it is present.
+        #
+        # list-unit-files is also the right call rather than
+        # `systemctl show -p LoadState`, which needs a live systemd
+        # bus. This one reads from disk, so it still answers in a
+        # container or an image build.
+        listed = _systemctl("list-unit-files", "--no-legend", RUNNING_UNIT)
+        enabled = bool((listed.stdout or "").strip())
     except (subprocess.SubprocessError, OSError):
         enabled = False
     return {

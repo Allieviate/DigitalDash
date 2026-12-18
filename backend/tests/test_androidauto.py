@@ -128,3 +128,46 @@ class TestStatus:
     def test_status_never_needs_sudo(self, run):
         androidauto.status()
         assert all("sudo" not in argv for argv in run.calls)
+
+
+class TestInstalledDetection:
+    """`systemctl list-unit-files missing.service` exits 0.
+
+    So a returncode check reported installed=True on a machine with no
+    Android Auto on it at all. The output is what carries the answer.
+    """
+
+    def _status_with(self, monkeypatch, stdout):
+        def fake(argv, **kwargs):
+            if "list-unit-files" in argv:
+                return subprocess.CompletedProcess(argv, 0, stdout, "")
+            return subprocess.CompletedProcess(argv, 3, "", "")
+        monkeypatch.setattr(androidauto.subprocess, "run", fake)
+        monkeypatch.setattr(androidauto.shutil, "which", lambda _: "/usr/bin/systemctl")
+        return androidauto.status()
+
+    def test_absent_unit_reports_not_installed(self, monkeypatch):
+        # What systemd actually prints for a unit it does not have,
+        # with --no-legend: nothing, and exit 0.
+        assert self._status_with(monkeypatch, "")["installed"] is False
+
+    def test_whitespace_only_is_still_absent(self, monkeypatch):
+        assert self._status_with(monkeypatch, "  \n")["installed"] is False
+
+    def test_present_unit_reports_installed(self, monkeypatch):
+        listed = "frank-openauto.service disabled enabled\n"
+        assert self._status_with(monkeypatch, listed)["installed"] is True
+
+    def test_the_legend_is_suppressed(self, monkeypatch):
+        # Without --no-legend the header alone is non-empty output,
+        # which would read as "installed" for every unit on earth.
+        seen = []
+
+        def fake(argv, **kwargs):
+            seen.append(argv)
+            return subprocess.CompletedProcess(argv, 0, "", "")
+        monkeypatch.setattr(androidauto.subprocess, "run", fake)
+        monkeypatch.setattr(androidauto.shutil, "which", lambda _: "/usr/bin/systemctl")
+        androidauto.status()
+        listing = [c for c in seen if "list-unit-files" in c]
+        assert listing and "--no-legend" in listing[0]
