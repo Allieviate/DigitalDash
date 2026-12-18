@@ -28,6 +28,7 @@ already has them rather than pretending to replace it.
 
 from __future__ import annotations
 
+import os
 import shutil
 import subprocess
 from typing import Any, Dict
@@ -45,10 +46,38 @@ _ACTIONS = {
 
 TIMEOUT_SECONDS = 10
 
+# Absolute, and deliberately not found through PATH.
+#
+# frank-backend.service pins the backend's PATH to the venv:
+#
+#   Environment="PATH=<project>/backend/venv/bin"
+#
+# so there is no /usr/bin in it and shutil.which("systemctl") comes
+# back None. The first version of this module asked PATH, concluded
+# systemctl did not exist, and reported Android Auto as not installed
+# on a Pi where it was installed and running.
+#
+# /usr/bin/systemctl is tried first rather than last because that is
+# the exact path the sudoers drop-in names. Resolving to /bin/systemctl
+# instead - a symlink to the same binary on Debian - would not match
+# the rule, and every privileged call would be refused for a reason
+# nothing on screen could explain.
+_SYSTEMCTL_CANDIDATES = ("/usr/bin/systemctl", "/bin/systemctl")
+
+
+def _find_systemctl() -> str:
+    for path in _SYSTEMCTL_CANDIDATES:
+        if os.path.isfile(path) and os.access(path, os.X_OK):
+            return path
+    return shutil.which("systemctl") or ""
+
+
+SYSTEMCTL = _find_systemctl()
+
 
 def _systemctl(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(
-        ["systemctl", *args],
+        [SYSTEMCTL, *args],
         capture_output=True, text=True, timeout=TIMEOUT_SECONDS,
     )
 
@@ -57,15 +86,18 @@ def _sudo_systemctl(verb: str, unit: str) -> subprocess.CompletedProcess:
     # -n: never prompt. If the sudoers drop-in is missing we want an
     # immediate failure with a readable message, not a backend worker
     # blocked on a password prompt nobody can answer.
+    #
+    # sudo is named absolutely for the same PATH reason as systemctl.
+    sudo = "/usr/bin/sudo" if os.path.isfile("/usr/bin/sudo") else (shutil.which("sudo") or "sudo")
     return subprocess.run(
-        ["sudo", "-n", "systemctl", verb, unit],
+        [sudo, "-n", SYSTEMCTL, verb, unit],
         capture_output=True, text=True, timeout=TIMEOUT_SECONDS,
     )
 
 
 def available() -> bool:
     """Is this even an installed Android Auto setup?"""
-    return shutil.which("systemctl") is not None
+    return bool(SYSTEMCTL)
 
 
 def _active(unit: str) -> bool:
