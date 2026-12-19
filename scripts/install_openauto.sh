@@ -470,17 +470,41 @@ echo -e "${GREEN}[4/8] OpenAuto ready${NC}"
 step_header "5/8" "Creating launcher..."
 
 # The launcher lives in scripts/openauto-launcher as a real file
-# rather than a heredoc, so it can be fixed with a cp instead of a
-# full reinstall. It is also the file that decides where autoapp
-# keeps its settings - see the comment in it.
-if [ -f "$SCRIPT_DIR/openauto-launcher" ]; then
-    cp "$SCRIPT_DIR/openauto-launcher" /usr/local/bin/openauto-launcher
-else
+# rather than a heredoc. It is also the file that decides where
+# autoapp keeps its settings - see the comment in it.
+#
+# Linked, not copied.
+#
+# It used to be copied here, with a comment saying that meant it could
+# be fixed with a cp rather than a full reinstall. Nothing ever ran
+# that cp. So every change to the launcher landed in the repo, git
+# pull reported success, and the Pi went on running whatever this
+# installer had copied months earlier - silently, with no version to
+# compare and nothing to say the two had diverged. The screen-handoff
+# fade shipped, was pulled, and did nothing at all for exactly that
+# reason.
+#
+# A symlink removes the second copy, so there is nothing to go stale:
+# git pull updates the file the service actually executes. The repo
+# was already load-bearing anyway - frank-backend and frank-kiosk both
+# run straight out of it - so this is the odd one out being brought
+# into line rather than a new dependency.
+LAUNCHER_SRC="$SCRIPT_DIR/openauto-launcher"
+if [ ! -f "$LAUNCHER_SRC" ]; then
     echo -e "${RED}openauto-launcher not found next to this script${NC}"
     exit 1
 fi
 
-chmod +x /usr/local/bin/openauto-launcher
+# The service runs it directly, so the repo copy is the one that needs
+# the bit set, not a copy in /usr/local/bin.
+chmod +x "$LAUNCHER_SRC"
+ln -sfn "$LAUNCHER_SRC" /usr/local/bin/openauto-launcher
+
+if [ ! -x /usr/local/bin/openauto-launcher ]; then
+    echo -e "${RED}/usr/local/bin/openauto-launcher does not resolve to an"
+    echo -e "executable file. Is $LAUNCHER_SRC readable by all?${NC}"
+    exit 1
+fi
 
 # Create convenience symlinks
 ln -sf /usr/local/bin/openauto-launcher /usr/local/bin/android-auto

@@ -201,6 +201,35 @@ $(echo "$NEWER" | sed 's/^/          /')
     fi
 fi
 
+# ─── Android Auto launcher ───────────────────────────────────────────────────
+#
+# frank-openauto.service runs /usr/local/bin/openauto-launcher, which
+# install_openauto.sh used to put there as a copy. A copy has no
+# version and nothing compares it to anything, so a change to the
+# launcher could be committed, pulled onto the Pi and still not be
+# what ran - which is exactly what happened to the screen-handoff
+# fade. It is a symlink now, and this says so when it is not.
+head2 "Android Auto launcher"
+INSTALLED_LAUNCHER=/usr/local/bin/openauto-launcher
+LAUNCHER_SRC="$REPO_DIR/scripts/openauto-launcher"
+
+if [ ! -e "$INSTALLED_LAUNCHER" ]; then
+    skip "$INSTALLED_LAUNCHER is not installed (no Android Auto on this Pi)"
+elif [ ! -f "$LAUNCHER_SRC" ]; then
+    bad "$LAUNCHER_SRC is missing from the repo"
+elif [ -L "$INSTALLED_LAUNCHER" ] \
+     && [ "$(readlink -f "$INSTALLED_LAUNCHER")" = "$(readlink -f "$LAUNCHER_SRC")" ]; then
+    pass "launcher is linked to the repo - a git pull is enough"
+elif cmp -s "$INSTALLED_LAUNCHER" "$LAUNCHER_SRC"; then
+    pass "launcher is a copy, but it matches the repo"
+else
+    bad "the installed launcher differs from the repo - the Pi is running
+        old code and a git pull will not change that:
+          installed  $INSTALLED_LAUNCHER
+          repo       $LAUNCHER_SRC
+        Fix:  sudo ln -sfn $LAUNCHER_SRC $INSTALLED_LAUNCHER"
+fi
+
 # ─── Summary ─────────────────────────────────────────────────────────────────
 echo
 echo "=== $PASS passed, $FAIL failed, $SKIP skipped ==="
