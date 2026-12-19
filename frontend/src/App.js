@@ -8,6 +8,7 @@ import { BootSequence } from './components/hmi/BootSequence';
 import { resolveCluster } from './cluster/registry';
 import { SettingsPanel } from './components/hmi/SettingsTab';
 import { Toaster } from './components/ui/sonner';
+import { ScreenHandoff } from './cluster/ScreenHandoff';
 import './App.css';
 
 const HMIApp = () => {
@@ -127,6 +128,14 @@ const HMIApp = () => {
       {showSettings && (
         <SettingsPanel onClose={() => setShowSettings(false)} />
       )}
+
+      {/* The dip to black when autoapp takes the screen or gives it
+        * back. Last, and over everything: there is no compositor on
+        * the Pi, so X cannot cross-fade two applications - autoapp's
+        * window just appears over this one and later vanishes. Both
+        * screens are black, so fading down before the cut and up
+        * after it turns two hard cuts into one transition. */}
+      <ScreenHandoff />
 
       {/* Toast notifications */}
       <Toaster 

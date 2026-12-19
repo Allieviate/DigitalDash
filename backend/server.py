@@ -13,7 +13,8 @@ from typing import List, Optional, Dict, Any
 from datetime import datetime, timezone
 
 from device_store import DeviceStore, default_store_path
-from androidauto import act as aa_act, status as aa_status
+from androidauto import (act as aa_act, handoff as aa_handoff,
+                         status as aa_status)
 from navigation import navigation
 from odometer import Odometer, is_simulated
 from signals import (
@@ -256,6 +257,19 @@ async def get_androidauto():
     """Whether Android Auto is running, and whether its options
     window is open."""
     return aa_status()
+
+
+@api_router.get("/androidauto/handoff")
+async def get_androidauto_handoff():
+    """Where autoapp is in taking or giving back the screen.
+
+    Separate from /androidauto because the dash polls this several
+    times a second to time its fade, and that one spawns three
+    systemctl processes per call. This reads one short file.
+
+    It is a timing hint, not authority - see androidauto.handoff.
+    """
+    return aa_handoff()
 
 
 @api_router.post("/androidauto")

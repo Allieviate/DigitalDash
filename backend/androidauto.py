@@ -31,6 +31,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import time
 from typing import Any, Dict
 
 RUNNING_UNIT = "frank-openauto.service"
@@ -132,6 +133,56 @@ def status() -> Dict[str, Any]:
         "running": _active(RUNNING_UNIT),
         "options_open": _active(SETUP_UNIT),
     }
+
+
+# ---------------------------------------------------------------- #
+# Screen handoff
+#
+# The dash is a browser window that autoapp covers and uncovers. It is
+# never hidden, so there is no visibility event to listen for, and it
+# has no way of its own to know the moment it is about to lose the
+# screen or has just got it back. Without that it cannot fade, and the
+# driver gets a hard cut from Google Maps to a lit instrument cluster.
+#
+# status() above cannot answer at the rate a fade needs: it spawns
+# three systemctl processes per call, and polling that several times a
+# second on a Pi that also has to hold 60fps is not a trade worth
+# making.
+#
+# So openauto-launcher, which brackets autoapp's life exactly, writes
+# one word to a file, and this reads it. A stat and a short read, which
+# is cheap enough to poll four times a second.
+#
+# This is a timing hint and nothing more. The file lives in a world-
+# writable directory, so the dash treats it as a cue to start a fade,
+# never as authority to stay dark - status() remains the slow truth,
+# and the overlay has a hard timeout of its own. The worst a bogus
+# value can do is dim the cluster for a moment.
+HANDOFF_FILE = os.environ.get("FRANK_OPENAUTO_STATE",
+                              "/tmp/frank-openauto.state")
+
+HANDOFF_STATES = ("idle", "starting", "running", "releasing")
+
+# A launcher that was killed outright cannot write "idle" on its way
+# out. Without an expiry the dash would take a stale "running" as a
+# reason to sit black, so anything older than this reads as idle.
+HANDOFF_MAX_AGE_SECONDS = 30.0
+
+
+def handoff(now: float | None = None) -> Dict[str, Any]:
+    """Where autoapp is in taking or giving back the screen."""
+    now = time.time() if now is None else now
+    try:
+        stat = os.stat(HANDOFF_FILE)
+        with open(HANDOFF_FILE, "r", encoding="utf-8", errors="replace") as fh:
+            word = fh.read(32).strip().lower()
+    except (OSError, ValueError):
+        return {"state": "idle", "age_seconds": None}
+
+    age = max(0.0, now - stat.st_mtime)
+    if word not in HANDOFF_STATES or age > HANDOFF_MAX_AGE_SECONDS:
+        return {"state": "idle", "age_seconds": round(age, 2)}
+    return {"state": word, "age_seconds": round(age, 2)}
 
 
 def act(action: str) -> Dict[str, Any]:
