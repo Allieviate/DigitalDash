@@ -63,13 +63,13 @@ fi
 say "Applying FRANK navigation bridge to $TREE"
 
 # ---------------------------------------------------------------- 1
-say "[1/4] source files"
+say "[1/5] source files"
 cp "$HERE/FrankNavBridge.hpp" "$TREE/autoapp/FrankNavBridge.hpp"
 cp "$HERE/FrankNavBridge.cpp" "$TREE/autoapp/FrankNavBridge.cpp"
 ok "autoapp/FrankNavBridge.{hpp,cpp}"
 
 # ---------------------------------------------------------------- 2
-say "[2/4] autoapp/CMakeLists.txt"
+say "[2/5] autoapp/CMakeLists.txt"
 if grep -q 'FrankNavBridge.cpp' "$CMAKE"; then
     warn "already listed"
 else
@@ -88,7 +88,7 @@ PY
 fi
 
 # ---------------------------------------------------------------- 3
-say "[3/4] autoapp/autoapp.cpp"
+say "[3/5] autoapp/autoapp.cpp"
 if grep -q 'FrankNavBridge' "$MAIN"; then
     warn "already registered"
 else
@@ -123,12 +123,45 @@ PY
 fi
 
 # ---------------------------------------------------------------- 4
-say "[4/4] waiting screen"
+say "[4/5] waiting screen"
 # The screen between plugging a phone in and Android Auto connecting
 # is Qt Designer XML, so the badge goes on and the warnings, the
 # upstream link and the 12V power supply advert come off. See
 # patch_splash.py for what stays and why.
 python3 "$HERE/patch_splash.py" "$TREE"
+
+# ---------------------------------------------------------------- 5
+say "[5/5] wordmark font"
+# The waiting screen sets FRANK in Orbitron, the same face the dash's
+# boot screen uses. The browser gets it from the repo over HTTP; Qt
+# can only use a font fontconfig knows about, so it goes in system-
+# wide. If this step does not take, the wordmark falls back to the
+# default sans rather than disappearing - the font list in
+# patch_splash.py names a fallback on purpose - so a failure here is
+# cosmetic and the script says so instead of stopping.
+FONT_SRC="$HERE/../frontend/public/assets/fonts/Orbitron-Medium.ttf"
+FONT_DIR="/usr/local/share/fonts/frank"
+
+if [ ! -f "$FONT_SRC" ]; then
+    warn "no Orbitron at $FONT_SRC - wordmark will use the fallback sans"
+elif cmp -s "$FONT_SRC" "$FONT_DIR/Orbitron-Medium.ttf" 2>/dev/null; then
+    ok "Orbitron already installed"
+else
+    install -d "$FONT_DIR"
+    install -m 0644 "$FONT_SRC" "$FONT_DIR/Orbitron-Medium.ttf"
+    fc-cache -f "$FONT_DIR" >/dev/null 2>&1 || true
+    ok "Orbitron installed to $FONT_DIR"
+fi
+
+# Say now whether Qt will actually resolve it, rather than leaving it
+# to be discovered on the screen in the car.
+if command -v fc-match >/dev/null 2>&1; then
+    if fc-match Orbitron 2>/dev/null | grep -qi orbitron; then
+        ok "fontconfig resolves Orbitron"
+    else
+        warn "fontconfig does not resolve Orbitron - fallback sans will be used"
+    fi
+fi
 
 echo
 echo -e "${GREEN}Applied.${NC} Now build:"

@@ -1,46 +1,59 @@
 #!/usr/bin/env python3
-"""Put FRANK's badge on OpenAuto's waiting screen, and take the rest off.
+"""Make OpenAuto's waiting screen look like FRANK's own boot screen.
 
-The screen you see between plugging in a phone and Android Auto
-connecting is autoapp/UI/mainwindow.ui - 256 lines of Qt Designer XML
-with every piece of text in a <string> element. So this is editable
-without touching a line of C++.
+The screen between plugging a phone in and Android Auto appearing is
+autoapp/UI/mainwindow.ui - Qt Designer XML, with every piece of text in
+a <string> element. So it is editable without touching C++.
 
-What comes off, and why:
+Upstream it is a grey panel carrying a distraction warning, a "not
+certified by Google" notice, two warning triangles, a link to the
+upstream project and an advert for someone's 12V power supply. On a
+dash in a car its owner built, shown for two seconds over an instrument
+cluster, none of that earns its place.
 
-  the distraction warning      a wall of red text aimed at someone
-                               meeting an uncertified head unit for
-                               the first time, on a dash owned by the
-                               person who built it
+What it becomes is the name phase of BootSequence.jsx: black, the Honda
+badge with its red glow, FRAN in white and K in red set in Orbitron,
+and the model line letterspaced underneath. Same artwork file, same
+colours, same font - so plugging a phone in reads as the same machine
+that booted a minute ago rather than somebody else's software.
 
-  the "not certified" notice   same
+What stays is the line crediting Android Auto to Google, now with
+OpenAuto's own Android Auto mark beside it in place of the generic info
+icon. That line is an attribution rather than a safety nag, it costs
+nothing, and stripping a trademark notice is the only edit here with a
+real edge to it.
 
-  the two warning triangles    nothing left for them to mark
+Two things about Qt that this file exists to encode, both learned the
+hard way on a screen that shipped broken:
 
-  the upstream github link     not useful at the wheel
+  A QLabel with no text is not invisible. MainWindow carries a
+  background-color, a Qt style sheet cascades that to every child, and
+  in a .ui file document order is z-order - so emptying a label leaves
+  an opaque rectangle painting over whatever was declared before it.
+  Every label this script touches is given an explicit transparent
+  background, and the warning widgets are removed rather than blanked.
 
-  the 12V power supply advert  someone else's shop, in your car
+  A QLabel does not scale a rich-text <img> to fit. It clips. Give the
+  img explicit width and height attributes and Qt scales it properly -
+  which is also why upstream's own heading reads "Waiting for devic"
+  with the e missing.
 
-What stays: the four buttons, and the line crediting Android Auto to
-Google. That one is an attribution rather than a safety nag, it costs
-one line, and stripping a trademark notice is the only edit here with
-a real edge to it.
+Deterministic: every run patches the pristine .frank-backup rather than
+whatever the last run left behind, so changing a heading here changes
+it on the Pi instead of silently not matching any more.
 
-Matching is on plain text through ElementTree rather than on the
-escaped HTML in the raw file, because the raw strings are full of
-&lt;span style=&quot;...&quot;&gt; and matching those by hand is how
-you end up with a patch that silently stops applying.
-
-Idempotent: run it again after a git pull in the openauto tree.
+    python3 openauto-bridge/patch_splash.py /opt/openauto/openauto
 """
 
 import re
 import shutil
 import sys
 import xml.etree.ElementTree as ET
+from io import BytesIO
 from pathlib import Path
 
 BADGE = "frank_badge.png"
+BACKUP_SUFFIX = ".frank-backup"
 
 # Matched against the plain text inside each <string>, lowercased.
 REMOVE_IF_CONTAINS = [
@@ -53,16 +66,8 @@ REMOVE_IF_CONTAINS = [
 # Images referenced by <string> that should go with them.
 REMOVE_IMAGES = ["ico_warning.png"]
 
-# And the same widgets by name.
-#
-# Name matching is what makes this recoverable. An earlier version of
-# this script emptied these labels instead of removing them, which
-# left a tree where the text no longer matches anything in the two
-# lists above - so a content-only patcher would walk straight past
-# them and leave the screen broken. There is no backup of
-# mainwindow.ui to fall back on, and these names are stable upstream
-# identifiers, so matching on them repairs a tree the old version
-# already touched.
+# And the same widgets by name, for a tree an older version of this
+# script already emptied - there the text matches nothing above.
 REMOVE_NAMES = {
     "labelDistractionWarning",
     "labelDistractionWarningIcon",
@@ -72,49 +77,104 @@ REMOVE_NAMES = {
     "label_2",                      # the 12V power supply advert
 }
 
-# Short on purpose. A QLabel holding rich text does not word-wrap by
-# default, it clips - which is why upstream's own screen reads
-# "Waiting for devic" with the e missing. The heading label is 281px
-# and 22pt bold eats that fast, so the long sentence goes in the
-# subtitle where there is room.
-HEADING = ('<html><head/><body><p><span style=" font-size:22pt;'
-           ' font-weight:600; color:#e8e8ec;">FRANK'
-           '</span></p></body></html>')
-SUBTITLE = ('<html><head/><body><p><span style=" color:#8e8e9c;">'
-            'Plug in to start Android Auto</span></p></body></html>')
+# Orbitron is what the dash sets FRANK in, and apply.sh installs it
+# system-wide so Qt can find it. Named with a fallback because a font
+# that fails to install should cost the wordmark its typeface, not its
+# legibility - Qt falls through to the next family in the list.
+FONT = "'Orbitron','DejaVu Sans',sans-serif"
 
-# Taking the two warning blocks out leaves the middle of an 800x480
-# window empty and everything else huddled along the top edge. The
-# badge and its text move down into the space instead. Buttons stay
-# where they are, in the column from x=630.
-GEOMETRY = {
-    "label":                 (205, 180, 101, 101),   # the badge
-    "labelWaitingForDevice": (320, 196,  220,  45),
-    "labelPluginDeviceText": (320, 240,  300,  31),
+# Qt's rich-text CSS subset has no letter-spacing, so the model line is
+# spaced by hand, the way the boot screen's tracking-[0.4em] reads.
+MODEL_LINE = ("D I G I T A L &#160;&#160;I N S T R U M E N T"
+              " &#160;&#160;C L U S T E R")
+
+TRADEMARK_TEXT = "AndroidAuto is registered trademark of Google Inc."
+
+# Colours lifted from BootSequence.jsx rather than picked again:
+#   #DC2626  the K, and the dash's red throughout
+#   #a1a1aa  zinc-400, the model line under the wordmark
+BADGE_HTML = (f'<html><head/><body><p align="center">'
+              f'<img src=":/{BADGE}" width="210" height="210"/>'
+              f'</p></body></html>')
+
+HEADING = (f'<html><head/><body><p align="center">'
+           f'<span style=" font-family:{FONT}; font-size:40pt;'
+           f' font-weight:600; color:#ffffff;">FRAN</span>'
+           f'<span style=" font-family:{FONT}; font-size:40pt;'
+           f' font-weight:900; color:#DC2626;">K</span>'
+           f'</p></body></html>')
+
+SUBTITLE = (f'<html><head/><body><p align="center">'
+            f'<span style=" font-family:{FONT}; font-size:9pt;'
+            f' color:#a1a1aa;">{MODEL_LINE}</span>'
+            f'</p></body></html>')
+
+# OpenAuto ships this mark in its own assets and the badge label used
+# to point at it, so it is already in the resource bundle - nothing new
+# is drawn or added here, it just moves to the line that credits it.
+AA_MARK = ('<html><head/><body><p>'
+           '<img src=":/ico_androidauto.png" width="24" height="24"/>'
+           '</p></body></html>')
+
+TRADEMARK = (f'<html><head/><body><p>'
+             f'<span style=" font-size:9pt; font-style:italic;'
+             f' color:#8e8e9c;">{TRADEMARK_TEXT}</span>'
+             f'</p></body></html>')
+
+TEXT = {
+    "label":                   BADGE_HTML,
+    "labelWaitingForDevice":   HEADING,
+    "labelPluginDeviceText":   SUBTITLE,
+    "labelCopyrightsInfoIcon": AA_MARK,
+    "labelTrademark":          TRADEMARK,
 }
+
+# 800x480. The badge and wordmark are centred on the full width, which
+# they can only be because of the transparent backgrounds below - a
+# full-width label with the window's background would paint over the
+# button column. The centred text is narrow enough not to reach the
+# buttons, which only appear under --setup anyway.
+#
+# The button column is widened from upstream's 161px and moved left to
+# keep its right margin. "Wireless connection" wants 172px and was
+# being cut off mid-word; a QPushButton clips its label exactly the way
+# a QLabel does. Boxes here are deliberately larger than the text needs,
+# because the Pi may fall back to a different font than this was
+# measured in and a few px of slack costs nothing.
+GEOMETRY = {
+    "label":                        (295,  14, 210, 210),
+    "labelWaitingForDevice":        (  0, 232, 800,  86),
+    "labelPluginDeviceText":        (  0, 322, 800,  26),
+    "labelCopyrightsInfoIcon":      (412, 441,  28,  28),
+    "labelTrademark":               (444, 440, 340,  30),
+    "pushButtonToggleCursor":       (605, 230, 180,  41),
+    "pushButtonWirelessConnection": (605, 280, 180,  41),
+    "pushButtonSettings":           (605, 330, 180,  41),
+    "pushButtonExit":               (605, 380, 180,  41),
+}
+
+# Black, to match the boot screen, plus a button style - the window's
+# background cascades to QPushButton too, and black buttons on a black
+# window are four invisible rectangles.
+WINDOW_STYLE = (
+    "background-color: #000000;\n"
+    "color: #eeeeec;\n"
+    "QPushButton {\n"
+    "    background-color: #1a1a1d;\n"
+    "    color: #e8e8ec;\n"
+    "    border: 1px solid #3a3a42;\n"
+    "    border-radius: 6px;\n"
+    "    padding: 6px;\n"
+    "}\n"
+    "QPushButton:pressed { background-color: #2a2a32; }\n"
+)
+
+TRANSPARENT = "background: transparent;"
 
 
 def plain(html: str) -> str:
     """The visible text of a Qt rich-text string."""
     return re.sub(r"<[^>]+>", " ", html or "").lower()
-
-
-def move_widgets(root) -> bool:
-    """Recentre what is left after the warnings come out."""
-    changed = False
-    for w in root.iter("widget"):
-        want = GEOMETRY.get(w.get("name"))
-        if not want:
-            continue
-        rect = w.find("./property[@name='geometry']/rect")
-        if rect is None:
-            continue
-        for tag, value in zip(("x", "y", "width", "height"), want):
-            node = rect.find(tag)
-            if node is not None and node.text != str(value):
-                node.text = str(value)
-                changed = True
-    return changed
 
 
 def _should_remove(widget) -> bool:
@@ -130,61 +190,78 @@ def _should_remove(widget) -> bool:
             or any(m in flat for m in REMOVE_IF_CONTAINS))
 
 
-def patch_ui(path: Path) -> bool:
-    tree = ET.parse(path)
-    root = tree.getroot()
-    changed = False
+def _set_property(widget, name: str, value: str, notr: bool = False) -> None:
+    """Set a <property><string> on a widget, adding it if absent."""
+    node = widget.find(f"./property[@name='{name}']/string")
+    if node is None:
+        prop = ET.SubElement(widget, "property", {"name": name})
+        node = ET.SubElement(prop, "string")
+        if notr:
+            node.set("notr", "true")
+    node.text = value
 
-    # Delete the warning widgets outright rather than emptying them.
-    #
-    # Emptying the text leaves the widget there - and the window
-    # carries
-    #
-    #   background-color: rgb(46, 52, 54);
-    #
-    # which a Qt style sheet cascades to every child. So an "empty"
-    # QLabel is an opaque rectangle, and these two are big:
-    #
-    #   labelDistractionWarning     y 130-231, x  80-611
-    #   labelCertificationWarning   y 240-361, x  80-611
-    #
-    # Document order is z-order, and both are declared after the badge
-    # and its text, so they paint on top of them. The first attempt at
-    # this screen showed a bare 9px sliver of badge - which is exactly
-    # the gap between y=231 and y=240 - and no text at all. Nothing
-    # was wrong with the artwork; it was behind two blank labels.
+
+def _set_geometry(widget, rect_values) -> None:
+    rect = widget.find("./property[@name='geometry']/rect")
+    if rect is None:
+        return
+    for tag, value in zip(("x", "y", "width", "height"), rect_values):
+        node = rect.find(tag)
+        if node is not None:
+            node.text = str(value)
+
+
+def build_ui(source: Path) -> bytes:
+    """The patched mainwindow.ui, built from a pristine one."""
+    tree = ET.parse(source)
+    root = tree.getroot()
+
     for parent in root.iter():
         for widget in list(parent.findall("widget")):
             if _should_remove(widget):
                 parent.remove(widget)
-                changed = True
 
-    for node in root.iter("string"):
-        text = node.text or ""
-        flat = plain(text)
+    for widget in root.iter("widget"):
+        name = widget.get("name")
 
-        if BADGE in text:
-            continue                      # already patched
+        if widget.get("class") == "QMainWindow":
+            _set_property(widget, "styleSheet", WINDOW_STYLE, notr=True)
+            continue
 
-        if "ico_androidauto.png" in text:
-            node.text = (f'<html><head/><body><p><img src=":/{BADGE}"/>'
-                         "</p></body></html>")
-            changed = True
-        elif "waiting for device" in flat:
-            node.text = HEADING
-            changed = True
-        elif "plug in your device" in flat:
-            node.text = SUBTITLE
-            changed = True
+        if name in GEOMETRY:
+            _set_geometry(widget, GEOMETRY[name])
 
-    changed = move_widgets(root) or changed
+        # Buttons are moved but not restyled here - the window style
+        # sheet above covers them, and giving a QPushButton a
+        # transparent background would leave it an invisible hotspot.
+        if name in TEXT:
+            _set_property(widget, "text", TEXT[name])
+            _set_property(widget, "styleSheet", TRANSPARENT, notr=True)
 
-    if changed:
-        backup = path.with_suffix(path.suffix + ".frank-backup")
-        if not backup.exists():
-            shutil.copy2(path, backup)
-        tree.write(path, encoding="UTF-8", xml_declaration=True)
-    return changed
+    out = BytesIO()
+    tree.write(out, encoding="UTF-8", xml_declaration=True)
+    return out.getvalue()
+
+
+def patch_ui(path: Path) -> bool:
+    """Rewrite the waiting screen. Patches the pristine file every run.
+
+    Working from the backup rather than from the live file is what makes
+    this re-runnable. Matching is on the text and names upstream ships;
+    once a run has replaced "Waiting for device..." with the wordmark,
+    a second run against the live file would find nothing to match and
+    quietly do nothing - so a changed heading here would never reach
+    the Pi, with no error to say why.
+    """
+    backup = path.with_suffix(path.suffix + BACKUP_SUFFIX)
+    if not backup.exists():
+        shutil.copy2(path, backup)
+
+    patched = build_ui(backup)
+    if patched == path.read_bytes():
+        return False
+    path.write_bytes(patched)
+    return True
 
 
 def patch_qrc(path: Path) -> bool:
@@ -195,7 +272,7 @@ def patch_qrc(path: Path) -> bool:
     anchor = "<file>ico_androidauto.png</file>"
     if anchor not in text:
         sys.exit(f"{path}: cannot find {anchor} to anchor to")
-    shutil.copy2(path, path.with_suffix(path.suffix + ".frank-backup"))
+    shutil.copy2(path, path.with_suffix(path.suffix + BACKUP_SUFFIX))
     path.write_text(text.replace(anchor, f"{anchor}\n        <file>{BADGE}</file>", 1))
     return True
 
@@ -227,7 +304,7 @@ def patch_mainwindow(path: Path) -> bool:
               " this, &MainWindow::openConnectDialog);\n")
     if anchor not in text:
         sys.exit(f"{path}: cannot find the button connect block to anchor to")
-    shutil.copy2(path, path.with_suffix(path.suffix + ".frank-backup"))
+    shutil.copy2(path, path.with_suffix(path.suffix + BACKUP_SUFFIX))
     path.write_text(text.replace(anchor, anchor + SETUP_PATCH, 1))
     return True
 
