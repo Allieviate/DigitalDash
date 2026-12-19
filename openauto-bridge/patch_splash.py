@@ -53,6 +53,25 @@ REMOVE_IF_CONTAINS = [
 # Images referenced by <string> that should go with them.
 REMOVE_IMAGES = ["ico_warning.png"]
 
+# And the same widgets by name.
+#
+# Name matching is what makes this recoverable. An earlier version of
+# this script emptied these labels instead of removing them, which
+# left a tree where the text no longer matches anything in the two
+# lists above - so a content-only patcher would walk straight past
+# them and leave the screen broken. There is no backup of
+# mainwindow.ui to fall back on, and these names are stable upstream
+# identifiers, so matching on them repairs a tree the old version
+# already touched.
+REMOVE_NAMES = {
+    "labelDistractionWarning",
+    "labelDistractionWarningIcon",
+    "labelCertificationWarning",
+    "labelCertificationWarningIcon",
+    "labelProjectHomePage",
+    "label_2",                      # the 12V power supply advert
+}
+
 # Short on purpose. A QLabel holding rich text does not word-wrap by
 # default, it clips - which is why upstream's own screen reads
 # "Waiting for devic" with the e missing. The heading label is 281px
@@ -98,10 +117,47 @@ def move_widgets(root) -> bool:
     return changed
 
 
+def _should_remove(widget) -> bool:
+    """Is this one of the widgets whose whole job was the warnings?"""
+    if widget.get("name") in REMOVE_NAMES:
+        return True
+    node = widget.find("./property[@name='text']/string")
+    if node is None:
+        return False
+    text = node.text or ""
+    flat = plain(text)
+    return (any(img in text for img in REMOVE_IMAGES)
+            or any(m in flat for m in REMOVE_IF_CONTAINS))
+
+
 def patch_ui(path: Path) -> bool:
     tree = ET.parse(path)
     root = tree.getroot()
     changed = False
+
+    # Delete the warning widgets outright rather than emptying them.
+    #
+    # Emptying the text leaves the widget there - and the window
+    # carries
+    #
+    #   background-color: rgb(46, 52, 54);
+    #
+    # which a Qt style sheet cascades to every child. So an "empty"
+    # QLabel is an opaque rectangle, and these two are big:
+    #
+    #   labelDistractionWarning     y 130-231, x  80-611
+    #   labelCertificationWarning   y 240-361, x  80-611
+    #
+    # Document order is z-order, and both are declared after the badge
+    # and its text, so they paint on top of them. The first attempt at
+    # this screen showed a bare 9px sliver of badge - which is exactly
+    # the gap between y=231 and y=240 - and no text at all. Nothing
+    # was wrong with the artwork; it was behind two blank labels.
+    for parent in root.iter():
+        for widget in list(parent.findall("widget")):
+            if _should_remove(widget):
+                parent.remove(widget)
+                changed = True
 
     for node in root.iter("string"):
         text = node.text or ""
@@ -113,12 +169,6 @@ def patch_ui(path: Path) -> bool:
         if "ico_androidauto.png" in text:
             node.text = (f'<html><head/><body><p><img src=":/{BADGE}"/>'
                          "</p></body></html>")
-            changed = True
-        elif any(img in text for img in REMOVE_IMAGES):
-            node.text = ""
-            changed = True
-        elif any(m in flat for m in REMOVE_IF_CONTAINS):
-            node.text = ""
             changed = True
         elif "waiting for device" in flat:
             node.text = HEADING
