@@ -68,8 +68,13 @@ mkdir -p "$CONFIG_DIR" || {
 }
 
 # Build directory first (standard cmake output), then flat bin.
-AUTOAPP=""
-for candidate in /opt/openauto/openauto/build/bin/autoapp \
+#
+# FRANK_AUTOAPP overrides both, and exists so test_launcher.sh can
+# drive this script against a stand-in binary rather than needing a
+# real openauto build and write access to /opt. Nothing sets it in
+# normal operation; the service unit does not pass it.
+AUTOAPP="${FRANK_AUTOAPP:-}"
+[ -n "$AUTOAPP" ] || for candidate in /opt/openauto/openauto/build/bin/autoapp \
                  /opt/openauto/openauto/bin/autoapp; do
     if [ -x "$candidate" ]; then
         AUTOAPP="$candidate"
@@ -148,7 +153,16 @@ for arg in "$@"; do
         # file would sit on "running" until the reader expired it,
         # leaving the cluster behind a black overlay in the meantime.
         write_state running
-        "$AUTOAPP" "$@"
+        "$AUTOAPP" "$@" &
+        SETUP_PID=$!
+        # Heartbeat, same as the driving path below: the reader expires
+        # the file after 30s, so a window left open longer than that
+        # would read as nothing being on screen.
+        while kill -0 "$SETUP_PID" 2>/dev/null; do
+            write_state running
+            sleep "$POLL_SECONDS"
+        done
+        wait "$SETUP_PID" 2>/dev/null
         exit 0
     fi
 done
@@ -165,6 +179,28 @@ trap 'kill "$APP_PID" 2>/dev/null' TERM INT
 missing=0
 while kill -0 "$APP_PID" 2>/dev/null; do
     sleep "$POLL_SECONDS"
+
+    # Heartbeat.
+    #
+    # write_state is not a one-off announcement, it is a claim that
+    # has to stay true. The reader expires the file after thirty
+    # seconds, because a launcher killed outright cannot write "idle"
+    # on its way out and a stale "running" would otherwise sit there
+    # forever holding a black overlay over the cluster.
+    #
+    # The first version wrote "running" once, here, and never again -
+    # so every Android Auto session longer than thirty seconds
+    # reported that nothing was on screen. It went unnoticed because
+    # the fade only ever needed "starting" and "releasing", which are
+    # written at the moment they matter and are always seconds old.
+    # The media slot was the first thing that needed "running" to
+    # still mean something minutes later, and it got nothing.
+    #
+    # This loop already runs once a second for the watchdog, so the
+    # heartbeat is a seven-byte write on a tick that was happening
+    # anyway.
+    write_state running
+
     if android_present; then
         missing=0
     else
