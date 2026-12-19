@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from device_store import DeviceStore, default_store_path
 from androidauto import (act as aa_act, handoff as aa_handoff,
                          status as aa_status)
+from media import media
 from navigation import navigation
 from odometer import Odometer, is_simulated
 from signals import (
@@ -202,6 +203,17 @@ class NavDistanceIn(BaseModel):
     unit: int = 0
 
 
+class MediaMetadataIn(BaseModel):
+    title: str = ""
+    artist: str = ""
+    album: str = ""
+
+
+class MediaPlaybackIn(BaseModel):
+    state: int = 0
+    source: str = ""
+
+
 @api_router.get("/navigation")
 async def get_navigation():
     """Turn-by-turn from Android Auto, or nothing.
@@ -236,6 +248,35 @@ async def post_nav_turn(body: NavTurnIn, request: Request):
 async def post_nav_distance(body: NavDistanceIn, request: Request):
     require_loopback(request)
     navigation.on_distance(meters=body.meters, seconds=body.seconds, unit=body.unit)
+    return {"status": "ok"}
+
+
+@api_router.get("/media")
+async def get_media():
+    """What the phone is playing, or nothing.
+
+    Unlike navigation this does not expire on a timer - a six-minute
+    song means six minutes without another message, and a paused one
+    can sit unchanged for an hour. What ends it is Android Auto going
+    away, which is what the handoff state below reports: the bridge
+    lives inside autoapp, so when autoapp is gone nothing is playing
+    on this dash whatever the last message said.
+    """
+    present = aa_handoff().get("state") in ("starting", "running")
+    return media.snapshot(connected=present)
+
+
+@api_router.post("/media/metadata")
+async def post_media_metadata(body: MediaMetadataIn, request: Request):
+    require_loopback(request)
+    media.on_metadata(title=body.title, artist=body.artist, album=body.album)
+    return {"status": "ok"}
+
+
+@api_router.post("/media/playback")
+async def post_media_playback(body: MediaPlaybackIn, request: Request):
+    require_loopback(request)
+    media.on_playback(state=body.state, source=body.source)
     return {"status": "ok"}
 
 

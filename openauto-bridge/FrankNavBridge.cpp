@@ -20,6 +20,11 @@ namespace {
  * what crosses the wire, not what is displayed. */
 constexpr std::size_t STREET_LIMIT = 256;
 
+/* Track, artist and album names, capped the same way and for the same
+ * reason: this is about what crosses the wire, not what is shown. The
+ * backend caps again before anything reaches the cluster. */
+constexpr std::size_t MEDIA_TEXT_LIMIT = 256;
+
 /* How long the same failure stays quiet before it is logged again. */
 constexpr auto ERROR_REPEAT_AFTER = std::chrono::seconds(300);
 
@@ -212,16 +217,20 @@ void NavBridge::post(const char* path, const std::string& body)
 void NavBridge::worker()
 {
     for (;;) {
-        std::string status, turn, distance;
+        std::string status, turn, distance, metadata, playback;
         {
             std::unique_lock<std::mutex> lock(mutex_);
             cv_.wait(lock, [this] {
-                return stop_ || haveStatus_ || haveTurn_ || haveDistance_;
+                return stop_ || haveStatus_ || haveTurn_ || haveDistance_
+                       || haveMetadata_ || havePlayback_;
             });
             if (haveStatus_)   { status   = std::move(status_);   haveStatus_   = false; }
             if (haveTurn_)     { turn     = std::move(turn_);     haveTurn_     = false; }
             if (haveDistance_) { distance = std::move(distance_); haveDistance_ = false; }
-            if (stop_ && status.empty() && turn.empty() && distance.empty()) return;
+            if (haveMetadata_) { metadata = std::move(metadata_); haveMetadata_ = false; }
+            if (havePlayback_) { playback = std::move(playback_); havePlayback_ = false; }
+            if (stop_ && status.empty() && turn.empty() && distance.empty()
+                && metadata.empty() && playback.empty()) return;
         }
 
         /* Order is not cosmetic. The backend drops any held distance
@@ -231,6 +240,14 @@ void NavBridge::worker()
         if (!status.empty())   post("/api/navigation/status", status);
         if (!turn.empty())     post("/api/navigation/turn", turn);
         if (!distance.empty()) post("/api/navigation/distance", distance);
+
+        /* Metadata before playback, for the same reason turn goes
+         * before distance: a track change arrives as a playback
+         * state of TRACK_CHANGE followed by the new metadata, and
+         * posting the state first would briefly describe the old
+         * track as changing to itself. */
+        if (!metadata.empty()) post("/api/media/metadata", metadata);
+        if (!playback.empty()) post("/api/media/playback", playback);
     }
 }
 
@@ -301,9 +318,64 @@ void NavBridge::navigationDistanceEvent(
 }
 
 void NavBridge::mediaPlaybackUpdate(
-    const aasdk::proto::messages::MediaInfoChannelPlaybackData&) {}
+    const aasdk::proto::messages::MediaInfoChannelPlaybackData& playback)
+{
+    /* The raw enum goes over, not a boolean. The backend decides what
+     * PLAY, PAUSE, TRACK_CHANGE and NONE mean for the cluster, the
+     * same way it owns the meaning of the navigation status enum.
+     *
+     * track_progress is deliberately left here. It is the one field
+     * in either message that is only true at the instant it was sent:
+     * a song plays for minutes without another update, so a position
+     * forwarded now would be read as current long after it stopped
+     * being so. Nothing on the cluster draws a progress bar, and the
+     * day something does it will want its own clock rather than a
+     * number that quietly ages. */
+    std::string body = "{\"state\":";
+    body += std::to_string(static_cast<int>(playback.playback_state()));
+    body += ",\"source\":";
+    body += jsonString(sanitizeUtf8(playback.media_source(), MEDIA_TEXT_LIMIT));
+    body += "}";
+
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        playback_ = std::move(body);
+        havePlayback_ = true;
+    }
+    cv_.notify_one();
+}
 
 void NavBridge::mediaMetadataUpdate(
-    const aasdk::proto::messages::MediaInfoChannelMetadataData&) {}
+    const aasdk::proto::messages::MediaInfoChannelMetadataData& metadata)
+{
+    /* artist_name and album_name are optional in the message, and a
+     * protobuf hands back an empty string for an absent optional
+     * rather than failing - so an unset artist and an artist the app
+     * genuinely sent as "" are the same thing here. Both are nothing
+     * worth drawing, so neither is treated as a value.
+     *
+     * album_art is skipped; see the header. */
+    const std::string title =
+        sanitizeUtf8(metadata.track_name(), MEDIA_TEXT_LIMIT);
+    const std::string artist = metadata.has_artist_name()
+        ? sanitizeUtf8(metadata.artist_name(), MEDIA_TEXT_LIMIT) : std::string();
+    const std::string album = metadata.has_album_name()
+        ? sanitizeUtf8(metadata.album_name(), MEDIA_TEXT_LIMIT) : std::string();
+
+    std::string body = "{\"title\":";
+    body += jsonString(title);
+    body += ",\"artist\":";
+    body += jsonString(artist);
+    body += ",\"album\":";
+    body += jsonString(album);
+    body += "}";
+
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        metadata_ = std::move(body);
+        haveMetadata_ = true;
+    }
+    cv_.notify_one();
+}
 
 }  // namespace frank

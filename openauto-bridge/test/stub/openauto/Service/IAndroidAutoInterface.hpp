@@ -11,8 +11,31 @@ namespace enums {
   namespace DistanceUnit { enum Enum { UNKNOWN=0, METERS=1, FEET=6 }; }
 }
 namespace messages {
-  struct MediaInfoChannelPlaybackData {};
-  struct MediaInfoChannelMetadataData {};
+  struct MediaInfoChannelPlaybackData {
+    // MediaInfoChannelPlaybackData.proto: the enum is nested in the
+    // message, so PlaybackState is scoped here rather than in enums.
+    enum PlaybackState { NONE=0, TRACK_CHANGE=1, PLAY=2, PAUSE=3 };
+    int state_ = 0; std::string media_source_;
+    int track_progress_ = 0;
+    PlaybackState playback_state() const { return (PlaybackState)state_; }
+    const std::string& media_source() const { return media_source_; }
+    int track_progress() const { return track_progress_; }
+  };
+  struct MediaInfoChannelMetadataData {
+    // artist_name, album_name and album_art are optional in the
+    // proto, so the generated class has has_* for them and not for
+    // track_name. Mirrored here, or the bridge would compile against
+    // accessors the real build does not offer.
+    std::string track_name_, artist_name_, album_name_;
+    bool has_artist_ = false, has_album_ = false;
+    int track_length_ = 0;
+    const std::string& track_name() const { return track_name_; }
+    const std::string& artist_name() const { return artist_name_; }
+    const std::string& album_name() const { return album_name_; }
+    bool has_artist_name() const { return has_artist_; }
+    bool has_album_name() const { return has_album_; }
+    int track_length() const { return track_length_; }
+  };
   struct NavigationStatus {
     int status_ = 0; int status() const { return status_; }
   };

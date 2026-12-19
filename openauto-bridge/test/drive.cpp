@@ -50,6 +50,51 @@ int main(int argc, char** argv) {
     NavigationDistanceEvent d6; d6.meters_ = 3620; d6.secs_ = 190; d6.unit_ = 5;
     b.navigationTurnEvent(t6); b.navigationDistanceEvent(d6);
     settle(900);
+
+    // ---- media ----
+
+    MediaInfoChannelMetadataData m;
+    m.track_name_ = "Teenage Years";
+    m.artist_name_ = "Addison Rae"; m.has_artist_ = true;
+    m.album_name_ = "Addison"; m.has_album_ = true;
+    b.mediaMetadataUpdate(m); settle();
+
+    MediaInfoChannelPlaybackData pb;
+    pb.state_ = MediaInfoChannelPlaybackData::PLAY;
+    pb.media_source_ = "Spotify";
+    pb.track_progress_ = 41;
+    b.mediaPlaybackUpdate(pb); settle();
+
+    // an unset artist and album. the proto marks both optional, and a
+    // podcast or a voice memo really does arrive with neither.
+    MediaInfoChannelMetadataData m2;
+    m2.track_name_ = "Untitled";
+    b.mediaMetadataUpdate(m2); settle();
+
+    // the same nasty string, down the media path this time: these
+    // fields come from whatever an app put in a tag, which is less
+    // controlled than a street name, not more.
+    MediaInfoChannelMetadataData m3;
+    m3.track_name_ = std::string("Quote\"Slash\\New\nTab\tNul") + '\0' + "Tail";
+    m3.artist_name_ = "Café Münster 日本"; m3.has_artist_ = true;
+    m3.album_name_ = std::string("A\x80" "B\xE2\x82" "C\xC0\xAF" "D");
+    m3.has_album_ = true;
+    b.mediaMetadataUpdate(m3); settle();
+
+    // a 5000-character title must be capped, not sent whole
+    MediaInfoChannelMetadataData m4;
+    m4.track_name_ = std::string(5000, 'M');
+    b.mediaMetadataUpdate(m4); settle();
+
+    // metadata must reach the backend before playback when both are
+    // raised in one go - a track change arrives in exactly that order
+    MediaInfoChannelMetadataData m5; m5.track_name_ = "Ordering";
+    MediaInfoChannelPlaybackData pb5;
+    pb5.state_ = MediaInfoChannelPlaybackData::TRACK_CHANGE;
+    pb5.media_source_ = "Spotify";
+    b.mediaPlaybackUpdate(pb5); b.mediaMetadataUpdate(m5);
+    settle(900);
+
     std::cout << "DONE" << std::endl;
     return 0;
 }
