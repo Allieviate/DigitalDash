@@ -13,9 +13,9 @@ cluster, none of that earns its place.
 
 What it becomes is the name phase of BootSequence.jsx: black, the Honda
 badge with its red glow, FRAN in white and K in red set in Orbitron,
-and the model line letterspaced underneath. Same artwork file, same
-colours, same font - so plugging a phone in reads as the same machine
-that booted a minute ago rather than somebody else's software.
+and the model line letterspaced underneath - at the same sizes the boot
+screen uses, from the same artwork file. Plugging a phone in should
+read as the same machine that booted a minute ago.
 
 What stays is the line crediting Android Auto to Google, now with
 OpenAuto's own Android Auto mark beside it in place of the generic info
@@ -23,20 +23,28 @@ icon. That line is an attribution rather than a safety nag, it costs
 nothing, and stripping a trademark notice is the only edit here with a
 real edge to it.
 
-Two things about Qt that this file exists to encode, both learned the
-hard way on a screen that shipped broken:
+Four things about Qt that this file exists to encode, each of them
+learned off a screen that shipped broken:
+
+  mainwindow.ui has no layout at all. Every widget carries absolute
+  geometry from an 800x480 Designer canvas, so on the 1920-wide panel
+  the whole screen stayed pinned in the top-left corner with black all
+  around it. Qt does not centre anything by itself. This script builds
+  a real QVBoxLayout, which is also why hiding the buttons outside
+  --setup now closes the gap they left rather than leaving a hole.
+
+  A QLabel does not scale a rich-text <img>. It clips. Give the img
+  explicit width and height attributes and Qt scales it properly -
+  which is also why upstream's own heading reads "Waiting for devic"
+  with the e missing.
 
   A QLabel with no text is not invisible. MainWindow carries a
   background-color, a Qt style sheet cascades that to every child, and
   in a .ui file document order is z-order - so emptying a label leaves
   an opaque rectangle painting over whatever was declared before it.
-  Every label this script touches is given an explicit transparent
-  background, and the warning widgets are removed rather than blanked.
+  The warning widgets are removed rather than blanked.
 
-  A QLabel does not scale a rich-text <img> to fit. It clips. Give the
-  img explicit width and height attributes and Qt scales it properly -
-  which is also why upstream's own heading reads "Waiting for devic"
-  with the e missing.
+  A QPushButton clips its label the same way a QLabel does.
 
 Deterministic: every run patches the pristine .frank-backup rather than
 whatever the last run left behind, so changing a heading here changes
@@ -83,6 +91,22 @@ REMOVE_NAMES = {
 # legibility - Qt falls through to the next family in the list.
 FONT = "'Orbitron','DejaVu Sans',sans-serif"
 
+# Sizes are BootSequence.jsx's own, for the 1920x720 panel both screens
+# run on:
+#
+#   BootLogo size={224}        the badge
+#   text-7xl                   72px, so 54pt
+#   text-base                  16px, so 12pt
+#
+# The badge file is 512px square with the logo occupying 300 of that,
+# so 224 of visible logo means asking Qt for 224 * 512/300 = 382.
+BADGE_PX = 382
+HEADING_PT = 54
+SUBTITLE_PT = 12
+TRADEMARK_PT = 11
+AA_MARK_PX = 28
+BUTTON_MIN_WIDTH = 200
+
 # Qt's rich-text CSS subset has no letter-spacing, so the model line is
 # spaced by hand, the way the boot screen's tracking-[0.4em] reads.
 MODEL_LINE = ("D I G I T A L &#160;&#160;I N S T R U M E N T"
@@ -94,30 +118,31 @@ TRADEMARK_TEXT = "AndroidAuto is registered trademark of Google Inc."
 #   #DC2626  the K, and the dash's red throughout
 #   #a1a1aa  zinc-400, the model line under the wordmark
 BADGE_HTML = (f'<html><head/><body><p align="center">'
-              f'<img src=":/{BADGE}" width="210" height="210"/>'
+              f'<img src=":/{BADGE}" width="{BADGE_PX}" height="{BADGE_PX}"/>'
               f'</p></body></html>')
 
 HEADING = (f'<html><head/><body><p align="center">'
-           f'<span style=" font-family:{FONT}; font-size:40pt;'
+           f'<span style=" font-family:{FONT}; font-size:{HEADING_PT}pt;'
            f' font-weight:600; color:#ffffff;">FRAN</span>'
-           f'<span style=" font-family:{FONT}; font-size:40pt;'
+           f'<span style=" font-family:{FONT}; font-size:{HEADING_PT}pt;'
            f' font-weight:900; color:#DC2626;">K</span>'
            f'</p></body></html>')
 
 SUBTITLE = (f'<html><head/><body><p align="center">'
-            f'<span style=" font-family:{FONT}; font-size:9pt;'
+            f'<span style=" font-family:{FONT}; font-size:{SUBTITLE_PT}pt;'
             f' color:#a1a1aa;">{MODEL_LINE}</span>'
             f'</p></body></html>')
 
 # OpenAuto ships this mark in its own assets and the badge label used
 # to point at it, so it is already in the resource bundle - nothing new
 # is drawn or added here, it just moves to the line that credits it.
-AA_MARK = ('<html><head/><body><p>'
-           '<img src=":/ico_androidauto.png" width="24" height="24"/>'
-           '</p></body></html>')
+AA_MARK = (f'<html><head/><body><p>'
+           f'<img src=":/ico_androidauto.png"'
+           f' width="{AA_MARK_PX}" height="{AA_MARK_PX}"/>'
+           f'</p></body></html>')
 
 TRADEMARK = (f'<html><head/><body><p>'
-             f'<span style=" font-size:9pt; font-style:italic;'
+             f'<span style=" font-size:{TRADEMARK_PT}pt; font-style:italic;'
              f' color:#8e8e9c;">{TRADEMARK_TEXT}</span>'
              f'</p></body></html>')
 
@@ -129,29 +154,12 @@ TEXT = {
     "labelTrademark":          TRADEMARK,
 }
 
-# 800x480. The badge and wordmark are centred on the full width, which
-# they can only be because of the transparent backgrounds below - a
-# full-width label with the window's background would paint over the
-# button column. The centred text is narrow enough not to reach the
-# buttons, which only appear under --setup anyway.
-#
-# The button column is widened from upstream's 161px and moved left to
-# keep its right margin. "Wireless connection" wants 172px and was
-# being cut off mid-word; a QPushButton clips its label exactly the way
-# a QLabel does. Boxes here are deliberately larger than the text needs,
-# because the Pi may fall back to a different font than this was
-# measured in and a few px of slack costs nothing.
-GEOMETRY = {
-    "label":                        (295,  14, 210, 210),
-    "labelWaitingForDevice":        (  0, 232, 800,  86),
-    "labelPluginDeviceText":        (  0, 322, 800,  26),
-    "labelCopyrightsInfoIcon":      (412, 441,  28,  28),
-    "labelTrademark":               (444, 440, 340,  30),
-    "pushButtonToggleCursor":       (605, 230, 180,  41),
-    "pushButtonWirelessConnection": (605, 280, 180,  41),
-    "pushButtonSettings":           (605, 330, 180,  41),
-    "pushButtonExit":               (605, 380, 180,  41),
-}
+BUTTONS = [
+    "pushButtonToggleCursor",
+    "pushButtonWirelessConnection",
+    "pushButtonSettings",
+    "pushButtonExit",
+]
 
 # Black, to match the boot screen, plus a button style - the window's
 # background cascades to QPushButton too, and black buttons on a black
@@ -164,7 +172,7 @@ WINDOW_STYLE = (
     "    color: #e8e8ec;\n"
     "    border: 1px solid #3a3a42;\n"
     "    border-radius: 6px;\n"
-    "    padding: 6px;\n"
+    "    padding: 10px;\n"
     "}\n"
     "QPushButton:pressed { background-color: #2a2a32; }\n"
 )
@@ -190,25 +198,59 @@ def _should_remove(widget) -> bool:
             or any(m in flat for m in REMOVE_IF_CONTAINS))
 
 
-def _set_property(widget, name: str, value: str, notr: bool = False) -> None:
-    """Set a <property><string> on a widget, adding it if absent."""
-    node = widget.find(f"./property[@name='{name}']/string")
+def _string_property(parent, name: str, value: str, notr: bool = False) -> None:
+    node = parent.find(f"./property[@name='{name}']/string")
     if node is None:
-        prop = ET.SubElement(widget, "property", {"name": name})
+        prop = ET.SubElement(parent, "property", {"name": name})
         node = ET.SubElement(prop, "string")
         if notr:
             node.set("notr", "true")
     node.text = value
 
 
-def _set_geometry(widget, rect_values) -> None:
-    rect = widget.find("./property[@name='geometry']/rect")
-    if rect is None:
-        return
-    for tag, value in zip(("x", "y", "width", "height"), rect_values):
-        node = rect.find(tag)
-        if node is not None:
-            node.text = str(value)
+def _number_property(parent, name: str, value: int) -> None:
+    prop = ET.SubElement(parent, "property", {"name": name})
+    ET.SubElement(prop, "number").text = str(value)
+
+
+def _drop_property(widget, name: str) -> None:
+    for prop in list(widget.findall("property")):
+        if prop.get("name") == name:
+            widget.remove(prop)
+
+
+def _spacer(name: str, vertical: bool, fixed: int | None = None):
+    """A layout spacer. Expanding by default, fixed when given a size."""
+    item = ET.Element("item")
+    spacer = ET.SubElement(item, "spacer", {"name": name})
+    orient = ET.SubElement(spacer, "property", {"name": "orientation"})
+    ET.SubElement(orient, "enum").text = (
+        "Qt::Vertical" if vertical else "Qt::Horizontal")
+    if fixed is not None:
+        st = ET.SubElement(spacer, "property", {"name": "sizeType"})
+        ET.SubElement(st, "enum").text = "QSizePolicy::Fixed"
+    hint = ET.SubElement(spacer, "property",
+                         {"name": "sizeHint", "stdset": "0"})
+    size = ET.SubElement(hint, "size")
+    w, h = (0, fixed) if vertical else (fixed, 0)
+    ET.SubElement(size, "width").text = str(w if w is not None else 0)
+    ET.SubElement(size, "height").text = str(h if h is not None else 0)
+    return item
+
+
+def _row(name: str, children, *, pad_both_sides: bool):
+    """A horizontal layout. Padded on both sides centres its children;
+    padded on the left alone pushes them to the right."""
+    item = ET.Element("item")
+    layout = ET.SubElement(item, "layout",
+                           {"class": "QHBoxLayout", "name": name})
+    layout.append(_spacer(f"{name}Left", vertical=False))
+    for child in children:
+        child_item = ET.SubElement(layout, "item")
+        child_item.append(child)
+    if pad_both_sides:
+        layout.append(_spacer(f"{name}Right", vertical=False))
+    return item
 
 
 def build_ui(source: Path) -> bytes:
@@ -221,22 +263,75 @@ def build_ui(source: Path) -> bytes:
             if _should_remove(widget):
                 parent.remove(widget)
 
+    # Find the central widget structurally - it is the QMainWindow's own
+    # child QWidget - rather than by name. Upstream calls it
+    # "centralwidget", Qt Designer has also written "centralWidget", and
+    # a name that does not match would mean no layout at all.
+    central = None
     for widget in root.iter("widget"):
-        name = widget.get("name")
-
-        if widget.get("class") == "QMainWindow":
-            _set_property(widget, "styleSheet", WINDOW_STYLE, notr=True)
+        if widget.get("class") != "QMainWindow":
             continue
+        _string_property(widget, "styleSheet", WINDOW_STYLE, notr=True)
+        for child in widget.findall("widget"):
+            if child.get("class") == "QWidget":
+                central = child
+                break
+        break
+    if central is None:
+        sys.exit("mainwindow.ui: no central widget under QMainWindow to lay out")
 
-        if name in GEOMETRY:
-            _set_geometry(widget, GEOMETRY[name])
+    # Pull the widgets out of their absolute positions. Anything not
+    # named here is left exactly where it was rather than guessed at.
+    held = {}
+    for widget in list(central.findall("widget")):
+        name = widget.get("name")
+        if name not in TEXT and name not in BUTTONS:
+            continue
+        central.remove(widget)
+        _drop_property(widget, "geometry")
+        held[name] = widget
 
-        # Buttons are moved but not restyled here - the window style
-        # sheet above covers them, and giving a QPushButton a
-        # transparent background would leave it an invisible hotspot.
         if name in TEXT:
-            _set_property(widget, "text", TEXT[name])
-            _set_property(widget, "styleSheet", TRANSPARENT, notr=True)
+            _string_property(widget, "text", TEXT[name])
+            # Transparent, because the window's background cascades and
+            # an opaque label is what hid this screen once already.
+            _string_property(widget, "styleSheet", TRANSPARENT, notr=True)
+        else:
+            # Buttons keep the window style sheet's chrome; a
+            # transparent one would be an invisible hotspot.
+            _number_property(widget, "minimumWidth", BUTTON_MIN_WIDTH)
+
+    missing = [n for n in list(TEXT) + BUTTONS if n not in held]
+    if missing:
+        sys.exit(f"mainwindow.ui: expected widgets not found: {missing}")
+
+    layout = ET.SubElement(central, "layout",
+                           {"class": "QVBoxLayout", "name": "frankLayout"})
+    for side in ("left", "top", "right", "bottom"):
+        _number_property(layout, f"{side}Margin", 28)
+
+    def add(widget):
+        ET.SubElement(layout, "item").append(widget)
+
+    layout.append(_spacer("frankTopSpace", vertical=True))
+    add(held["label"])
+    layout.append(_spacer("frankBadgeGap", vertical=True, fixed=12))
+    add(held["labelWaitingForDevice"])
+    add(held["labelPluginDeviceText"])
+    layout.append(_spacer("frankButtonGap", vertical=True, fixed=40))
+
+    # The buttons sit in a centred row. A layout gives hidden widgets no
+    # space, so outside --setup this row collapses and the badge and
+    # wordmark recentre on their own.
+    layout.append(_row("frankButtonRow",
+                       [held[name] for name in BUTTONS],
+                       pad_both_sides=True))
+
+    layout.append(_spacer("frankBottomSpace", vertical=True))
+    layout.append(_row("frankTrademarkRow",
+                       [held["labelCopyrightsInfoIcon"],
+                        held["labelTrademark"]],
+                       pad_both_sides=False))
 
     out = BytesIO()
     tree.write(out, encoding="UTF-8", xml_declaration=True)
