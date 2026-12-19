@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useLayoutEffect, useMemo, useRef } from 'react';
 import { COLORS, FONT_UI, FONT_NUM, SEVERITY } from './theme';
 import {
   SHIFT, shiftSegments, edgeGaugeMarks, EDGE_GAUGES,
@@ -343,13 +343,67 @@ export const TripBlock = ({ cx, cy, w = 300, range, avg, odo }) => (
   </g>
 );
 
+/* How wide a track name may be before it is cut.
+ *
+ * The slot is centred at x=452 and the engine grid's divider stands
+ * at x=702, so half of this plus the centre has to clear it. A title
+ * like "Everything In Its Right Place (Remastered 2016 Deluxe)" is
+ * ordinary, not a corner case, and an SVG <text> neither wraps nor
+ * clips - the first version of this ran clean across the temperature
+ * readouts and off both edges of the screen. */
+const MEDIA_MAX_WIDTH = 380;
+
+/**
+ * A <text> that cuts itself to fit, with an ellipsis.
+ *
+ * Measured against the real rendered glyphs rather than estimated
+ * from a character count, because the two fonts here are not
+ * monospaced and a count that fits "Addison Rae" does not fit
+ * "WWWWWWWWWWW".
+ *
+ * No state. The node's text is trimmed in place after each render,
+ * and React puts the full string back on the next one - which is
+ * exactly what should happen when the track changes, and means this
+ * cannot oscillate.
+ */
+export const FittedText = ({ maxWidth, children, ...rest }) => {
+  const ref = useRef(null);
+
+  useLayoutEffect(() => {
+    const node = ref.current;
+    const full = String(children ?? '');
+    /* jsdom implements neither, and a cluster that throws in the
+     * test suite helps nobody. */
+    if (!node || !maxWidth || typeof node.getComputedTextLength !== 'function') {
+      return;
+    }
+    node.textContent = full;
+    if (node.getComputedTextLength() <= maxWidth) return;
+
+    // Longest prefix that still fits once the ellipsis is on it.
+    let lo = 0;
+    let hi = full.length;
+    while (lo < hi) {
+      const mid = Math.ceil((lo + hi) / 2);
+      node.textContent = `${full.slice(0, mid).trimEnd()}\u2026`;
+      if (node.getComputedTextLength() <= maxWidth) lo = mid; else hi = mid - 1;
+    }
+    node.textContent = lo > 0 ? `${full.slice(0, lo).trimEnd()}\u2026` : '\u2026';
+  }, [children, maxWidth]);
+
+  return <text ref={ref} {...rest}>{children}</text>;
+};
+
 export const MediaSlot = ({ cx, cy, track }) => (
   <g>
     {track ? (
       <>
-        <text x={cx} y={cy} fontFamily={FONT_UI} fontSize="19" fontWeight="500"
-          textAnchor="middle" fill={COLORS.value}>{track.title}</text>
-        <text x={cx} y={cy + 24} fontFamily={FONT_UI} fontSize="16" textAnchor="middle" fill={COLORS.label}>{track.artist}</text>
+        <FittedText x={cx} y={cy} maxWidth={MEDIA_MAX_WIDTH}
+          fontFamily={FONT_UI} fontSize="19" fontWeight="500"
+          textAnchor="middle" fill={COLORS.value}>{track.title}</FittedText>
+        <FittedText x={cx} y={cy + 24} maxWidth={MEDIA_MAX_WIDTH}
+          fontFamily={FONT_UI} fontSize="16" textAnchor="middle"
+          fill={COLORS.label}>{track.artist}</FittedText>
       </>
     ) : (
       <>

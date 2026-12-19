@@ -41,10 +41,15 @@ public:
     NavBridge(const NavBridge&) = delete;
     NavBridge& operator=(const NavBridge&) = delete;
 
-    /* Media comes down the same interface and is deliberately not
-     * wired up yet: FRANK has no media endpoint, and a half-built
-     * path that silently drops data is worse than an obvious gap.
-     * When the endpoint exists these two are the whole job. */
+    /* Media comes down the same interface as navigation, on its own
+     * channel. metadata carries the track, playback carries whether
+     * it is playing and which app it came from.
+     *
+     * album_art is not forwarded. It is a bitmap the phone encodes
+     * per track, the cluster shows the title and artist as text in
+     * its own type, and pushing an image through a JSON POST on the
+     * thread that also carries turn arrows is a cost with nothing on
+     * the other side of it. */
     void mediaPlaybackUpdate(
         const aasdk::proto::messages::MediaInfoChannelPlaybackData& playback) override;
     void mediaMetadataUpdate(
@@ -83,9 +88,13 @@ private:
     bool haveStatus_ = false;
     bool haveTurn_ = false;
     bool haveDistance_ = false;
+    bool haveMetadata_ = false;
+    bool havePlayback_ = false;
     std::string status_;
     std::string turn_;
     std::string distance_;
+    std::string metadata_;
+    std::string playback_;
 
     /* An unreachable backend is normal for the first few seconds
      * after boot, and would otherwise fill the journal at 1Hz for as
