@@ -8,6 +8,36 @@ export QT_QPA_PLATFORM=xcb
 export LD_LIBRARY_PATH=/opt/openauto/openauto/build/lib:/opt/openauto/openauto/lib:/usr/local/lib:$LD_LIBRARY_PATH
 export PULSE_SERVER=unix:/run/user/$(id -u)/pulse/native
 
+# ── Telling the dash when the screen changes hands ──
+#
+# The dash is a browser window that this covers and uncovers. It is
+# never hidden, so it gets no visibility event and has no way of its
+# own to know it is about to lose the screen, or has just got it back.
+# Without that it cannot fade, and the driver gets a hard cut from
+# Google Maps to a lit instrument cluster.
+#
+# This script is the one thing that knows autoapp's life exactly, so
+# it writes one word where the backend can read it. The dash polls
+# that and runs the fade.
+#
+# A hint, not a command: the dash keeps its own timeout and still
+# checks systemd for the truth, so a stale or bogus value here can
+# dim the cluster for a moment and nothing worse.
+STATE_FILE="${FRANK_OPENAUTO_STATE:-/tmp/frank-openauto.state}"
+
+write_state() {
+    # Never let a failure here stop Android Auto starting; a missing
+    # fade is a cosmetic loss, a dash that will not come up is not.
+    printf '%s' "$1" > "$STATE_FILE" 2>/dev/null || true
+}
+
+# Whatever happens - clean exit, crash, systemctl stop - say the
+# screen is free. A launcher killed outright cannot run this, which is
+# why the reader expires the file as well.
+trap 'write_state idle' EXIT
+
+write_state starting
+
 # Kill any existing instance
 pkill autoapp 2>/dev/null || true
 sleep 0.5
@@ -78,8 +108,16 @@ fi
 # about a second later - so anything that reacted to a single absent
 # poll would kill autoapp in the middle of the switch it had just
 # asked for.
-POLL_SECONDS=2
-MISSING_POLLS_BEFORE_QUIT=3
+# Polled every second rather than every two, needing four misses
+# rather than three. Same kind of margin, acted on sooner: the phone
+# has to be gone for three to four seconds instead of four to six, so
+# the cluster comes back about two seconds earlier.
+#
+# The margin is what matters, not the count. A one-second handshake
+# gap spans at most two consecutive one-second polls, so four misses
+# still leaves twice the room the handshake has ever needed.
+POLL_SECONDS=1
+MISSING_POLLS_BEFORE_QUIT=4
 
 # Same vendor ids as 51-android.rules. 18d1 covers both Google phones
 # and the accessory mode every other phone switches into.
@@ -104,13 +142,21 @@ android_present() {
 for arg in "$@"; do
     if [ "$arg" = "--setup" ]; then
         cd "$CONFIG_DIR"
-        exec "$AUTOAPP" "$@"
+        # Run it as a child rather than exec, so the EXIT trap above
+        # still fires and the dash is told when the options window
+        # closes. Under exec this process is replaced and the state
+        # file would sit on "running" until the reader expired it,
+        # leaving the cluster behind a black overlay in the meantime.
+        write_state running
+        "$AUTOAPP" "$@"
+        exit 0
     fi
 done
 
 cd "$CONFIG_DIR"
 "$AUTOAPP" "$@" &
 APP_PID=$!
+write_state running
 
 # Hand a stop signal straight through rather than leaving autoapp
 # orphaned when systemd stops the unit.
@@ -125,6 +171,11 @@ while kill -0 "$APP_PID" 2>/dev/null; do
         missing=$((missing + 1))
         if [ "$missing" -ge "$MISSING_POLLS_BEFORE_QUIT" ]; then
             echo "No Android device for $((POLL_SECONDS * missing))s - releasing the display"
+            # Say so before killing, not after. autoapp's window
+            # vanishes the instant it dies, and the dash needs to
+            # have started its fade by then rather than after.
+            write_state releasing
+            sleep 0.3
             kill "$APP_PID" 2>/dev/null
             break
         fi
