@@ -48,6 +48,10 @@ chmod +x "$SANDBOX/bin/lsusb"
 # An autoapp that does nothing but stay alive until it is told not to.
 cat > "$SANDBOX/autoapp" <<'EOF'
 #!/bin/bash
+# The marker matters: the launcher has to capture autoapp's own
+# stdout, not merely create a file.
+echo "[FakeAutoapp] hello from stdout"
+echo "[FakeAutoapp] and from stderr" >&2
 trap 'exit 0' TERM INT
 while true; do sleep 0.2; done
 EOF
@@ -58,6 +62,7 @@ export FRANK_OPENAUTO_STATE="$SANDBOX/state"
 export FRANK_AUTOAPP="$SANDBOX/autoapp"
 export XDG_CONFIG_HOME="$SANDBOX/config"
 
+LOG="$SANDBOX/config/openauto/autoapp.log"
 state() { cat "$SANDBOX/state" 2>/dev/null; }
 state_age() {
     local now mtime
@@ -88,6 +93,22 @@ fi
 sleep 1.5
 [ "$(state)" = "running" ] && pass "settles on running" \
     || bad "expected running, got '$(state)'"
+
+# ─── autoapp's output has to be retrievable ──────────────────────────────────
+head2 "logging"
+# openauto configures no log sink, so its output goes to stdout and
+# nowhere else - and under systemd it does not reach the journal
+# either. Without this redirect the one component hardest to
+# reproduce by hand is the one with no log to read.
+if [ -f "$LOG" ]; then
+    pass "a log is written"
+else
+    bad "no log at $LOG - autoapp's output is unretrievable"
+fi
+grep -q "hello from stdout" "$LOG" 2>/dev/null \
+    && pass "captures autoapp's stdout" || bad "autoapp's stdout was not captured"
+grep -q "and from stderr" "$LOG" 2>/dev/null \
+    && pass "captures autoapp's stderr" || bad "autoapp's stderr was not captured"
 
 # ─── the regression: running has to stay true ────────────────────────────────
 head2 "running does not go stale"
@@ -125,6 +146,21 @@ done
 [ "$(state)" = "idle" ] && pass "ends on idle" || bad "ended on '$(state)'"
 pgrep -f "$SANDBOX/autoapp" >/dev/null && bad "autoapp survived the unplug" \
     || pass "autoapp was shut down"
+stop_all $LPID
+
+# ─── the log keeps one previous run ──────────────────────────────────────────
+head2 "log rotation"
+rm -f "$SANDBOX/state"; touch "$SANDBOX/phone"
+"$LAUNCHER" >"$SANDBOX/log" 2>&1 &
+LPID=$!
+sleep 1.5
+[ -f "$LOG.1" ] && pass "the previous run is kept as .1" \
+    || bad "no .1 - the session before last is lost on every start"
+if [ "$(grep -c 'hello from stdout' "$LOG" 2>/dev/null)" = "1" ]; then
+    pass "the new run starts clean rather than appending forever"
+else
+    bad "the log is accumulating across runs and will grow without bound"
+fi
 stop_all $LPID
 
 # ─── the handshake must not look like an unplug ──────────────────────────────

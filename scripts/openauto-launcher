@@ -31,6 +31,16 @@ write_state() {
     printf '%s' "$1" > "$STATE_FILE" 2>/dev/null || true
 }
 
+rotate_log() {
+    # Keep one previous run. Never let a failure here stop Android
+    # Auto starting; losing a log is a nuisance, a dash that will not
+    # come up is not.
+    mkdir -p "$(dirname "$LOG_FILE")" 2>/dev/null || true
+    [ -f "$LOG_FILE" ] && mv -f "$LOG_FILE" "$LOG_FILE.1" 2>/dev/null
+    : > "$LOG_FILE" 2>/dev/null || true
+    echo "=== $(date '+%F %T')  openauto-launcher $* ===" >> "$LOG_FILE" 2>/dev/null || true
+}
+
 # Whatever happens - clean exit, crash, systemctl stop - say the
 # screen is free. A launcher killed outright cannot run this, which is
 # why the reader expires the file as well.
@@ -62,6 +72,26 @@ sleep 0.5
 #
 # Run it from a directory the user owns and they persist.
 CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/openauto"
+
+# ── autoapp's log ──
+#
+# openauto logs with BOOST_LOG_TRIVIAL and configures no sink, so its
+# output goes to stdout and nowhere else. Under systemd that should
+# land in the journal, and does not - journalctl -u frank-openauto
+# shows only systemd's own lines, most likely because of PAMName=login
+# on the unit.
+#
+# So the log of the one component hardest to reproduce by hand was
+# the one component with no retrievable log. Answering "what does the
+# phone send when you press Exit in Android Auto" meant stopping the
+# service, masking it, exporting five variables and running autoapp
+# manually - which then did not claim the phone the way the service
+# does, so the question went unanswered through several attempts.
+#
+# Redirect it to a file instead. The previous run is kept as .1, so
+# there is always the session before last to compare against, and the
+# pair cannot grow without bound.
+LOG_FILE="${FRANK_OPENAUTO_LOG:-$CONFIG_DIR/autoapp.log}"
 mkdir -p "$CONFIG_DIR" || {
     echo "ERROR: cannot create $CONFIG_DIR - settings will not persist"
     exit 1
@@ -147,13 +177,14 @@ android_present() {
 for arg in "$@"; do
     if [ "$arg" = "--setup" ]; then
         cd "$CONFIG_DIR"
+        rotate_log
         # Run it as a child rather than exec, so the EXIT trap above
         # still fires and the dash is told when the options window
         # closes. Under exec this process is replaced and the state
         # file would sit on "running" until the reader expired it,
         # leaving the cluster behind a black overlay in the meantime.
         write_state running
-        "$AUTOAPP" "$@" &
+        "$AUTOAPP" "$@" >>"$LOG_FILE" 2>&1 &
         SETUP_PID=$!
         # Heartbeat, same as the driving path below: the reader expires
         # the file after 30s, so a window left open longer than that
@@ -168,7 +199,8 @@ for arg in "$@"; do
 done
 
 cd "$CONFIG_DIR"
-"$AUTOAPP" "$@" &
+rotate_log
+"$AUTOAPP" "$@" >>"$LOG_FILE" 2>&1 &
 APP_PID=$!
 write_state running
 
