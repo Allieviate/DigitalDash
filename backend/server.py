@@ -15,6 +15,7 @@ from datetime import datetime, timezone
 from device_store import DeviceStore, default_store_path
 from androidauto import (CONNECTED_STATES as aa_connected_states,
                          act as aa_act, handoff as aa_handoff,
+                         request_screen as aa_request_screen,
                          status as aa_status)
 from media import media
 from navigation import navigation
@@ -265,6 +266,19 @@ async def get_media():
     """
     present = aa_handoff().get("state") in aa_connected_states
     return media.snapshot(connected=present)
+
+
+@api_router.post("/androidauto/screen")
+async def post_androidauto_screen(request: Request):
+    """The cluster's Android Auto button.
+
+    Loopback only, like the rest of the POSTs here. This one ends in
+    a signal to autoapp and a window appearing over the instrument
+    cluster of a moving car, so it is emphatically not something the
+    network should be able to do.
+    """
+    require_loopback(request)
+    return aa_request_screen()
 
 
 @api_router.post("/media/metadata")

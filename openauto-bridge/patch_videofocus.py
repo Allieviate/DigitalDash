@@ -46,9 +46,27 @@ from pathlib import Path
 BACKUP_SUFFIX = ".frank-backup"
 MARKER = "frank::setProjecting"
 
+HPP_INCLUDE_BEFORE = "#include <memory>"
+HPP_INCLUDE_AFTER = ("#include <csignal>\n"
+                     "#include <memory>\n"
+                     "#include <boost/asio/signal_set.hpp>")
+
 HPP_BEFORE = "    void sendVideoFocusIndication();"
-HPP_AFTER = ("    void sendVideoFocusIndication("
-             "aasdk::proto::enums::VideoFocusMode::Enum mode);")
+HPP_AFTER = (
+    "    // unrequested marks a change the head unit started itself,\n"
+    "    // rather than one the phone asked for. That is how FRANK's\n"
+    "    // Android Auto button takes the screen back: the phone let go\n"
+    "    // and is not sending frames, so showing the window again\n"
+    "    // would only show a frozen one until this says otherwise.\n"
+    "    void sendVideoFocusIndication("
+    "aasdk::proto::enums::VideoFocusMode::Enum mode, bool unrequested);\n"
+    "    void waitForScreenRequest();")
+
+# Declared last so the constructor's initialiser list stays in member
+# order - the compiler warns otherwise, and openauto builds warnings-hot.
+HPP_MEMBER_BEFORE = "    int32_t session_;"
+HPP_MEMBER_AFTER = ("    int32_t session_;\n"
+                    "    boost::asio::signal_set focusSignals_;")
 
 INCLUDE_BEFORE = '#include "openauto/Service/VideoService.hpp"'
 # Not "FrankScreen.hpp". VideoService.cpp belongs to the openauto
@@ -68,7 +86,8 @@ BIND_BEFORE = ("    promise->then(std::bind(&VideoService::sendVideoFocusIndicat
                " this->shared_from_this()),")
 BIND_AFTER = ("    promise->then(std::bind(&VideoService::sendVideoFocusIndication,"
               " this->shared_from_this(),\n"
-              "                            aasdk::proto::enums::VideoFocusMode::FOCUSED),")
+              "                            aasdk::proto::enums::VideoFocusMode::FOCUSED,"
+              " false),")
 
 HANDLER_BEFORE = """    this->sendVideoFocusIndication();
     channel_->receive(this->shared_from_this());
@@ -85,7 +104,7 @@ HANDLER_AFTER = """    // FRANK: answer what was asked, not always FOCUSED.
         request.focus_mode() == aasdk::proto::enums::VideoFocusMode::FOCUSED;
     frank::setProjecting(projecting);
 
-    this->sendVideoFocusIndication(request.focus_mode());
+    this->sendVideoFocusIndication(request.focus_mode(), false);
     channel_->receive(this->shared_from_this());
 }"""
 
@@ -97,13 +116,54 @@ SEND_BEFORE = """void VideoService::sendVideoFocusIndication()
     videoFocusIndication.set_focus_mode(aasdk::proto::enums::VideoFocusMode::FOCUSED);
     videoFocusIndication.set_unrequested(false);"""
 
-SEND_AFTER = """void VideoService::sendVideoFocusIndication(aasdk::proto::enums::VideoFocusMode::Enum mode)
+SEND_AFTER = """void VideoService::waitForScreenRequest()
 {
-    OPENAUTO_LOG(info) << "[VideoService] video focus indication, mode: " << mode;
+    // FRANK: SIGUSR1 means "the driver pressed the Android Auto
+    // button on the cluster".
+    //
+    // aasdk's video channel can only send an indication, never a
+    // request - there is no sendVideoFocusRequest - so taking the
+    // screen back is announced rather than asked for, which is what
+    // the unrequested flag is for.
+    //
+    // A signal rather than a polled file because the io_service can
+    // wait on one without a timer, and openauto-launcher already
+    // knows autoapp's pid. Re-armed after every press.
+    focusSignals_.async_wait(strand_.wrap(
+        [this, self = this->shared_from_this()]
+        (const boost::system::error_code& error, int) {
+            if (error) {
+                return;
+            }
+            OPENAUTO_LOG(info) << "[VideoService] FRANK: taking the screen back";
+            this->sendVideoFocusIndication(
+                aasdk::proto::enums::VideoFocusMode::FOCUSED, true);
+            frank::setProjecting(true);
+            this->waitForScreenRequest();
+        }));
+}
+
+void VideoService::sendVideoFocusIndication(aasdk::proto::enums::VideoFocusMode::Enum mode, bool unrequested)
+{
+    OPENAUTO_LOG(info) << "[VideoService] video focus indication, mode: " << mode
+                       << ", unrequested: " << unrequested;
 
     aasdk::proto::messages::VideoFocusIndication videoFocusIndication;
     videoFocusIndication.set_focus_mode(mode);
-    videoFocusIndication.set_unrequested(false);"""
+    videoFocusIndication.set_unrequested(unrequested);"""
+
+# The constructor gains the signal set, and start() arms it.
+CTOR_BEFORE = """    , videoOutput_(std::move(videoOutput))
+    , session_(-1)"""
+CTOR_AFTER = """    , videoOutput_(std::move(videoOutput))
+    , session_(-1)
+    , focusSignals_(ioService, SIGUSR1)"""
+
+START_BEFORE = """        OPENAUTO_LOG(info) << "[VideoService] start.";
+        channel_->receive(this->shared_from_this());"""
+START_AFTER = """        OPENAUTO_LOG(info) << "[VideoService] start.";
+        this->waitForScreenRequest();
+        channel_->receive(this->shared_from_this());"""
 
 
 def patch(path: Path, pairs) -> bool:
@@ -147,9 +207,15 @@ def main() -> None:
         if not p.is_file():
             sys.exit(f"not an openauto tree: {p} missing")
 
-    did_hpp = patch(hpp, [(HPP_BEFORE, HPP_AFTER)])
+    did_hpp = patch(hpp, [
+        (HPP_INCLUDE_BEFORE, HPP_INCLUDE_AFTER),
+        (HPP_BEFORE, HPP_AFTER),
+        (HPP_MEMBER_BEFORE, HPP_MEMBER_AFTER),
+    ])
     did_cpp = patch(cpp, [
         (INCLUDE_BEFORE, INCLUDE_AFTER),
+        (CTOR_BEFORE, CTOR_AFTER),
+        (START_BEFORE, START_AFTER),
         (BIND_BEFORE, BIND_AFTER),
         (HANDLER_BEFORE, HANDLER_AFTER),
         (SEND_BEFORE, SEND_AFTER),

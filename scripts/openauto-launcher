@@ -44,12 +44,12 @@ rotate_log() {
 # Whatever happens - clean exit, crash, systemctl stop - say the
 # screen is free. A launcher killed outright cannot run this, which is
 # why the reader expires the file as well.
-trap 'write_state idle; rm -f "$FOCUS_FILE" 2>/dev/null' EXIT
+trap 'write_state idle; rm -f "$FOCUS_FILE" "$REQUEST_FILE" 2>/dev/null' EXIT
 
 write_state starting
 # A focus file left by a previous run would hide the window
 # the moment this one starts.
-rm -f "$FOCUS_FILE" 2>/dev/null || true
+rm -f "$FOCUS_FILE" "$REQUEST_FILE" 2>/dev/null || true
 
 # Kill any existing instance
 pkill autoapp 2>/dev/null || true
@@ -107,6 +107,12 @@ LOG_FILE="${FRANK_OPENAUTO_LOG:-$CONFIG_DIR/autoapp.log}"
 # hardcoding it.
 export FRANK_OPENAUTO_FOCUS="${FRANK_OPENAUTO_FOCUS:-/tmp/frank-openauto.focus}"
 FOCUS_FILE="$FRANK_OPENAUTO_FOCUS"
+
+# Where the dash asks for Android Auto back - the cluster's Android
+# Auto button, via the backend. A separate file from the one above,
+# which autoapp writes: one writer each, so the two cannot race.
+export FRANK_OPENAUTO_REQUEST="${FRANK_OPENAUTO_REQUEST:-/tmp/frank-openauto.request}"
+REQUEST_FILE="$FRANK_OPENAUTO_REQUEST"
 
 # Overridable so test_launcher.sh can watch what would be done to the
 # windows without an X server to do it on.
@@ -277,6 +283,24 @@ missing=0
 screen=projecting
 while kill -0 "$APP_PID" 2>/dev/null; do
     sleep "$POLL_SECONDS"
+
+    # ── has the driver pressed the Android Auto button? ──
+    #
+    # Only autoapp can tell the phone to start sending frames again -
+    # aasdk's video channel has no sendVideoFocusRequest, so taking
+    # the screen is announced with an indication marked unrequested,
+    # and only autoapp holds that channel. SIGUSR1 is the nudge;
+    # autoapp writes the focus file itself once it has announced it.
+    #
+    # Removed before signalling, not after: a request that survived
+    # its own handling would re-signal on every tick.
+    if [ -f "$REQUEST_FILE" ]; then
+        rm -f "$REQUEST_FILE" 2>/dev/null || true
+        if [ "$screen" = background ]; then
+            echo "Android Auto button pressed - taking the screen back"
+            kill -USR1 "$APP_PID" 2>/dev/null || true
+        fi
+    fi
 
     # ── has the phone handed the screen over, or asked for it back? ──
     want=$(focus_state)

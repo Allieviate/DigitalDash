@@ -99,28 +99,35 @@ export function nextCover(state, coveredSince, now) {
  */
 export function useScreenHandoff() {
   const [cover, setCover] = useState(CLEAR);
+  /* Reported alongside the overlay because the Android Auto
+   * button needs it: it exists only while a phone is connected
+   * and has handed the screen over. Two polls of the same
+   * endpoint for two consumers would be wasteful and could
+   * disagree with each other. */
+  const [state, setState] = useState('idle');
   const coveredSince = useRef(null);
 
   useEffect(() => {
     let cancelled = false;
 
     const read = async () => {
-      let state = 'idle';
+      let reported = 'idle';
       try {
         const response = await fetch(`${API_URL}/api/androidauto/handoff`);
         if (!response.ok) throw new Error(String(response.status));
         const data = await response.json();
-        state = data?.state ?? 'idle';
+        reported = data?.state ?? 'idle';
       } catch {
         /* A backend that stopped answering is not a reason to black
          * out the cluster. Unreachable reads as idle, which lifts the
          * overlay - the failure mode is the dash visible, never the
          * dash hidden. */
-        state = 'idle';
+        reported = 'idle';
       }
       if (cancelled) return;
+      setState(reported);
 
-      const next = nextCover(state, coveredSince.current, Date.now());
+      const next = nextCover(reported, coveredSince.current, Date.now());
       coveredSince.current = next.coveredSince;
       if (next.cover !== HOLD) setCover(next.cover);
     };
@@ -133,7 +140,7 @@ export function useScreenHandoff() {
     };
   }, []);
 
-  return cover;
+  return { ...cover, state };
 }
 
 export default useScreenHandoff;

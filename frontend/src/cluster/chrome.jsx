@@ -493,6 +493,68 @@ export const LowerZone = ({ children }) => {
  * missable from a driving position, and that is the one place a miss
  * costs attention.
  */
+/* The Android Auto mark, from the asset Mashumxro supplied.
+ *
+ * Three paths out of the original twelve. The rest are gradient and
+ * opacity overlays that carry the logo's shading - invisible at 26px
+ * and not free: this sits on the cluster, and opacity on an SVG
+ * element is paint time in a 60fps loop. The mark is the blue wedge
+ * and the white chevron; everything dropped was decoration at this
+ * size.
+ *
+ * Drawn rather than described because it labels the thing it opens -
+ * the same use OpenAuto already makes of its own copy on the waiting
+ * screen.
+ */
+const AA_VIEW_W = 2751;
+const AA_VIEW_H = 2813.6;
+
+const AndroidAutoMark = ({ size }) => {
+  const k = size / AA_VIEW_H;
+  const w = AA_VIEW_W * k;
+  return (
+    <g transform={`translate(${-w / 2},${-size / 2}) scale(${k})`}
+      pointerEvents="none">
+      <path fill="#03A9F4" d="M187.6,2438.4C84,2438.4,0,2354.4,0,2250.8c0-34.1,9.1-66.1,25.1-93.6L1213,94c32.2-56.1,92.9-94,162.4-94s130.2,37.9,162.5,94l1188,2063.2c16,27.5,25.1,59.5,25.1,93.6c0,103.6-84,187.6-187.6,187.6H187.6z" />
+      <path fill="#039BE5" d="M1212.9,94L25.1,2157.1c-16,27.5-25.1,59.5-25.1,93.6c0,103.6,84,187.6,187.6,187.6h1188V0C1305.9,0,1245.2,37.9,1212.9,94L1212.9,94z" />
+      <path fill="#F1F1F1" d="M1375.4,875.3L2438.2,2751l-62.6,62.6l-1000.4-375.1l-1000.2,375l-62.6-62.6L1375.4,875.3z" />
+    </g>
+  );
+};
+
+/**
+ * Back to Android Auto.
+ *
+ * Only drawn while a phone is connected and has handed the screen
+ * over - its own Exit button. The rest of the time there is nothing
+ * to go back to, and a dead control on a cluster is worse than no
+ * control.
+ *
+ * Sits one slot left of the cog, same fixed-panel treatment and the
+ * same 64px hit area: about 9.7mm on this panel, which is a finger.
+ * The mark is roughly 4mm, which is not.
+ */
+export const AndroidAutoButton = ({ x = 1804, y = 28, visible, onOpen }) => {
+  if (!visible) return null;
+  return (
+    <g>
+      <g transform={`translate(${x},${y})`}>
+        <AndroidAutoMark size={26} />
+      </g>
+      <rect
+        x={x - 32}
+        y={y - 32}
+        width="64"
+        height="64"
+        fill="transparent"
+        style={{ cursor: 'pointer' }}
+        onClick={onOpen}
+        data-testid="android-auto-button"
+      />
+    </g>
+  );
+};
+
 export const SettingsCog = ({ x = 1876, y = 28, onOpen }) => {
   const r = 9;
   const tooth = 3.5;
