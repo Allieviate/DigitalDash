@@ -493,6 +493,20 @@ export const LowerZone = ({ children }) => {
  * missable from a driving position, and that is the one place a miss
  * costs attention.
  */
+/* How big the two panel controls are drawn.
+ *
+ * They were 25px, which is about 3.8mm - deliberately small artwork
+ * inside a large hit area. Sitting in line with the lamp band at 56px
+ * they read as an afterthought rather than as controls, so they are
+ * closer to the band's weight now without matching it: a lamp is
+ * something the car is telling you, these are things you press.
+ *
+ * The hit area does not change. It was never tied to the artwork -
+ * 64px is about 9.7mm, which is a finger, and that was already right.
+ */
+export const PANEL_ICON_SIZE = 40;
+const COG_BOX = 25;          // the cog as originally drawn, corner to corner
+
 /* The Android Auto mark, from the asset Mashumxro supplied.
  *
  * Three paths out of the original twelve. The rest are gradient and
@@ -534,12 +548,13 @@ const AndroidAutoMark = ({ size }) => {
  * same 64px hit area: about 9.7mm on this panel, which is a finger.
  * The mark is roughly 4mm, which is not.
  */
-export const AndroidAutoButton = ({ x = 1804, y = 28, visible, onOpen }) => {
+export const AndroidAutoButton = ({ x = 1804, y = 28, size = PANEL_ICON_SIZE,
+  visible, onOpen }) => {
   if (!visible) return null;
   return (
     <g>
       <g transform={`translate(${x},${y})`}>
-        <AndroidAutoMark size={26} />
+        <AndroidAutoMark size={size} />
       </g>
       <rect
         x={x - 32}
@@ -555,13 +570,17 @@ export const AndroidAutoButton = ({ x = 1804, y = 28, visible, onOpen }) => {
   );
 };
 
-export const SettingsCog = ({ x = 1876, y = 28, onOpen }) => {
+export const SettingsCog = ({ x = 1876, y = 28, size = PANEL_ICON_SIZE, onOpen }) => {
   const r = 9;
   const tooth = 3.5;
   const teeth = [0, 45, 90, 135, 180, 225, 270, 315];
+  /* Scaled rather than re-dimensioned, so the stroke weight grows with
+   * it. Thickening the ring by hand would have meant guessing at a
+   * number the original already encodes. */
+  const k = size / COG_BOX;
   return (
     <g>
-      <g transform={`translate(${x},${y})`} opacity="0.8" pointerEvents="none">
+      <g transform={`translate(${x},${y}) scale(${k})`} opacity="0.8" pointerEvents="none">
         {teeth.map((a) => (
           <rect
             key={a}
