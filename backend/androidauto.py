@@ -179,6 +179,32 @@ CONNECTED_STATES = ("starting", "running", "background")
 HANDOFF_MAX_AGE_SECONDS = 30.0
 
 
+# Where the dash asks for the screen back.
+#
+# Separate from the handoff file, which autoapp writes and the
+# launcher reads. One writer per file: two processes editing the same
+# one would race, and the loser would be a cluster stuck behind a
+# black overlay or an Android Auto window that never returns.
+REQUEST_FILE = os.environ.get("FRANK_OPENAUTO_REQUEST",
+                              "/tmp/frank-openauto.request")
+
+
+def request_screen() -> Dict[str, Any]:
+    """Ask for Android Auto to be brought back.
+
+    Only records the wish. The launcher knows autoapp's pid and
+    signals it; autoapp announces the focus change to the phone, which
+    starts sending frames again. Showing the window without that gives
+    a frozen one.
+    """
+    try:
+        with open(REQUEST_FILE, "w", encoding="utf-8") as fh:
+            fh.write("projecting")
+        return {"status": "ok"}
+    except OSError as exc:
+        return {"status": "error", "detail": str(exc)}
+
+
 def handoff(now: float | None = None) -> Dict[str, Any]:
     """Where autoapp is in taking or giving back the screen."""
     now = time.time() if now is None else now

@@ -148,3 +148,31 @@ def test_a_stale_background_also_expires(state_file):
     write(state_file, "background",
           age_seconds=androidauto.HANDOFF_MAX_AGE_SECONDS + 1, now=NOW)
     assert androidauto.handoff(now=NOW)["state"] == "idle"
+
+
+def test_request_screen_writes_a_request(tmp_path, monkeypatch):
+    """The cluster's Android Auto button.
+
+    Only records the wish - the launcher knows autoapp's pid and does
+    the signalling. Writing straight to the handoff file instead would
+    put two processes on one file, and the loser of that race is a
+    cluster stuck behind a black overlay.
+    """
+    path = tmp_path / "frank-openauto.request"
+    monkeypatch.setattr(androidauto, "REQUEST_FILE", str(path))
+    assert androidauto.request_screen()["status"] == "ok"
+    assert path.read_text().strip() == "projecting"
+
+
+def test_request_screen_does_not_raise_when_it_cannot_write(monkeypatch):
+    # It is called from a touch handler on a moving car's dash. A
+    # failure means the button did nothing and the driver presses it
+    # again; it must not become an exception out of the endpoint.
+    monkeypatch.setattr(androidauto, "REQUEST_FILE", "/proc/nope/nope")
+    assert androidauto.request_screen()["status"] == "error"
+
+
+def test_the_request_and_handoff_files_are_different(tmp_path, monkeypatch):
+    # One writer per file. autoapp writes the handoff state, the
+    # backend writes the request; sharing one would race.
+    assert androidauto.REQUEST_FILE != androidauto.HANDOFF_FILE

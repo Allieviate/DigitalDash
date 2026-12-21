@@ -6,11 +6,14 @@ import {
 import { COLORS, FONT_UI, FONT_NUM, cellColor } from '../theme';
 import {
   Defs, LampBand, EdgeGauges, LowerZone, DataGrid, TripBlock, MediaSlot, SettingsCog,
+  AndroidAutoButton,
 } from '../chrome';
 import { useSmoothedSignal } from '../useSmoothedSignal';
 import { useOdometer } from '../useOdometer';
 import { useNavigation } from '../useNavigation';
 import { useMedia } from '../useMedia';
+import { useScreenHandoff } from '../useScreenHandoff';
+import { takeScreen } from '../takeScreen';
 import { NavGuidance } from '../NavGuidance';
 import { useLampStates } from '../useLampStates';
 import { useVehicleSignal, useSignalIsAvailable } from '../../contexts/VehicleDataContext';
@@ -150,6 +153,7 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
   const odoMiles = useOdometer();
   const nav = useNavigation();
   const media = useMedia();
+  const handoff = useScreenHandoff();
 
   const gearSlotEls = useRef([]);
   const prevGear = useRef(gearRaw);
@@ -446,6 +450,11 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
           y=196. */}
       <LampBand y={34} states={lampStates} />
       <SettingsCog y={34} onOpen={onOpenSettings} />
+      <AndroidAutoButton
+        y={34}
+        visible={handoff.state === 'background'}
+        onOpen={takeScreen}
+      />
 
       <EdgeGauges
         coolantFrac={coolantFrac}

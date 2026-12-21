@@ -46,12 +46,16 @@ EOF
 chmod +x "$SANDBOX/bin/lsusb"
 
 # An autoapp that does nothing but stay alive until it is told not to.
-cat > "$SANDBOX/autoapp" <<'EOF'
+cat > "$SANDBOX/autoapp" <<EOF
 #!/bin/bash
 # The marker matters: the launcher has to capture autoapp's own
 # stdout, not merely create a file.
 echo "[FakeAutoapp] hello from stdout"
 echo "[FakeAutoapp] and from stderr" >&2
+# SIGUSR1 is the real autoapp's cue to announce it is taking video
+# focus back and then record that it is projecting. Stood in for here
+# by the record alone, which is the part the launcher reacts to.
+trap 'printf "projecting\n" > "\$FRANK_OPENAUTO_FOCUS"' USR1
 trap 'exit 0' TERM INT
 while true; do sleep 0.2; done
 EOF
@@ -71,6 +75,7 @@ export FRANK_OPENAUTO_STATE="$SANDBOX/state"
 export FRANK_AUTOAPP="$SANDBOX/autoapp"
 export XDG_CONFIG_HOME="$SANDBOX/config"
 export FRANK_OPENAUTO_FOCUS="$SANDBOX/focus"
+export FRANK_OPENAUTO_REQUEST="$SANDBOX/request"
 export FRANK_XDOTOOL="$SANDBOX/bin/xdotool"
 
 LOG="$SANDBOX/config/openauto/autoapp.log"
@@ -187,6 +192,40 @@ case "$first_line" in
     search*) pass "looked the windows up before touching them" ;;
     *)       bad "unexpected first action: $first_line" ;;
 esac
+
+# ─── the cluster's Android Auto button ──────────────────────────────────────
+head2 "Android Auto button"
+# The dash cannot speak to autoapp. It writes a request, the launcher
+# signals autoapp, and autoapp announces the focus change to the
+# phone - without which the window comes back frozen, which is what
+# happened on the car.
+echo background > "$SANDBOX/focus"
+sleep 2.5
+[ "$(state)" = "background" ] || bad "setup for the button test failed: state is '$(state)'"
+
+: > "$SANDBOX/xdotool.log"
+echo projecting > "$SANDBOX/request"     # what the backend writes
+sleep 3.5
+
+[ -f "$SANDBOX/request" ] \
+    && bad "the request file was not consumed - it would re-signal every tick" \
+    || pass "the request is consumed once"
+[ "$(cat "$SANDBOX/focus" 2>/dev/null | tr -d '[:space:]')" = "projecting" ] \
+    && pass "autoapp was signalled and announced it is projecting" \
+    || bad "autoapp never got the signal"
+[ "$(state)" = "running" ] \
+    && pass "the dash is told Android Auto has the screen again" \
+    || bad "state is '$(state)'"
+grep -q "windowactivate" "$SANDBOX/xdotool.log" \
+    && pass "the window is restored" || bad "the window was never restored"
+
+# A request while Android Auto is already on screen must do nothing.
+: > "$SANDBOX/xdotool.log"
+echo projecting > "$SANDBOX/request"
+sleep 2
+grep -q "windowactivate" "$SANDBOX/xdotool.log" \
+    && bad "re-activated a window that was already showing" \
+    || pass "a stray request while projecting is ignored"
 
 # ─── a real unplug ───────────────────────────────────────────────────────────
 head2 "giving the screen back"
