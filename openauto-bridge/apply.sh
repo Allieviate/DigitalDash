@@ -66,32 +66,38 @@ say "Applying FRANK navigation bridge to $TREE"
 say "[1/6] source files"
 cp "$HERE/FrankNavBridge.hpp" "$TREE/autoapp/FrankNavBridge.hpp"
 cp "$HERE/FrankNavBridge.cpp" "$TREE/autoapp/FrankNavBridge.cpp"
-cp "$HERE/FrankScreen.hpp" "$TREE/autoapp/FrankScreen.hpp"
-cp "$HERE/FrankScreen.cpp" "$TREE/autoapp/FrankScreen.cpp"
-ok "autoapp/FrankNavBridge.{hpp,cpp}, autoapp/FrankScreen.{hpp,cpp}"
+# FrankScreen is header-only and goes under include/, not autoapp/.
+# Its caller is VideoService.cpp, which belongs to the openauto
+# library target - that target cannot see autoapp's sources, but it
+# is given ${CMAKE_SOURCE_DIR}/include explicitly.
+mkdir -p "$TREE/include/openauto"
+cp "$HERE/FrankScreen.hpp" "$TREE/include/openauto/FrankScreen.hpp"
+# An earlier version put it in autoapp/ and listed a .cpp that no
+# longer exists; leaving either behind breaks the build.
+rm -f "$TREE/autoapp/FrankScreen.hpp" "$TREE/autoapp/FrankScreen.cpp"
+ok "autoapp/FrankNavBridge.{hpp,cpp}, include/openauto/FrankScreen.hpp"
 
 # ---------------------------------------------------------------- 2
 say "[2/6] autoapp/CMakeLists.txt"
-if grep -q 'FrankScreen.cpp' "$CMAKE"; then
-    warn "already listed"
+# Rebuilt from the backup every run rather than edited in place. An
+# earlier version listed FrankScreen.cpp here, and that file no longer
+# exists - a tree carrying that line cannot be fixed by an edit that
+# only ever adds.
+if [ -f "$CMAKE.frank-backup" ]; then
+    cp "$CMAKE.frank-backup" "$CMAKE"
 else
     cp "$CMAKE" "$CMAKE.frank-backup"
-    # Insert directly after the autoapp.cpp entry in add_executable.
-    python3 - "$CMAKE" <<'PY'
-import sys, re
+fi
+python3 - "$CMAKE" <<'PYEOF'
+import sys
 p = sys.argv[1]
 s = open(p).read()
 anchor = "add_executable(autoapp\n        autoapp.cpp\n"
 if anchor not in s:
     sys.exit("could not find the add_executable(autoapp ... autoapp.cpp block")
-added = ""
-for name in ("FrankNavBridge.cpp", "FrankScreen.cpp"):
-    if name not in s:
-        added += "        %s\n" % name
-open(p, "w").write(s.replace(anchor, anchor + added, 1))
-PY
-    ok "added FrankNavBridge.cpp and FrankScreen.cpp (backup: $(basename "$CMAKE").frank-backup)"
-fi
+open(p, "w").write(s.replace(anchor, anchor + "        FrankNavBridge.cpp\n", 1))
+PYEOF
+ok "lists FrankNavBridge.cpp (backup: $(basename "$CMAKE").frank-backup)"
 
 # ---------------------------------------------------------------- 3
 say "[3/6] autoapp/autoapp.cpp"
