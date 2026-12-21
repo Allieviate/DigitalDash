@@ -51,8 +51,13 @@ HPP_AFTER = ("    void sendVideoFocusIndication("
              "aasdk::proto::enums::VideoFocusMode::Enum mode);")
 
 INCLUDE_BEFORE = '#include "openauto/Service/VideoService.hpp"'
+# Not "FrankScreen.hpp". VideoService.cpp belongs to the openauto
+# *library* target, which cannot see autoapp's sources - the first
+# version of this put the header there and the build died with
+# "FrankScreen.hpp: No such file or directory". The library is given
+# ${CMAKE_SOURCE_DIR}/include explicitly, so that is where it goes.
 INCLUDE_AFTER = ('#include "openauto/Service/VideoService.hpp"\n'
-                 '#include "FrankScreen.hpp"')
+                 '#include "openauto/FrankScreen.hpp"')
 
 # The initial indication, sent once the channel is set up. That one is
 # genuinely "I have the screen", so it keeps FOCUSED - but the bind
@@ -102,18 +107,31 @@ SEND_AFTER = """void VideoService::sendVideoFocusIndication(aasdk::proto::enums:
 
 
 def patch(path: Path, pairs) -> bool:
-    text = path.read_text()
-    if MARKER in text or all(after in text for _, after in pairs):
-        return False
+    """Apply every replacement, always starting from the pristine file.
+
+    Working from the backup rather than from whatever the last run
+    left is what makes this re-runnable. Matching is on the text
+    upstream ships, so once a run has replaced a line a second run
+    would find nothing to match - and a correction made here would
+    never reach the Pi.
+
+    That is not hypothetical: the first version of this wrote the
+    wrong include path, and a tree already carrying it could not be
+    fixed by running the script again.
+    """
+    backup = path.with_suffix(path.suffix + BACKUP_SUFFIX)
+    source = backup if backup.exists() else path
+    text = source.read_text()
 
     for before, after in pairs:
         if before not in text:
             sys.exit(f"{path}: cannot find the text to replace:\n  {before[:80]}")
         text = text.replace(before, after, 1)
 
-    backup = path.with_suffix(path.suffix + BACKUP_SUFFIX)
     if not backup.exists():
         shutil.copy2(path, backup)
+    if text == path.read_text():
+        return False
     path.write_text(text)
     return True
 
