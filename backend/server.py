@@ -13,7 +13,8 @@ from typing import List, Optional, Dict, Any
 from datetime import datetime, timezone
 
 from device_store import DeviceStore, default_store_path
-from androidauto import (act as aa_act, handoff as aa_handoff,
+from androidauto import (CONNECTED_STATES as aa_connected_states,
+                         act as aa_act, handoff as aa_handoff,
                          status as aa_status)
 from media import media
 from navigation import navigation
@@ -262,7 +263,7 @@ async def get_media():
     lives inside autoapp, so when autoapp is gone nothing is playing
     on this dash whatever the last message said.
     """
-    present = aa_handoff().get("state") in ("starting", "running")
+    present = aa_handoff().get("state") in aa_connected_states
     return media.snapshot(connected=present)
 
 

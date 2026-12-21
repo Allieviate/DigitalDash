@@ -57,10 +57,21 @@ while true; do sleep 0.2; done
 EOF
 chmod +x "$SANDBOX/autoapp"
 
+cat > "$SANDBOX/bin/xdotool" <<EOF
+#!/bin/bash
+echo "\$*" >> "$SANDBOX/xdotool.log"
+# 'search --pid N' is what the launcher uses to find autoapp's windows
+[ "\$1" = search ] && { echo 111; echo 222; }
+exit 0
+EOF
+chmod +x "$SANDBOX/bin/xdotool"
+
 export PATH="$SANDBOX/bin:$PATH"
 export FRANK_OPENAUTO_STATE="$SANDBOX/state"
 export FRANK_AUTOAPP="$SANDBOX/autoapp"
 export XDG_CONFIG_HOME="$SANDBOX/config"
+export FRANK_OPENAUTO_FOCUS="$SANDBOX/focus"
+export FRANK_XDOTOOL="$SANDBOX/bin/xdotool"
 
 LOG="$SANDBOX/config/openauto/autoapp.log"
 state() { cat "$SANDBOX/state" 2>/dev/null; }
@@ -131,6 +142,51 @@ if [ "$age" -le 3 ]; then
 else
     bad "state is ${age}s old; the reader will treat it as idle"
 fi
+
+# ─── Android Auto handing the screen back ───────────────────────────────────
+head2 "video focus"
+# Android Auto's Exit button arrives as a video focus request with
+# mode UNFOCUSED. The patched VideoService writes one word to the
+# focus file; everything the driver sees follows from this loop
+# reading it.
+: > "$SANDBOX/xdotool.log"
+echo background > "$SANDBOX/focus"
+sleep 2.5
+
+grep -q "windowminimize 111" "$SANDBOX/xdotool.log" \
+    && pass "minimises autoapp's windows when the phone hands the screen back" \
+    || bad "the window was not hidden - the cluster stays covered"
+grep -q "windowunmap" "$SANDBOX/xdotool.log" \
+    && bad "used windowunmap - it comes back decorated and windowed" \
+    || pass "does not unmap (that loses fullscreen on the way back)"
+[ "$(state)" = "background" ] \
+    && pass "reports 'background' - connected, but not on screen" \
+    || bad "state is '$(state)', so the dash keeps its overlay down"
+
+# The heartbeat must not stamp "running" back over it a second later.
+sleep 2
+[ "$(state)" = "background" ] \
+    && pass "stays 'background' across heartbeats" \
+    || bad "the heartbeat overwrote it with '$(state)'"
+
+head2 "taking the screen back"
+: > "$SANDBOX/xdotool.log"
+echo projecting > "$SANDBOX/focus"
+sleep 3
+
+[ "$(state)" = "running" ] && pass "reports 'running' again" \
+    || bad "state is '$(state)'"
+grep -q "windowactivate 111" "$SANDBOX/xdotool.log" \
+    && pass "restores the windows with windowactivate" \
+    || bad "the window was never restored"
+
+# The cluster has to be allowed to fade to black before Android Auto
+# lands on top of it, or the transition is the hard cut it replaces.
+first_line="$(head -1 "$SANDBOX/xdotool.log")"
+case "$first_line" in
+    search*) pass "looked the windows up before touching them" ;;
+    *)       bad "unexpected first action: $first_line" ;;
+esac
 
 # ─── a real unplug ───────────────────────────────────────────────────────────
 head2 "giving the screen back"

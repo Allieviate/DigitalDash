@@ -37,7 +37,8 @@ def test_no_file_is_idle(state_file):
     assert androidauto.handoff(now=NOW)["state"] == "idle"
 
 
-@pytest.mark.parametrize("word", ["idle", "starting", "running", "releasing"])
+@pytest.mark.parametrize(
+    "word", ["idle", "starting", "running", "releasing", "background"])
 def test_every_known_state_round_trips(state_file, word):
     write(state_file, word, now=NOW)
     assert androidauto.handoff(now=NOW)["state"] == word
@@ -115,4 +116,35 @@ def test_a_long_file_cannot_be_used_to_do_work(state_file):
 
 def test_directory_in_place_of_file_is_idle(state_file, tmp_path):
     os.mkdir(state_file)
+    assert androidauto.handoff(now=NOW)["state"] == "idle"
+
+
+def test_background_is_a_real_state(state_file):
+    """Android Auto connected but not on screen.
+
+    The phone pressed Exit and handed the screen back. Treating this
+    as "idle" would be wrong twice over: the session is still up, and
+    it is the one state in which the cluster is visible with a phone
+    attached - which is the only time the media slot has anything to
+    show.
+    """
+    write(state_file, "background", now=NOW)
+    assert androidauto.handoff(now=NOW)["state"] == "background"
+
+
+def test_background_counts_as_connected(state_file):
+    assert "background" in androidauto.CONNECTED_STATES
+
+
+def test_releasing_and_idle_are_not_connected(state_file):
+    assert "releasing" not in androidauto.CONNECTED_STATES
+    assert "idle" not in androidauto.CONNECTED_STATES
+
+
+def test_a_stale_background_also_expires(state_file):
+    # Same reasoning as a stale "running": a launcher killed outright
+    # leaves whatever it last wrote, and the dash must not take that
+    # as a phone still being attached.
+    write(state_file, "background",
+          age_seconds=androidauto.HANDOFF_MAX_AGE_SECONDS + 1, now=NOW)
     assert androidauto.handoff(now=NOW)["state"] == "idle"

@@ -30,6 +30,13 @@ export const FADE_IN_MS = 650;
  * cluster back on screen just in time to be cut away again. */
 export const COVER_TIMEOUT_MS = 12000;
 
+/* States in which autoapp is actually over the top of the cluster.
+ *
+ * 'background' is deliberately not here. That is Android Auto still
+ * connected but having handed the screen back - its Exit button - with
+ * its window minimised. The cluster is visible and the phone is
+ * attached, which is the one combination in which the media slot has
+ * anything to show, so the overlay comes off. */
 const COVERED = new Set(['starting', 'running']);
 
 /* Returned in place of a target when the overlay should be left

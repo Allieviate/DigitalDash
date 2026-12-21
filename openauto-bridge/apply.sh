@@ -63,14 +63,16 @@ fi
 say "Applying FRANK navigation bridge to $TREE"
 
 # ---------------------------------------------------------------- 1
-say "[1/5] source files"
+say "[1/6] source files"
 cp "$HERE/FrankNavBridge.hpp" "$TREE/autoapp/FrankNavBridge.hpp"
 cp "$HERE/FrankNavBridge.cpp" "$TREE/autoapp/FrankNavBridge.cpp"
-ok "autoapp/FrankNavBridge.{hpp,cpp}"
+cp "$HERE/FrankScreen.hpp" "$TREE/autoapp/FrankScreen.hpp"
+cp "$HERE/FrankScreen.cpp" "$TREE/autoapp/FrankScreen.cpp"
+ok "autoapp/FrankNavBridge.{hpp,cpp}, autoapp/FrankScreen.{hpp,cpp}"
 
 # ---------------------------------------------------------------- 2
-say "[2/5] autoapp/CMakeLists.txt"
-if grep -q 'FrankNavBridge.cpp' "$CMAKE"; then
+say "[2/6] autoapp/CMakeLists.txt"
+if grep -q 'FrankScreen.cpp' "$CMAKE"; then
     warn "already listed"
 else
     cp "$CMAKE" "$CMAKE.frank-backup"
@@ -82,13 +84,17 @@ s = open(p).read()
 anchor = "add_executable(autoapp\n        autoapp.cpp\n"
 if anchor not in s:
     sys.exit("could not find the add_executable(autoapp ... autoapp.cpp block")
-open(p, "w").write(s.replace(anchor, anchor + "        FrankNavBridge.cpp\n", 1))
+added = ""
+for name in ("FrankNavBridge.cpp", "FrankScreen.cpp"):
+    if name not in s:
+        added += "        %s\n" % name
+open(p, "w").write(s.replace(anchor, anchor + added, 1))
 PY
-    ok "added FrankNavBridge.cpp (backup: $(basename "$CMAKE").frank-backup)"
+    ok "added FrankNavBridge.cpp and FrankScreen.cpp (backup: $(basename "$CMAKE").frank-backup)"
 fi
 
 # ---------------------------------------------------------------- 3
-say "[3/5] autoapp/autoapp.cpp"
+say "[3/6] autoapp/autoapp.cpp"
 if grep -q 'FrankNavBridge' "$MAIN"; then
     warn "already registered"
 else
@@ -123,7 +129,7 @@ PY
 fi
 
 # ---------------------------------------------------------------- 4
-say "[4/5] waiting screen"
+say "[4/6] waiting screen"
 # The screen between plugging a phone in and Android Auto connecting
 # is Qt Designer XML, so the badge goes on and the warnings, the
 # upstream link and the 12V power supply advert come off. See
@@ -131,7 +137,7 @@ say "[4/5] waiting screen"
 python3 "$HERE/patch_splash.py" "$TREE"
 
 # ---------------------------------------------------------------- 5
-say "[5/5] wordmark font"
+say "[5/6] wordmark font"
 # The waiting screen sets FRANK in Orbitron, the same face the dash's
 # boot screen uses. The browser gets it from the repo over HTTP; Qt
 # can only use a font fontconfig knows about, so it goes in system-
@@ -162,6 +168,15 @@ if command -v fc-match >/dev/null 2>&1; then
         warn "fontconfig does not resolve Orbitron - fallback sans will be used"
     fi
 fi
+
+# ---------------------------------------------------------------- 6
+say "[6/6] video focus (Android Auto's Exit button)"
+# Upstream logs the focus mode the phone asks for and then replies
+# FOCUSED regardless, so pressing Exit leaves OpenAuto's window up
+# over the cluster with nothing in it. This makes it answer what was
+# asked and record which way it went; openauto-launcher minimises or
+# restores the windows to match.
+python3 "$HERE/patch_videofocus.py" "$TREE"
 
 echo
 echo -e "${GREEN}Applied.${NC} Now build:"
