@@ -44,9 +44,12 @@ rotate_log() {
 # Whatever happens - clean exit, crash, systemctl stop - say the
 # screen is free. A launcher killed outright cannot run this, which is
 # why the reader expires the file as well.
-trap 'write_state idle' EXIT
+trap 'write_state idle; rm -f "$FOCUS_FILE" 2>/dev/null' EXIT
 
 write_state starting
+# A focus file left by a previous run would hide the window
+# the moment this one starts.
+rm -f "$FOCUS_FILE" 2>/dev/null || true
 
 # Kill any existing instance
 pkill autoapp 2>/dev/null || true
@@ -92,6 +95,68 @@ CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/openauto"
 # there is always the session before last to compare against, and the
 # pair cannot grow without bound.
 LOG_FILE="${FRANK_OPENAUTO_LOG:-$CONFIG_DIR/autoapp.log}"
+
+# ── Who has the screen ──
+#
+# Android Auto's Exit button is the phone handing the screen back. It
+# arrives as a video focus request with mode UNFOCUSED, and the
+# patched VideoService writes one word here. See FrankScreen.hpp for
+# why autoapp writes a file instead of touching its own window.
+#
+# Exported so autoapp inherits the path rather than both sides
+# hardcoding it.
+export FRANK_OPENAUTO_FOCUS="${FRANK_OPENAUTO_FOCUS:-/tmp/frank-openauto.focus}"
+FOCUS_FILE="$FRANK_OPENAUTO_FOCUS"
+
+# Overridable so test_launcher.sh can watch what would be done to the
+# windows without an X server to do it on.
+XDOTOOL="${FRANK_XDOTOOL:-xdotool}"
+
+# How long to let the cluster fade to black before Android Auto comes
+# back over it. The dash fades out in 450ms and polls every 250ms, so
+# this covers the worst case - without it the window would reappear
+# mid-fade and the transition would be the hard cut it is meant to
+# replace.
+FADE_SECONDS=0.7
+
+focus_state() {
+    # No file means nothing has said otherwise, and projecting is what
+    # Android Auto does unless the phone says it is done.
+    local word
+    word=$(cut -c1-16 "$FOCUS_FILE" 2>/dev/null | tr -d '[:space:]')
+    case "$word" in
+        background) echo background ;;
+        *)          echo projecting ;;
+    esac
+}
+
+autoapp_windows() {
+    [ -n "${APP_PID:-}" ] || return 0
+    command -v "$XDOTOOL" >/dev/null 2>&1 || return 0
+    "$XDOTOOL" search --pid "$APP_PID" 2>/dev/null
+}
+
+# Minimise rather than unmap.
+#
+# windowunmap hides it, but the window manager treats the remap as a
+# brand-new window: it comes back decorated, windowed and the wrong
+# size, with a title bar and a close button sitting on Android Auto.
+# Iconifying is the protocol meant for "hide this for now", and
+# windowactivate brings it back exactly as it was. Both were tried on
+# the car before this was written.
+hide_autoapp() {
+    local w
+    for w in $(autoapp_windows); do
+        "$XDOTOOL" windowminimize "$w" 2>/dev/null || true
+    done
+}
+
+show_autoapp() {
+    local w
+    for w in $(autoapp_windows); do
+        "$XDOTOOL" windowactivate "$w" 2>/dev/null || true
+    done
+}
 mkdir -p "$CONFIG_DIR" || {
     echo "ERROR: cannot create $CONFIG_DIR - settings will not persist"
     exit 1
@@ -209,8 +274,34 @@ write_state running
 trap 'kill "$APP_PID" 2>/dev/null' TERM INT
 
 missing=0
+screen=projecting
 while kill -0 "$APP_PID" 2>/dev/null; do
     sleep "$POLL_SECONDS"
+
+    # ── has the phone handed the screen over, or asked for it back? ──
+    want=$(focus_state)
+    if [ "$want" != "$screen" ]; then
+        if [ "$want" = background ]; then
+            # Hide first, announce second. The dash is behind this
+            # window with its overlay still black, so minimising
+            # reveals a black screen and the state change then fades
+            # the cluster up through it. Announcing first would fade
+            # it up where nobody can see, and minimising would cut
+            # straight to a lit cluster.
+            echo "Android Auto released the screen - showing the cluster"
+            hide_autoapp
+            write_state background
+        else
+            # Coming back, so the dip runs the other way: let the
+            # cluster fade down to black before the window returns
+            # over it.
+            echo "Android Auto wants the screen back"
+            write_state running
+            sleep "$FADE_SECONDS"
+            show_autoapp
+        fi
+        screen="$want"
+    fi
 
     # Heartbeat.
     #
@@ -231,7 +322,18 @@ while kill -0 "$APP_PID" 2>/dev/null; do
     # This loop already runs once a second for the watchdog, so the
     # heartbeat is a seven-byte write on a tick that was happening
     # anyway.
-    write_state running
+    # Heartbeat, in whichever state the screen is actually in.
+    #
+    # write_state is not a one-off announcement, it is a claim that
+    # has to stay true: the reader expires the file after thirty
+    # seconds. Writing "running" unconditionally here would stamp
+    # over "background" every second and the cluster would never be
+    # allowed to show.
+    if [ "$screen" = background ]; then
+        write_state background
+    else
+        write_state running
+    fi
 
     if android_present; then
         missing=0

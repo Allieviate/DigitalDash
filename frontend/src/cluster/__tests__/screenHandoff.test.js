@@ -76,6 +76,19 @@ describe('screen handoff', () => {
     expect(nextCover('running', started, T).cover).toEqual(COVER);
   });
 
+  test('background uncovers the cluster', () => {
+    // Android Auto connected but having handed the screen back. The
+    // window is minimised, the cluster is visible, and the media slot
+    // finally has something to draw - so the overlay must come off.
+    expect(nextCover('background', T - 1000, T).cover).toEqual(CLEAR);
+  });
+
+  test('background clears the timeout clock', () => {
+    // It is not a covered state, so it must not leave a clock running
+    // that a later cover would inherit and trip early.
+    expect(nextCover('background', T - 1000, T).coveredSince).toBeNull();
+  });
+
   test('an unknown state is treated as nothing happening', () => {
     // A word this build does not know must not be able to black out
     // the cluster - including one written by a newer launcher.

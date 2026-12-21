@@ -161,7 +161,17 @@ def status() -> Dict[str, Any]:
 HANDOFF_FILE = os.environ.get("FRANK_OPENAUTO_STATE",
                               "/tmp/frank-openauto.state")
 
-HANDOFF_STATES = ("idle", "starting", "running", "releasing")
+# "background" is autoapp alive but not on screen: the phone pressed
+# Exit in Android Auto, handed the screen back, and the launcher
+# minimised the window. The session is still up - media and
+# turn-by-turn keep arriving - so it is emphatically not "idle", and
+# it is the one state in which the cluster is both visible and has a
+# phone attached.
+HANDOFF_STATES = ("idle", "starting", "running", "releasing", "background")
+
+# States in which Android Auto is connected, whether or not it is the
+# thing on screen.
+CONNECTED_STATES = ("starting", "running", "background")
 
 # A launcher that was killed outright cannot write "idle" on its way
 # out. Without an expiry the dash would take a stale "running" as a
