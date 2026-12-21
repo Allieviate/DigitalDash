@@ -231,6 +231,7 @@ step_header "1/8" "Installing dependencies..."
 
 apt-get update
 apt-get install -y \
+    xdotool \
     cmake \
     build-essential \
     git \

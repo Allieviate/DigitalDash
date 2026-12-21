@@ -230,6 +230,21 @@ else
         Fix:  sudo ln -sfn $LAUNCHER_SRC $INSTALLED_LAUNCHER"
 fi
 
+# ─── xdotool ─────────────────────────────────────────────────────────────────
+#
+# openauto-launcher minimises and restores autoapp's windows with it
+# when Android Auto hands the screen back. Without it the Exit button
+# leaves a black rectangle over the cluster, exactly as it did before
+# any of this was built - and nothing else would say why.
+head2 "xdotool"
+if command -v xdotool >/dev/null 2>&1; then
+    pass "installed - Android Auto's Exit button can hand the screen back"
+else
+    bad "not installed. Android Auto's Exit button will leave the screen
+        black instead of showing the cluster.
+        Fix:  sudo apt-get install -y xdotool"
+fi
+
 # ─── Summary ─────────────────────────────────────────────────────────────────
 echo
 echo "=== $PASS passed, $FAIL failed, $SKIP skipped ==="
