@@ -2,6 +2,8 @@ import React from 'react';
 import { Sun, Moon, RefreshCw } from 'lucide-react';
 import { useSettings } from '../../contexts/SettingsContext';
 import { resolveUnit } from '../../lib/units';
+import { useSignalAvailability } from '../../contexts/VehicleDataContext';
+import { controlIsLit, isReceiving } from '../../lib/receiving';
 
 // ── Shared styles ─────────────────────────────────────────────────────────────
 
@@ -58,7 +60,26 @@ function PillToggle({ enabled, onChange, accentColor = '#CC0000', glowColor = 'r
 
 // ── Toggle Row ────────────────────────────────────────────────────────────────
 
-function ToggleRow({ icon: Icon, label, sublabel, enabled, onChange, accentColor = '#CC0000', glowColor, last }) {
+/**
+ * A setting that depends on hardware shows as present but unavailable,
+ * with the reason stated, rather than being hidden or lying.
+ *
+ * Hidden, you forget the feature exists. A manual "I have this fitted"
+ * checkbox is worse still: tick it with nothing wired and the setting
+ * looks like it works while doing nothing - which is the same class of
+ * mistake as a gauge reading a default. So the dash decides, from
+ * whether the signal is actually arriving, and unlocks itself when the
+ * hardware appears.
+ */
+function ToggleRow({
+  icon: Icon, label, sublabel, enabled, onChange,
+  accentColor = '#CC0000', glowColor, last,
+  unavailable = false, unavailableReason = null,
+}) {
+  // Greyed, not hidden, and never shown as on: an unavailable setting
+  // that still reads as enabled from a previous session would be
+  // claiming to do something it cannot.
+  const lit = controlIsLit(enabled, unavailable);
   return (
     <div style={{
       display: 'flex', alignItems: 'center', justifyContent: 'space-between',
@@ -66,29 +87,38 @@ function ToggleRow({ icon: Icon, label, sublabel, enabled, onChange, accentColor
       borderBottom: last ? 'none' : '1px solid rgba(255,255,255,0.05)',
     }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-        <Icon size={16} style={{ color: enabled ? accentColor : 'rgba(255,255,255,0.2)', transition: 'color 0.25s', flexShrink: 0 }} />
+        <Icon size={16} style={{ color: lit ? accentColor : 'rgba(255,255,255,0.2)', transition: 'color 0.25s', flexShrink: 0, opacity: unavailable ? 0.5 : 1 }} />
         <div>
           <div style={{
             fontFamily: 'Helvetica Neue, sans-serif', fontSize: 12,
             letterSpacing: '0.06em',
-            color: enabled ? '#fff' : 'rgba(255,255,255,0.45)',
+            color: unavailable ? 'rgba(255,255,255,0.3)'
+              : lit ? '#fff' : 'rgba(255,255,255,0.45)',
             transition: 'color 0.2s',
           }}>
             {label}
           </div>
-          {sublabel && (
+          {(unavailable ? unavailableReason : sublabel) && (
             <div style={{
               fontFamily: 'Helvetica Neue, sans-serif', fontSize: 9,
               letterSpacing: '0.2em', textTransform: 'uppercase',
-              color: enabled ? 'rgba(255,255,255,0.35)' : 'rgba(255,255,255,0.15)',
+              color: unavailable ? 'rgba(245,158,11,0.65)'
+                : lit ? 'rgba(255,255,255,0.35)' : 'rgba(255,255,255,0.15)',
               marginTop: 3, transition: 'color 0.2s',
             }}>
-              {sublabel}
+              {unavailable ? unavailableReason : sublabel}
             </div>
           )}
         </div>
       </div>
-      <PillToggle enabled={enabled} onChange={onChange} accentColor={accentColor} glowColor={glowColor} />
+      <div style={{ opacity: unavailable ? 0.3 : 1, pointerEvents: unavailable ? 'none' : 'auto' }}>
+        <PillToggle
+          enabled={lit}
+          onChange={unavailable ? () => {} : onChange}
+          accentColor={accentColor}
+          glowColor={glowColor}
+        />
+      </div>
     </div>
   );
 }
@@ -218,6 +248,25 @@ export default function GeneralSettingsTab() {
 
   const setBrightness = (val) => updateSetting('brightness', val);
   const setAutoDim = (val) => updateSetting('auto_dim', val);
+
+  // Auto-dim follows the headlights - that is what its own sublabel
+  // has always said, and the backend already declares `headlights` as
+  // a BODY_GPIO signal that is "not yet wired". So no light sensor is
+  // needed, just the optocouplers already planned for the other body
+  // signals, and the control unlocks itself the moment that signal
+  // starts arriving.
+  //
+  // The four-state form, not useSignalIsAvailable, which folds UNKNOWN
+  // in with LIVE. That fold is right for a telltale - it should not
+  // flicker while a poll is in flight - and wrong here: on a dash where
+  // /api/source-status never answers, the control would look usable and
+  // quietly do nothing. The cost of being strict is a brief grey while
+  // the first poll lands; the cost of being loose is a setting that
+  // lies. Same trade as the ECU fault panel.
+  //
+  // SIMULATED still counts, so this is testable on the bench rather
+  // than permanently greyed.
+  const headlightsAvailable = isReceiving(useSignalAvailability('headlights'));
   // Writes the three per-quantity keys, not the legacy one. The legacy
   // key is migrated only at load, so writing it here would leave the
   // control looking dead until the next boot.
@@ -247,6 +296,8 @@ export default function GeneralSettingsTab() {
             sublabel="Headlight Sync"
             enabled={autoDim}
             onChange={setAutoDim}
+            unavailable={!headlightsAvailable}
+            unavailableReason="No headlight signal — body wiring not connected"
             accentColor="#7C3AED"
             glowColor="rgba(124,58,237,0.5)"
             last
