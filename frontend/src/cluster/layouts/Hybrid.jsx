@@ -12,6 +12,8 @@ import { useSmoothedSignal } from '../useSmoothedSignal';
 import { useOdometer } from '../useOdometer';
 import { formatValue, unitLabel } from '../../lib/units';
 import { useUnit } from '../../lib/useUnit';
+import { useSettingsSelector } from '../../contexts/SettingsContext';
+import { dimStyle } from '../../lib/brightness';
 import { useNavigation } from '../useNavigation';
 import { useMedia } from '../useMedia';
 import { useScreenHandoff } from '../useScreenHandoff';
@@ -351,6 +353,12 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
   const coolantFrac = coolantLive && Number.isFinite(coolantC)
     ? Math.max(0, Math.min(1, (coolantC - 40) / 80)) : NaN;
 
+  // Dimming lives here rather than on <html> so the lamp band can sit
+  // outside it. Undefined at 100 rather than brightness(1): an identity
+  // filter still promotes the group into its own compositing layer and
+  // costs a full-surface GPU pass every frame for no picture.
+  const dim = dimStyle(useSettingsSelector((s) => s.brightness));
+
   const tempUnit = useUnit('temperature');
   const tempLabel = unitLabel('temperature', tempUnit);
 
@@ -379,6 +387,9 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
       data-testid="cluster-hybrid"
     >
       <Defs />
+
+      {/* Everything before the lamp band, dimmed. */}
+      <g style={dim}>
 
       <clipPath id="cl-underarch">
         <path d={`M 240 60 L 240 ${SWOOP_Y} ${SWOOP.slice(2)} L 1680 ${SWOOP_Y} L 1680 60 Z`} />
@@ -460,7 +471,19 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
           its top edge sat 7px from the panel edge where a bezel can
           eat it. Nothing else lives here until the edge gauges at
           y=196. */}
+      </g>
+
+      {/* OUTSIDE the dimmed groups, deliberately. A warning lamp that
+          fades with the rest of the cluster is the one element that
+          must not: it is the part of the display whose whole job is to
+          be noticed. Factory clusters wire the telltales separately
+          from the backlighting for the same reason.
+
+          It sits between the two groups rather than being moved to the
+          end, so paint order is exactly what it was - the cog and the
+          Android Auto button still draw over it. */}
       <LampBand y={34} states={lampStates} />
+      <g style={dim}>
       <SettingsCog y={34} onOpen={onOpenSettings} />
       <AndroidAutoButton
         y={34}
@@ -495,6 +518,7 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
           odo={Number.isFinite(odoMiles) ? Math.floor(odoMiles).toLocaleString() : null}
         />
       </LowerZone>
+      </g>
     </svg>
   );
 };
