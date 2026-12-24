@@ -173,3 +173,42 @@ def test_the_snapshot_cannot_be_mutated_from_outside(m):
     m.on_metadata("Teenage Years", "Addison Rae", now=T)
     m.snapshot(now=T)["track"]["title"] = "Something else"
     assert m.snapshot(now=T)["track"]["title"] == "Teenage Years"
+
+
+# ── /api/diagnostics must not invent readings ──
+#
+# It used to return engine load as rpm/8000, fuel pressure as
+# 350 + rpm/8000*50, oil temperature as 80 + rpm/8000*30, alternator
+# output as battery voltage plus half a volt, and a short fuel trim
+# that was a sine wave of the wall clock. All of them moved when the
+# engine revved, which is what makes an invented number convincing.
+
+def test_no_fabricated_diagnostics_fields():
+    """Guard the specific fabrications, by their shape.
+
+    Reading the source rather than calling the endpoint, because the
+    endpoint needs a running server and this has to fail in the
+    ordinary suite - the integration tests skip when nothing is
+    listening, which is how these survived.
+    """
+    import pathlib
+    source = (pathlib.Path(__file__).resolve().parent.parent
+              / "server.py").read_text()
+    start = source.index('async def get_diagnostics')
+    end = source.index('@api_router', start)
+    body = source[start:end]
+
+    # Comments explain what was removed and name the old formulas, so
+    # checking them would catch the explanation rather than a relapse.
+    body = "\n".join(line.split("#")[0] for line in body.splitlines())
+
+    for fabrication in (
+        "math.sin(time.time())",          # fuel_trim_short
+        "(signals.rpm / 8000) * 100",     # engine load
+        "(signals.rpm / 8000) * 50",      # fuel pressure
+        "(signals.rpm / 8000) * 30",      # oil temperature
+        "signals.battery_voltage + 0.5",  # alternator output
+        "P0118",                          # a DTC for any lit lamp
+    ):
+        assert fabrication not in body, (
+            f"/api/diagnostics is deriving a reading again: {fabrication}")

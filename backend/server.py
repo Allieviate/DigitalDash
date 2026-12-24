@@ -433,11 +433,25 @@ async def lamp_test(request: LampTestRequest):
 @api_router.get("/diagnostics")
 async def get_diagnostics():
     """Get detailed diagnostics data (OBD scanner style)"""
+    # Every field here is read, never derived.
+    #
+    # This used to fabricate half of what it returned: engine load as
+    # rpm/8000, fuel pressure as 350 + rpm/8000*50, oil temperature as
+    # 80 + rpm/8000*30, alternator output as battery voltage plus a
+    # half a volt, and - the worst of them - a short fuel trim that
+    # was a sine wave of the wall clock. None of those are signals
+    # this car sends. They moved when the engine revved, which is
+    # exactly what makes invented numbers convincing.
+    #
+    # They are null now. A null reads as dashes; a plausible number
+    # reads as a measurement, and someone diagnosing a running engine
+    # off a fabricated fuel trim would be chasing a fault that is not
+    # there.
     signals = snapshot.get()
     return {
         "engine": {
             "rpm": round(signals.rpm, 0),
-            "load": round((signals.rpm / 8000) * 100, 1),
+            "load": None,                      # not on KPro's stream
             "coolant_temp_c": round(signals.coolant_temp_c, 1),
             "coolant_temp_f": round(signals.coolant_temp_c * 9/5 + 32, 1),
             "intake_air_temp_c": round(signals.intake_air_temp_c, 1),
@@ -447,13 +461,13 @@ async def get_diagnostics():
         },
         "fuel": {
             "fuel_level_pct": round(signals.fuel_pct * 100, 1),
-            "fuel_pressure_kpa": round(350 + (signals.rpm / 8000) * 50, 1),
-            "fuel_trim_short": round(-2 + (math.sin(time.time()) * 5), 1),
-            "fuel_trim_long": round(1.5, 1),
+            "fuel_pressure_kpa": None,         # no sender on this car
+            "fuel_trim_short": None,           # was sin(wall clock)
+            "fuel_trim_long": None,            # was the constant 1.5
         },
         "electrical": {
             "battery_voltage": round(signals.battery_voltage, 2),
-            "alternator_output": round(signals.battery_voltage + 0.5 if signals.rpm > 1000 else 0, 2),
+            "alternator_output": None,         # not measured separately
         },
         "transmission": {
             "gear": signals.gear,
@@ -462,9 +476,14 @@ async def get_diagnostics():
         },
         "oil": {
             "oil_pressure_psi": round(signals.oil_pressure_psi, 1),
-            "oil_temp_c": round(80 + (signals.rpm / 8000) * 30, 1),
+            "oil_temp_c": None,                # no sender on this car
         },
-        "dtc_codes": [] if not signals.check_engine else ["P0118 - Coolant Temp High"],
+        # The malfunction indicator is real; the code behind it is not
+        # readable over this link. "P0118 - Coolant Temp High" used to
+        # be returned for any lit lamp, whatever the actual fault -
+        # a wrong code sends someone chasing the wrong part.
+        "mil": bool(signals.check_engine),
+        "dtc_codes": None,
         "source": signal_source.status(),
         "timestamp": datetime.now(timezone.utc).isoformat()
     }

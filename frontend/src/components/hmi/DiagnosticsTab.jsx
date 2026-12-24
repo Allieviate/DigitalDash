@@ -1,6 +1,11 @@
 import React from 'react';
-import { AlertTriangle, CheckCircle2 } from 'lucide-react';
-import { useSignalIsAvailable, useVehicleSignal } from '../../contexts/VehicleDataContext'; // The REAL wiring harness
+import { AlertTriangle, CheckCircle2, HelpCircle } from 'lucide-react';
+import {
+  AVAILABILITY,
+  useSignalAvailability,
+  useSignalIsAvailable,
+  useVehicleSignal,
+} from '../../contexts/VehicleDataContext'; // The REAL wiring harness
 
 // The Mechanic's Thresholds for a K24 Engine
 const VITALS = [
@@ -24,6 +29,27 @@ function getColor(key, value) {
 
 const cToF = (c) => (c * 9) / 5 + 32;
 
+/**
+ * What the ECU fault panel may claim, given what we actually know.
+ *
+ * Pure and exported so the three outcomes can be pinned in a test
+ * rather than inferred from a rendered tree - the same reason
+ * isLampShown and nextCover are shaped this way.
+ *
+ * The rule: only a signal we are genuinely receiving earns a green
+ * all-clear, and a simulated one says so. Everything else is "we do
+ * not know", because the panel this replaced said "System Normal"
+ * with no source at all and sounded certain doing it.
+ */
+export function faultPanelState(availability, mil) {
+  const known = availability === AVAILABILITY.LIVE
+    || availability === AVAILABILITY.SIMULATED;
+  return {
+    state: !known ? 'unknown' : (mil ? 'fault' : 'clear'),
+    simulated: availability === AVAILABILITY.SIMULATED,
+  };
+}
+
 export default function DiagnosticsTab() {
   // ── Pulling directly from our Pub/Sub ECU Store ──
   //
@@ -44,7 +70,46 @@ export default function DiagnosticsTab() {
   const batteryLive = useSignalIsAvailable('battery_voltage');
   const oilLive = useSignalIsAvailable('oil_pressure_psi');
 
-  const faultCodes = [];
+  // ── Fault reporting ──
+  //
+  // This used to be `const faultCodes = []` - a literal, never
+  // written to by anything - feeding a panel that printed
+  // "No Active Faults - System Normal" in green whenever the list
+  // was empty. Which was always. On a dash with no ECU attached it
+  // was a green reassurance that nothing was being read.
+  //
+  // That is the same bug the vitals above were already cleaned of,
+  // in its most convincing form: a gauge reading a default is worse
+  // than one reading nothing, and this one did not even have a
+  // default to read.
+  //
+  // Nothing on this car reports DTCs. KPro's stream is engine
+  // parameters; there is no code to display and inventing one - as
+  // /api/diagnostics still does with "P0118 - Coolant Temp High" -
+  // would be worse than saying nothing.
+  //
+  // What does exist is the malfunction indicator itself, which is
+  // the ECU's own fault signal. So the panel reports that, and keeps
+  // apart the states that are actually different:
+  //
+  //   not receiving  we are not being told anything
+  //   lit            a fault is being reported, code unknown
+  //   dark           no fault is being reported
+  //
+  // and marks the last two when they come from the simulator.
+  //
+  // Keyed off the four-state availability rather than the two-state
+  // useSignalIsAvailable, which folds UNKNOWN in with LIVE - right
+  // for a telltale, which should not flicker while a poll is in
+  // flight, wrong here, where it would mean printing a green
+  // all-clear before we have heard anything at all. The simulator is
+  // called out for the same reason: it reports no fault because it
+  // has none to report, and an unqualified green sourced from it is
+  // the original bug wearing a different coat.
+  const milAvailability = useSignalAvailability('check_engine');
+  const mil = useVehicleSignal('check_engine');
+
+  const { state: faultState, simulated } = faultPanelState(milAvailability, mil);
 
   // null means "nothing behind this", and renders as dashes.
   const activeSignals = {
@@ -120,7 +185,11 @@ export default function DiagnosticsTab() {
       <div
         style={{
           background: '#18181b',
-          border: `1px solid ${faultCodes.length > 0 ? 'rgba(239,68,68,0.3)' : 'rgba(34,197,94,0.2)'}`,
+          border: `1px solid ${
+            faultState === 'fault' ? 'rgba(239,68,68,0.3)'
+              : faultState === 'clear'
+                ? (simulated ? 'rgba(245,158,11,0.25)' : 'rgba(34,197,94,0.2)')
+                : 'rgba(255,255,255,0.08)'}`,
           borderRadius: 10,
           padding: '20px 24px',
           transition: 'border-color 0.4s ease',
@@ -138,18 +207,26 @@ export default function DiagnosticsTab() {
           </span>
         </div>
 
-        {faultCodes.length === 0 ? (
+        {faultState !== 'fault' ? (
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <CheckCircle2 size={18} color="#22C55E" />
+            {faultState !== 'clear'
+              ? <HelpCircle size={18} color="rgba(255,255,255,0.35)" />
+              : <CheckCircle2 size={18} color={simulated ? '#F59E0B' : '#22C55E'} />}
             <span style={{
               fontFamily: 'Helvetica Neue, sans-serif',
               fontSize: 12,
               letterSpacing: '0.2em',
               textTransform: 'uppercase',
-              color: '#22C55E',
-              textShadow: '0 0 12px rgba(34,197,94,0.6)',
+              color: faultState !== 'clear' ? 'rgba(255,255,255,0.45)'
+                : simulated ? '#F59E0B' : '#22C55E',
+              textShadow: faultState === 'clear' && !simulated
+                ? '0 0 12px rgba(34,197,94,0.6)' : 'none',
             }}>
-              No Active Faults — System Normal
+              {faultState !== 'clear'
+                ? 'No Fault Data — ECU Not Reporting'
+                : simulated
+                  ? 'No Fault Reported — Simulated'
+                  : 'No Fault Reported'}
             </span>
           </div>
         ) : (
@@ -157,23 +234,20 @@ export default function DiagnosticsTab() {
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, width: '100%', marginBottom: 8 }}>
               <AlertTriangle size={16} color="#EF4444" />
               <span style={{ fontSize: 11, letterSpacing: '0.2em', textTransform: 'uppercase', color: '#EF4444' }}>
-                {faultCodes.length} Active Fault{faultCodes.length > 1 ? 's' : ''}
+                {simulated ? 'Fault Reported — Simulated' : 'Fault Reported'}
               </span>
             </div>
-            {faultCodes.map((code, i) => (
-              <span key={i} style={{
-                fontFamily: 'monospace',
-                fontSize: 12,
-                padding: '5px 12px',
-                borderRadius: 4,
-                background: 'rgba(239,68,68,0.12)',
-                border: '1px solid rgba(239,68,68,0.35)',
-                color: '#FCA5A5',
-                letterSpacing: '0.1em',
-              }}>
-                {code}
-              </span>
-            ))}
+            {/* No code, because nothing here reads one. The lamp says
+              * a fault exists; naming it would be a guess, and a
+              * wrong DTC sends someone chasing the wrong part. */}
+            <span style={{
+              fontFamily: 'Helvetica Neue, sans-serif',
+              fontSize: 11,
+              letterSpacing: '0.08em',
+              color: 'rgba(255,255,255,0.5)',
+            }}>
+              Malfunction indicator lit — code not available over this link
+            </span>
           </div>
         )}
       </div>
