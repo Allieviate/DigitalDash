@@ -99,8 +99,19 @@ export const cellsLit = (rpm) => {
 };
 
 /** First cell index that belongs to the redline band. */
-export const redlineFromCell = () =>
-  Math.floor((CRESCENT.cells * CRESCENT.redlineRpm) / CRESCENT.maxRpm);
+export const redlineFromCell = (redlineRpm = CRESCENT.redlineRpm) => {
+  // Clamped, because the redline is a setting and the crescent's full
+  // scale is not. The shipped default redline is 8500 against a
+  // maxRpm of 8000, which without this returns cell 85 of 80 - an
+  // index past the end, so the red band would simply never appear.
+  //
+  // Clamping keeps it at the top of the dial rather than vanishing.
+  // Whether the dial itself should rescale to the redline is a design
+  // question for the owner; see the note in Hybrid.
+  const rpm = Number.isFinite(redlineRpm) ? redlineRpm : CRESCENT.redlineRpm;
+  const cell = Math.floor((CRESCENT.cells * rpm) / CRESCENT.maxRpm);
+  return Math.max(0, Math.min(CRESCENT.cells - 1, cell));
+};
 
 /** Where a scale numeral sits, outboard of the crescent. */
 export const crescentNumeral = (n) => {
@@ -173,8 +184,25 @@ export const edgeGaugeMarks = (which) => {
  * ------------------------------------------------------------------ */
 export const SHIFT = { count: 14, fromRpm: 4200, redlineRpm: 7000, x0: 530, span: 860, y: 14 };
 
-export const shiftSegments = (rpm) => {
-  const { count, fromRpm, redlineRpm, x0, span } = SHIFT;
+/**
+ * The shift light bar.
+ *
+ * fromRpm and redlineRpm are arguments rather than constants because
+ * they are settings. They were hardcoded here at 4200 and 7000 while
+ * the settings screen offered yellow_shift, red_shift and redline -
+ * which only DashWidgets read. So the shift light settings changed
+ * the classic cluster and did nothing at all on the hybrid one, which
+ * is the cluster that actually ships as default.
+ *
+ * Defaults preserved so existing callers and tests behave as before.
+ */
+export const shiftSegments = (rpm, options = {}) => {
+  const { count, x0, span } = SHIFT;
+  const fromRpm = Number.isFinite(options.fromRpm) ? options.fromRpm : SHIFT.fromRpm;
+  const rawRedline = Number.isFinite(options.redlineRpm) ? options.redlineRpm : SHIFT.redlineRpm;
+  // A redline at or below the first lamp would divide by zero or go
+  // negative, lighting the whole bar at idle.
+  const redlineRpm = Math.max(rawRedline, fromRpm + 1);
   const w = span / count - 6;
   const frac = Math.max(0, Math.min(1, ((rpm || 0) - fromRpm) / (redlineRpm - fromRpm)));
   const litPairs = Math.round(frac * (count / 2));
