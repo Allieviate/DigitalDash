@@ -1,7 +1,7 @@
 import React from 'react';
 import { Sun, Moon, RefreshCw } from 'lucide-react';
 import { useSettings } from '../../contexts/SettingsContext';
-import { resolveUnit } from '../../lib/units';
+import { UNIT_OPTIONS, resolveUnit, settingKey } from '../../lib/units';
 import { useSignalAvailability } from '../../contexts/VehicleDataContext';
 import { controlIsLit, isReceiving } from '../../lib/receiving';
 
@@ -174,6 +174,57 @@ function BrightnessSlider({ value, onChange }) {
 
 // ── Units Segmented Control ───────────────────────────────────────────────────
 
+/**
+ * One quantity's unit, chosen on its own.
+ *
+ * The presets above are the quick path; these are the point. A single
+ * imperial/metric switch cannot say "mph, Fahrenheit and bar", which
+ * is a combination someone can reasonably want - and the old toggle
+ * was not read by anything anyway, so nothing was being expressed at
+ * all.
+ */
+function QuantityPicker({ label, options, value, onChange }) {
+  return (
+    <div style={{
+      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+      padding: '10px 0',
+    }}>
+      <div style={{
+        fontFamily: 'Helvetica Neue, sans-serif', fontSize: 10,
+        letterSpacing: '0.18em', textTransform: 'uppercase',
+        color: 'rgba(255,255,255,0.4)',
+      }}>
+        {label}
+      </div>
+      <div style={{ display: 'flex', gap: 4 }}>
+        {options.map((opt) => {
+          const active = value === opt.id;
+          return (
+            <button
+              key={opt.id}
+              onClick={() => onChange(opt.id)}
+              style={{
+                minWidth: 52, padding: '6px 10px', borderRadius: 6,
+                border: active ? '1px solid rgba(204,0,0,0.55)' : '1px solid rgba(255,255,255,0.07)',
+                background: active ? 'rgba(204,0,0,0.12)' : 'rgba(255,255,255,0.02)',
+                cursor: 'pointer', transition: 'all 0.2s ease',
+                fontFamily: 'Helvetica Neue, sans-serif', fontSize: 10,
+                letterSpacing: '0.1em', textTransform: 'uppercase',
+                fontWeight: active ? 600 : 400,
+                color: active ? '#fff' : 'rgba(255,255,255,0.4)',
+              }}
+              onMouseEnter={(e) => { if (!active) e.currentTarget.style.background = 'rgba(255,255,255,0.04)'; }}
+              onMouseLeave={(e) => { if (!active) e.currentTarget.style.background = 'rgba(255,255,255,0.02)'; }}
+            >
+              {opt.label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function UnitsToggle({ value, onChange }) {
   const options = [
     { id: 'imperial', label: 'Imperial', sub: 'MPH · °F · PSI' },
@@ -270,6 +321,13 @@ export default function GeneralSettingsTab() {
   // Writes the three per-quantity keys, not the legacy one. The legacy
   // key is migrated only at load, so writing it here would leave the
   // control looking dead until the next boot.
+  const unitFor = {
+    speed: resolveUnit(settings, 'speed'),
+    temperature: resolveUnit(settings, 'temperature'),
+    pressure: resolveUnit(settings, 'pressure'),
+  };
+  const setUnitFor = (quantity, unit) => updateSetting(settingKey(quantity), unit);
+
   const setUnits = (val) => {
     const preset = val === 'metric'
       ? { units_temperature: 'C', units_pressure: 'bar', units_speed: 'kph' }
@@ -309,6 +367,26 @@ export default function GeneralSettingsTab() {
       <div style={{ ...SECTION_LABEL, marginTop: 8 }}>Localization</div>
       <div style={CARD}>
         <UnitsToggle value={units} onChange={setUnits} />
+        <div style={{ borderTop: '1px solid rgba(255,255,255,0.05)', paddingTop: 6 }}>
+          <QuantityPicker
+            label="Speed"
+            options={UNIT_OPTIONS.speed}
+            value={unitFor.speed}
+            onChange={(u) => setUnitFor('speed', u)}
+          />
+          <QuantityPicker
+            label="Temperature"
+            options={UNIT_OPTIONS.temperature}
+            value={unitFor.temperature}
+            onChange={(u) => setUnitFor('temperature', u)}
+          />
+          <QuantityPicker
+            label="Pressure"
+            options={UNIT_OPTIONS.pressure}
+            value={unitFor.pressure}
+            onChange={(u) => setUnitFor('pressure', u)}
+          />
+        </div>
       </div>
 
       {/* ── System Power ── */}

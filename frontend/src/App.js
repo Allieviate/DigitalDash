@@ -67,18 +67,25 @@ const HMIApp = () => {
    * Below 100 it earns its keep, so it stays. At 100 the property is
    * cleared rather than set to an identity value.
    */
-  useEffect(() => {
-    const level = Number(settings.brightness);
-    const dimming = Number.isFinite(level) && level < 100;
-
-    document.documentElement.style.filter = dimming
-      ? `brightness(${level / 100})`
-      : '';
-
-    return () => {
-      document.documentElement.style.filter = '';
-    };
-  }, [settings.brightness]);
+  // The document-wide filter is gone. It dimmed every pixel on the
+  // screen, warning lamps included - and a telltale that dims with the
+  // rest of the cluster is a safety regression, not a styling one. A
+  // factory cluster dims its backlighting on the rheostat and leaves
+  // the warning lamps at full intensity, because they are on a
+  // different circuit for exactly this reason.
+  //
+  // A nested filter cannot undo an ancestor's: brightness() multiplies
+  // and clamps, so a lit lamp boosted by 1/L clips at white before the
+  // parent dims it, and comes out darker than it started. The filter
+  // therefore has to not be an ancestor at all, which is why dimming
+  // now lives inside the cluster SVG, around everything except the
+  // lamp band. See layouts/Hybrid.jsx.
+  //
+  // Two things fall out of that, both wanted. The settings screen no
+  // longer dims, so the brightness slider stays readable while you are
+  // dragging it. And the filtered surface is a group inside one SVG
+  // rather than the whole document, so the compositing cost the old
+  // comment here warned about is smaller, not larger.
 
   return (
     /*
