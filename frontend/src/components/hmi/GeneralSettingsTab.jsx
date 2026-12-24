@@ -1,6 +1,7 @@
 import React from 'react';
 import { Sun, Moon, RefreshCw } from 'lucide-react';
 import { useSettings } from '../../contexts/SettingsContext';
+import { resolveUnit } from '../../lib/units';
 
 // ── Shared styles ─────────────────────────────────────────────────────────────
 
@@ -201,12 +202,31 @@ export default function GeneralSettingsTab() {
   const { settings, updateSetting } = useSettings();
   const brightness = settings.brightness ?? 80;
   const autoDim = settings.auto_dim ?? false;
-  const units = settings.units ?? 'imperial';
+  // Derived from the per-quantity keys rather than the legacy one, so
+  // the control reflects what is actually in force. Shows as neither
+  // preset when the three are mixed - which is a legitimate state and
+  // the reason this moved off a single toggle.
+  const units = (() => {
+    const t = resolveUnit(settings, 'temperature');
+    const pr = resolveUnit(settings, 'pressure');
+    const sp = resolveUnit(settings, 'speed');
+    if (t === 'F' && pr === 'psi' && sp === 'mph') return 'imperial';
+    if (t === 'C' && pr === 'bar' && sp === 'kph') return 'metric';
+    return 'custom';
+  })();
   const [rebooting, setRebooting] = React.useState(false);
 
   const setBrightness = (val) => updateSetting('brightness', val);
   const setAutoDim = (val) => updateSetting('auto_dim', val);
-  const setUnits = (val) => updateSetting('units', val);
+  // Writes the three per-quantity keys, not the legacy one. The legacy
+  // key is migrated only at load, so writing it here would leave the
+  // control looking dead until the next boot.
+  const setUnits = (val) => {
+    const preset = val === 'metric'
+      ? { units_temperature: 'C', units_pressure: 'bar', units_speed: 'kph' }
+      : { units_temperature: 'F', units_pressure: 'psi', units_speed: 'mph' };
+    for (const [key, unit] of Object.entries(preset)) updateSetting(key, unit);
+  };
 
   const handleReboot = () => {
     setRebooting(true);
