@@ -116,6 +116,34 @@ const slotScale = (d) => (d >= 1 ? GHOST_SCALE : GHOST_SCALE + (1 - GHOST_SCALE)
  * still. See useSmoothedSignal for why.
  */
 const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
+  // Declared first, deliberately.
+  //
+  // These were originally further down the component, below the
+  // useMemo and useCallback that read them. `const` is hoisted but
+  // not initialised, so those closures hit the temporal dead zone and
+  // the cluster threw "Cannot access 'shiftPoints' before
+  // initialization" the instant it mounted - a black screen after a
+  // boot sequence that completed normally.
+  //
+  // It compiled cleanly and every test passed, because nothing
+  // rendered this component. See the smoke test added alongside this.
+  //
+  // The shift points are settings. This cluster used to ignore them:
+  // the bar ran off hardcoded 4200-7000 in geometry.js while the
+  // settings screen quietly configured the other cluster.
+  //
+  // Open question for the owner: the crescent's full scale is still
+  // CRESCENT.maxRpm (8000), so a redline above that clamps to the top
+  // cell rather than rescaling the dial. Rescaling would move every
+  // tick label, which is a visual design decision rather than a bug.
+  const shiftPoints = useShiftPoints();
+
+  // Dimming lives here rather than on <html> so the lamp band can sit
+  // outside it. Undefined at 100 rather than brightness(1): an identity
+  // filter still promotes the group into its own compositing layer and
+  // costs a full-surface GPU pass every frame for no picture.
+  const dim = dimStyle(useSettingsSelector((s) => s.brightness));
+
   const cellEls = useRef([]);
   const cellColors = useRef([]);
   const shiftEls = useRef([]);
@@ -360,22 +388,6 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
   // cold is a reading, and we do not have one.
   const coolantFrac = coolantLive && Number.isFinite(coolantC)
     ? Math.max(0, Math.min(1, (coolantC - 40) / 80)) : NaN;
-
-  // Dimming lives here rather than on <html> so the lamp band can sit
-  // outside it. Undefined at 100 rather than brightness(1): an identity
-  // filter still promotes the group into its own compositing layer and
-  // costs a full-surface GPU pass every frame for no picture.
-  const dim = dimStyle(useSettingsSelector((s) => s.brightness));
-
-  // The shift points are settings, and this cluster used to ignore
-  // them - the bar ran off hardcoded 4200-7000 in geometry.js while
-  // the settings screen quietly configured the other cluster.
-  //
-  // Open question for the owner: the crescent's full scale is still
-  // CRESCENT.maxRpm (8000), so a redline above that clamps to the top
-  // cell rather than rescaling the dial. Rescaling would move every
-  // tick label, which is a visual design decision rather than a bug.
-  const shiftPoints = useShiftPoints();
 
   const tempUnit = useUnit('temperature');
   const tempLabel = unitLabel('temperature', tempUnit);
