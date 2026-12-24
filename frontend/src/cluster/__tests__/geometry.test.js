@@ -131,3 +131,98 @@ describe('economy', () => {
     expect(isEconomical(NaN, NaN)).toBe(false);
   });
 });
+
+
+/*
+ * Shift points are settings, not constants.
+ *
+ * They were hardcoded here at 4200-7000 while the settings screen
+ * offered yellow_shift, red_shift and redline - which only DashWidgets
+ * read. So changing your shift lights worked on the classic cluster
+ * and did nothing on the hybrid one, which is the default.
+ */
+describe('shiftSegments honours configured shift points', () => {
+  const lit = (segs) => segs.filter((s) => s.lit ?? s.on ?? s.fill !== undefined).length;
+
+  it('still behaves as before when given nothing', () => {
+    // Existing callers and the tests above must not shift under this.
+    const a = shiftSegments(5000);
+    const b = shiftSegments(5000, {});
+    expect(b).toEqual(a);
+  });
+
+  it('a higher first shift point lights later', () => {
+    // Only fromRpm differs, so this fails if fromRpm is ignored and
+    // the constant is used. An earlier version of this test varied
+    // redlineRpm too and passed for the wrong reason.
+    const early = shiftSegments(5000, { fromRpm: 4200, redlineRpm: 8500 });
+    const late = shiftSegments(5000, { fromRpm: 7000, redlineRpm: 8500 });
+    expect(JSON.stringify(late)).not.toEqual(JSON.stringify(early));
+
+    // And specifically: at 5000 the later setting is not yet lit.
+    const dark = shiftSegments(0, { fromRpm: 7000, redlineRpm: 8500 });
+    expect(JSON.stringify(late)).toEqual(JSON.stringify(dark));
+  });
+
+  it('the redline point alone changes how fast the bar fills', () => {
+    // Likewise isolated: same start, different redline.
+    const near = shiftSegments(6000, { fromRpm: 4200, redlineRpm: 7000 });
+    const far = shiftSegments(6000, { fromRpm: 4200, redlineRpm: 8500 });
+    expect(JSON.stringify(near)).not.toEqual(JSON.stringify(far));
+  });
+
+  it('is fully lit at and above the configured redline', () => {
+    const at = shiftSegments(8500, { fromRpm: 7000, redlineRpm: 8500 });
+    const over = shiftSegments(12000, { fromRpm: 7000, redlineRpm: 8500 });
+    expect(JSON.stringify(over)).toEqual(JSON.stringify(at));
+  });
+
+  it('is dark below the first shift point', () => {
+    const idle = shiftSegments(800, { fromRpm: 7000, redlineRpm: 8500 });
+    const zero = shiftSegments(0, { fromRpm: 7000, redlineRpm: 8500 });
+    expect(JSON.stringify(idle)).toEqual(JSON.stringify(zero));
+  });
+
+  it('survives a redline at or below the first shift point', () => {
+    // Would divide by zero or go negative, lighting the whole bar at
+    // idle - which on a shift light is the worst available failure.
+    const silly = shiftSegments(800, { fromRpm: 7000, redlineRpm: 7000 });
+    const sillier = shiftSegments(800, { fromRpm: 7000, redlineRpm: 3000 });
+    const dark = shiftSegments(0, { fromRpm: 7000, redlineRpm: 8500 });
+    expect(JSON.stringify(silly)).toEqual(JSON.stringify(dark));
+    expect(JSON.stringify(sillier)).toEqual(JSON.stringify(dark));
+  });
+
+  it('ignores junk and falls back to the constants', () => {
+    const base = shiftSegments(5000);
+    expect(shiftSegments(5000, { fromRpm: NaN, redlineRpm: null })).toEqual(base);
+    expect(shiftSegments(5000, { fromRpm: undefined })).toEqual(base);
+  });
+});
+
+describe('redlineFromCell is clamped to the dial', () => {
+  it('still matches the constant when given nothing', () => {
+    expect(redlineFromCell()).toBe(70);
+  });
+
+  it('follows a configured redline', () => {
+    expect(redlineFromCell(6000)).toBe(60);
+  });
+
+  it('never indexes past the last cell', () => {
+    // The shipped default redline is 8500 against a maxRpm of 8000.
+    // Unclamped that is cell 85 of 80, so the red band would simply
+    // never be drawn.
+    expect(redlineFromCell(8500)).toBe(CRESCENT.cells - 1);
+    expect(redlineFromCell(99000)).toBe(CRESCENT.cells - 1);
+  });
+
+  it('never goes negative', () => {
+    expect(redlineFromCell(-500)).toBe(0);
+  });
+
+  it('falls back on junk', () => {
+    expect(redlineFromCell(NaN)).toBe(70);
+    expect(redlineFromCell(null)).toBe(70);
+  });
+});

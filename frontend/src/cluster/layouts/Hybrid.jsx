@@ -14,6 +14,7 @@ import { formatValue, unitLabel } from '../../lib/units';
 import { useUnit } from '../../lib/useUnit';
 import { useSettingsSelector } from '../../contexts/SettingsContext';
 import { dimStyle } from '../../lib/brightness';
+import { useShiftPoints } from '../useShiftPoints';
 import { useNavigation } from '../useNavigation';
 import { useMedia } from '../useMedia';
 import { useScreenHandoff } from '../useScreenHandoff';
@@ -290,7 +291,10 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
   const numerals = useMemo(
     () => Array.from({ length: 9 }, (_, n) => ({ n, ...crescentNumeral(n) })), [],
   );
-  const shiftGeom = useMemo(() => shiftSegments(0), []);
+  const shiftGeom = useMemo(
+    () => shiftSegments(0, { fromRpm: shiftPoints.yellow, redlineRpm: shiftPoints.redline }),
+    [shiftPoints.yellow, shiftPoints.redline],
+  );
   const railPath = useMemo(() => arcPath(
     CRESCENT.cx, CRESCENT.cy, CRESCENT.r - crescentThickness(0) / 2 - 5,
     -CRESCENT.span, CRESCENT.span,
@@ -299,7 +303,7 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
   const applyRpm = useCallback((rpm) => {
     const { rpmLive: ok, mapLive: mapOk, mapKpa: map } = live.current;
     const lit = ok ? cellsLit(rpm) : 0;
-    const redFrom = redlineFromCell();
+    const redFrom = redlineFromCell(shiftPoints.redline);
 
     for (let i = 0; i < CRESCENT.cells; i += 1) {
       const el = cellEls.current[i];
@@ -313,7 +317,8 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
       }
     }
 
-    const segs = shiftSegments(ok ? rpm : 0);
+    const segs = shiftSegments(ok ? rpm : 0,
+      { fromRpm: shiftPoints.yellow, redlineRpm: shiftPoints.redline });
     for (let i = 0; i < segs.length; i += 1) {
       const el = shiftEls.current[i];
       if (!el) continue;
@@ -336,7 +341,10 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
         railEl.current.setAttribute('stroke', want);
       }
     }
-  }, []);
+    // Depends on the shift points now, so changing them in settings
+    // takes effect without a reload. An empty array here would have
+    // frozen whatever values were in force when the cluster mounted.
+  }, [shiftPoints.yellow, shiftPoints.redline]);
 
   const applySpeed = useCallback((mph) => {
     const el = speedEl.current;
@@ -358,6 +366,16 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
   // filter still promotes the group into its own compositing layer and
   // costs a full-surface GPU pass every frame for no picture.
   const dim = dimStyle(useSettingsSelector((s) => s.brightness));
+
+  // The shift points are settings, and this cluster used to ignore
+  // them - the bar ran off hardcoded 4200-7000 in geometry.js while
+  // the settings screen quietly configured the other cluster.
+  //
+  // Open question for the owner: the crescent's full scale is still
+  // CRESCENT.maxRpm (8000), so a redline above that clamps to the top
+  // cell rather than rescaling the dial. Rescaling would move every
+  // tick label, which is a visual design decision rather than a bug.
+  const shiftPoints = useShiftPoints();
 
   const tempUnit = useUnit('temperature');
   const tempLabel = unitLabel('temperature', tempUnit);
