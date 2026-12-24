@@ -9,6 +9,7 @@ import {
 import { formatValue, unitLabel } from '../../lib/units';
 import { useUnit } from '../../lib/useUnit';
 import { THRESHOLDS } from '../../lib/thresholds';
+import { isReceiving } from '../../lib/receiving';
 
 // Labels and order only. The thresholds moved to thresholds.js, in
 // canonical units, because they were duplicated here and in the
@@ -52,8 +53,7 @@ function getColor(key, value) {
  * with no source at all and sounded certain doing it.
  */
 export function faultPanelState(availability, mil) {
-  const known = availability === AVAILABILITY.LIVE
-    || availability === AVAILABILITY.SIMULATED;
+  const known = isReceiving(availability);
   return {
     state: !known ? 'unknown' : (mil ? 'fault' : 'clear'),
     simulated: availability === AVAILABILITY.SIMULATED,
