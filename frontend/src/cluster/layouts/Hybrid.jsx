@@ -10,6 +10,8 @@ import {
 } from '../chrome';
 import { useSmoothedSignal } from '../useSmoothedSignal';
 import { useOdometer } from '../useOdometer';
+import { formatValue, unitLabel } from '../../lib/units';
+import { useUnit } from '../../lib/useUnit';
 import { useNavigation } from '../useNavigation';
 import { useMedia } from '../useMedia';
 import { useScreenHandoff } from '../useScreenHandoff';
@@ -24,7 +26,10 @@ const DASH = '- - - -';
 const SWOOP = 'M 262 342 L 775 342 C 812 342 808 452 845 452 '
   + 'L 1075 452 C 1112 452 1108 342 1145 342 L 1660 342';
 
-const cToF = (c) => (Number.isFinite(c) ? Math.round(c * 1.8 + 32) : null);
+// Temperature conversion used to live here, hardcoded to Fahrenheit.
+// It moved to lib/units.js, which every readout now shares - this was
+// the site that actually put a unit on the cluster, so a units setting
+// that did not reach it did nothing visible at all.
 
 /* Backend convention: -1 reverse, 0 neutral, 1..n forward. It returns
  * the last known gear rather than inventing one mid-shift, so there is
@@ -346,13 +351,20 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
   const coolantFrac = coolantLive && Number.isFinite(coolantC)
     ? Math.max(0, Math.min(1, (coolantC - 40) / 80)) : NaN;
 
+  const tempUnit = useUnit('temperature');
+  const tempLabel = unitLabel('temperature', tempUnit);
+
   const grid = [
-    { key: 'ect', badge: 'ECT', value: coolantLive ? (cToF(coolantC) ?? DASH) : DASH, unit: '°F' },
-    { key: 'iat', badge: 'IAT', value: iatLive ? (cToF(iatC) ?? DASH) : DASH, unit: '°F' },
+    { key: 'ect', badge: 'ECT',
+      value: coolantLive ? (formatValue('temperature', coolantC, tempUnit) ?? DASH) : DASH,
+      unit: tempLabel },
+    { key: 'iat', badge: 'IAT',
+      value: iatLive ? (formatValue('temperature', iatC, tempUnit) ?? DASH) : DASH,
+      unit: tempLabel },
     // Oil temp has no sender fitted, so it is dashes by construction
     // rather than by availability. If one is ever wired, this becomes
     // a signal like its neighbours.
-    { key: 'oilt', badge: 'OIL T', value: DASH, unit: '°F' },
+    { key: 'oilt', badge: 'OIL T', value: DASH, unit: tempLabel },
     { key: 'tps', badge: 'TPS', value: tpsLive && Number.isFinite(tps) ? Math.round(tps) : DASH, unit: '%' },
     { key: 'oilp', badge: 'OIL P', value: oilPsiLive && Number.isFinite(oilPsi) ? Math.round(oilPsi) : DASH, unit: 'psi' },
     { key: 'map', badge: 'MAP', value: mapLive && Number.isFinite(mapKpa) ? Math.round(mapKpa) : DASH, unit: 'kPa' },

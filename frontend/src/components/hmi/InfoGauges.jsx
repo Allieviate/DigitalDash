@@ -8,6 +8,9 @@ import {
 } from 'lucide-react';
 import { useSignalIsAvailable, useVehicleSignal } from '../../contexts/VehicleDataContext';
 import { useSettingsSelector } from '../../contexts/SettingsContext';
+import { formatValue, unitLabel } from '../../lib/units';
+import { useUnit } from '../../lib/useUnit';
+import { GAUGE_MAX, THRESHOLDS } from '../../lib/thresholds';
 
 /**
  * InfoGauge - Modular info tile for vertical/horizontal bar displays
@@ -19,6 +22,11 @@ const InfoGauge = ({
   label,
   value = 0,
   max = 100,
+  // The number to print, when it differs from `value`. The bar still
+  // fills from value/max, which stay canonical: a Fahrenheit scale
+  // does not start at zero where a Celsius one does, so converting
+  // both would quietly change how full the gauge looks.
+  displayValue = null,
   unit = '',
   warning = false,
   danger = false,
@@ -40,7 +48,12 @@ const InfoGauge = ({
   else if (warning) barColor = '#F59E0B'; // Amber
 
   const alert = available && (danger || warning);
-  const valueText = available ? Math.round(value) : '--';
+  // displayValue carries the already-converted, already-rounded
+  // string when a caller has one; Math.round here would undo the
+  // decimals that bar pressure needs.
+  const valueText = !available ? '--'
+    : displayValue !== null && displayValue !== undefined ? displayValue
+      : Math.round(value);
 
   return (
     <div
@@ -208,8 +221,14 @@ export const CoolantGauge = ({ visible, className = '' }) => {
   const coolantTemp = useVehicleSignal('coolant_temp_c') ?? 0;
   const available = useSignalIsAvailable('coolant_temp_c');
   const shown = useGaugeVisible('coolant', visible);
+  const unit = useUnit('temperature');
 
   if (!shown) return null;
+
+  // Compared in Celsius, shown in whatever was chosen. This gauge used
+  // to warn above 90C, which is normal running temperature for a K24 -
+  // see thresholds.js for why that moved.
+  const t = THRESHOLDS.coolant;
 
   return (
     <InfoGauge
@@ -217,10 +236,11 @@ export const CoolantGauge = ({ visible, className = '' }) => {
       label="COOLANT"
       available={available}
       value={coolantTemp}
-      max={120}
-      unit="°C"
-      danger={coolantTemp > 100}
-      warning={coolantTemp > 90}
+      max={GAUGE_MAX.coolant}
+      displayValue={formatValue('temperature', coolantTemp, unit)}
+      unit={unitLabel('temperature', unit)}
+      danger={coolantTemp > t.dangerAbove}
+      warning={coolantTemp > t.warnAbove}
       orientation="vertical"
       className={className}
     />
@@ -265,6 +285,7 @@ export const BatteryGauge = ({ visible, className = '' }) => {
  */
 export const OilPressureGauge = ({ visible, className = '' }) => {
   const oilPressure = useVehicleSignal('oil_pressure_psi') ?? 0;
+  const oilUnit = useUnit('pressure');
   const available = useSignalIsAvailable('oil_pressure_psi');
   const shown = useGaugeVisible('oil_pressure', visible);
 
@@ -276,8 +297,9 @@ export const OilPressureGauge = ({ visible, className = '' }) => {
       label="OIL PRESSURE"
       available={available}
       value={oilPressure}
+      displayValue={formatValue('pressure', oilPressure, oilUnit)}
       max={80}
-      unit="PSI"
+      unit={unitLabel('pressure', oilUnit)}
       danger={oilPressure < 20}
       warning={oilPressure < 30}
       orientation="vertical"

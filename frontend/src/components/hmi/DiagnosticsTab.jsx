@@ -6,28 +6,38 @@ import {
   useSignalIsAvailable,
   useVehicleSignal,
 } from '../../contexts/VehicleDataContext'; // The REAL wiring harness
+import { formatValue, unitLabel } from '../../lib/units';
+import { useUnit } from '../../lib/useUnit';
+import { THRESHOLDS } from '../../lib/thresholds';
 
-// The Mechanic's Thresholds for a K24 Engine
+// Labels and order only. The thresholds moved to thresholds.js, in
+// canonical units, because they were duplicated here and in the
+// Dashboard's coolant gauge and the two had drifted apart - this file
+// warned above 215F (101.7C) while that gauge warned above 90C.
+//
+// A threshold cannot live next to a display unit once the display
+// unit is a setting: "warn above 215" read as Celsius never fires.
 const VITALS = [
-  { key: 'coolant',    label: 'Coolant',   unit: '°F', warnAbove: 215, dangerAbove: 225 },
-  { key: 'iat',        label: 'Intake Air', unit: '°F', warnAbove: 105, dangerAbove: 115 },
-  { key: 'battery',    label: 'Battery',   unit: 'V',  warnBelow: 12.5, dangerBelow: 12.0 },
-  { key: 'oilPressure', label: 'Oil Press',  unit: 'PSI', warnBelow: 25, dangerBelow: 15 },
+  { key: 'coolant', label: 'Coolant' },
+  { key: 'iat', label: 'Intake Air' },
+  { key: 'battery', label: 'Battery', unit: 'V' },
+  { key: 'oilPressure', label: 'Oil Press' },
 ];
 
+// `value` is canonical, and so are the thresholds, so this comparison
+// is unaffected by whatever the person chose to see.
 function getColor(key, value) {
-  const vital = VITALS.find(v => v.key === key);
+  const limits = THRESHOLDS[key];
   // No reading, no verdict. Colouring a missing value would put an
   // oil pressure sender that is not wired into the danger band.
-  if (!vital || value === undefined || value === null) return '#ffffff';
-  if (vital.dangerAbove  && value >= vital.dangerAbove)  return '#EF4444'; // Honda Red
-  if (vital.warnAbove    && value >= vital.warnAbove)    return '#F59E0B'; // Amber Warning
-  if (vital.dangerBelow  && value <= vital.dangerBelow)  return '#EF4444'; 
-  if (vital.warnBelow    && value <= vital.warnBelow)    return '#F59E0B'; 
+  if (!limits || value === undefined || value === null) return '#ffffff';
+  if (limits.dangerAbove && value >= limits.dangerAbove) return '#EF4444'; // Honda Red
+  if (limits.warnAbove   && value >= limits.warnAbove)   return '#F59E0B'; // Amber Warning
+  if (limits.dangerBelow && value <= limits.dangerBelow) return '#EF4444';
+  if (limits.warnBelow   && value <= limits.warnBelow)   return '#F59E0B';
   return '#ffffff';
 }
 
-const cToF = (c) => (c * 9) / 5 + 32;
 
 /**
  * What the ECU fault panel may claim, given what we actually know.
@@ -111,10 +121,17 @@ export default function DiagnosticsTab() {
 
   const { state: faultState, simulated } = faultPanelState(milAvailability, mil);
 
+  // Resolved here rather than per row: hooks cannot be called inside
+  // the map below.
+  const unitFor = {
+    temperature: useUnit('temperature'),
+    pressure: useUnit('pressure'),
+  };
+
   // null means "nothing behind this", and renders as dashes.
   const activeSignals = {
-    coolant: coolantLive && coolantC != null ? cToF(coolantC) : null,
-    iat: iatLive && iatC != null ? cToF(iatC) : null,
+    coolant: coolantLive ? coolantC ?? null : null,
+    iat: iatLive ? iatC ?? null : null,
     battery: batteryLive ? batteryV ?? null : null,
     oilPressure: oilLive ? oilPsi ?? null : null,
   };
@@ -127,6 +144,8 @@ export default function DiagnosticsTab() {
         {VITALS.map(vital => {
           const value = activeSignals[vital.key];
           const color = getColor(vital.key, value);
+          const quantity = THRESHOLDS[vital.key]?.quantity;
+          const unit = quantity ? unitFor[quantity] : null;
           
           return (
             <div
@@ -160,12 +179,14 @@ export default function DiagnosticsTab() {
                   letterSpacing: '-0.02em',
                   transition: 'color 0.4s ease',
                 }}>
-                  {/* Format Battery to 1 decimal, others to whole numbers */}
+                  {/* Converted quantities format themselves - bar needs two
+                    * decimals where psi needs none. Battery has no unit
+                    * setting, so it keeps its one decimal. */}
                   {value === null || value === undefined
                     ? '--'
-                    : vital.key === 'battery'
-                      ? Number(value).toFixed(1)
-                      : Math.round(value)}
+                    : quantity
+                      ? formatValue(quantity, value, unit)
+                      : Number(value).toFixed(1)}
                 </span>
                 <span style={{
                   fontFamily: 'Helvetica Neue, sans-serif',
@@ -173,7 +194,7 @@ export default function DiagnosticsTab() {
                   color: '#CC0000',
                   letterSpacing: '0.08em',
                 }}>
-                  {vital.unit}
+                  {quantity ? unitLabel(quantity, unit) : vital.unit}
                 </span>
               </div>
             </div>

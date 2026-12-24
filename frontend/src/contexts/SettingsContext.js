@@ -97,6 +97,29 @@ const DEFAULT_SETTINGS = {
   },
 
   // units and behaviour
+  //
+  // Per quantity, not one imperial/metric switch. The old single key
+  // was written by a control and read by nothing, while three display
+  // sites each decided for themselves - the cluster converted to
+  // Fahrenheit, the Dashboard's coolant gauge showed raw Celsius, and
+  // Live Diagnostics labelled Fahrenheit. Same signal, different
+  // units, depending on which screen you looked at.
+  //
+  // Per quantity is also what was asked for: mph with Fahrenheit and
+  // bar is a reasonable combination and one toggle cannot express it.
+  //
+  // These MUST be listed here. Anything absent from DEFAULT_SETTINGS
+  // is dropped on load and on save, so a units key missing from this
+  // whitelist would appear to work and then forget itself on the next
+  // boot.
+  units_temperature: 'F',
+  units_pressure: 'psi',
+  units_speed: 'mph',
+
+  // Legacy. Kept only so a Pi that already saved 'metric' migrates to
+  // the three keys above rather than silently reverting to imperial -
+  // see resolveUnit in lib/units.js. Remove once the cars in service
+  // have all booted the new build at least once.
   units: 'imperial',
   performance_mode: 'high_performance',
 
@@ -170,11 +193,42 @@ const sanitizeSettings = (incoming = {}) => {
   return next;
 };
 
+/**
+ * Turn the old single imperial/metric key into the three per-quantity
+ * keys, once, on load.
+ *
+ * This has to happen BEFORE sanitizeSettings, and that ordering is the
+ * whole point. Now that units_temperature and friends are in
+ * DEFAULT_SETTINGS, sanitize fills them in with 'F' whenever they are
+ * absent - so by the time anything downstream looks, the key is
+ * present and a "fall back to the legacy setting" test can never fire.
+ * A Pi that had saved 'metric' would read as Fahrenheit and look like
+ * it had forgotten the setting.
+ *
+ * Only fills keys the saved settings do not already have, so a person
+ * who has since chosen per-quantity units keeps their choice.
+ */
+export const migrateLegacyUnits = (incoming) => {
+  if (!incoming || typeof incoming !== 'object') return incoming;
+  const legacy = incoming.units;
+  if (legacy !== 'metric' && legacy !== 'imperial') return incoming;
+
+  const mapped = legacy === 'metric'
+    ? { units_temperature: 'C', units_pressure: 'bar', units_speed: 'kph' }
+    : { units_temperature: 'F', units_pressure: 'psi', units_speed: 'mph' };
+
+  const next = { ...incoming };
+  for (const [key, value] of Object.entries(mapped)) {
+    if (next[key] === undefined) next[key] = value;
+  }
+  return next;
+};
+
 const loadInitialSettings = () => {
   try {
     const saved = localStorage.getItem(SETTINGS_STORAGE_KEY);
     if (!saved) return DEFAULT_SETTINGS;
-    return sanitizeSettings(JSON.parse(saved));
+    return sanitizeSettings(migrateLegacyUnits(JSON.parse(saved)));
   } catch (error) {
     console.warn('Unable to load saved dashboard settings, using defaults.', error);
     return DEFAULT_SETTINGS;
