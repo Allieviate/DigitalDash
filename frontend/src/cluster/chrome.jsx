@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useMemo, useRef } from 'react';
 import { COLORS, FONT_UI, FONT_NUM, SEVERITY } from './theme';
+import { useSettingsSelector } from '../contexts/SettingsContext';
 import {
   SHIFT, shiftSegments, edgeGaugeMarks, EDGE_GAUGES,
 } from './geometry';
@@ -230,7 +231,36 @@ export const Lamp = ({ x, y, icon, color, size = LAMP_SIZE }) => {
  * is healthy, and the only thing on this panel that carries colour
  * is a thing that means something.
  */
+/* A lamp plus its optional border. Separate from Lamp so the band is
+ * the only thing that knows about the setting, and Lamp stays a pure
+ * icon that other layouts can use without inheriting a border. */
+const LAMP_SLOT_W = 64;
+const LAMP_SLOT_H = 44;
+
+const LampSlot = ({ x, y, icon, color, border }) => (
+  <g>
+    {border && (
+      <rect
+        x={x - LAMP_SLOT_W / 2} y={y - LAMP_SLOT_H / 2}
+        width={LAMP_SLOT_W} height={LAMP_SLOT_H} rx="8"
+        fill="none" stroke={color} strokeWidth="1.5" opacity="0.28"
+      />
+    )}
+    <Lamp x={x} y={y} icon={icon} color={color} />
+  </g>
+);
+
 export const LampBand = ({ y = 34, states }) => {
+  // "Show borders around tell-tales" was read only by WarningPanel,
+  // which belongs to the classic cluster. This band ignored it
+  // entirely, so the checkbox did nothing on the cluster that ships as
+  // default - the same shape as the shift points in #137.
+  //
+  // The border is deliberately quiet: a rounded outline in the lamp's
+  // own colour at low opacity. An unlit lamp gets an unlit border, so
+  // the band still reads as a row of dark slots rather than becoming a
+  // row of boxes competing with the lamps that are actually lit.
+  const showBorders = useSettingsSelector((st) => Boolean(st.mil_borders));
   const left = LAMP_CATALOGUE.slice(0, 4);
   const right = LAMP_CATALOGUE.slice(4);
   const colorFor = (lamp) => {
@@ -241,10 +271,12 @@ export const LampBand = ({ y = 34, states }) => {
   return (
     <g>
       {left.map((l, i) => (
-        <Lamp key={l.id} x={44 + i * 88} y={y} icon={l.icon} color={colorFor(l)} />
+        <LampSlot key={l.id} x={44 + i * 88} y={y} icon={l.icon}
+          color={colorFor(l)} border={showBorders} />
       ))}
       {right.map((l, i) => (
-        <Lamp key={l.id} x={1476 + i * 88} y={y} icon={l.icon} color={colorFor(l)} />
+        <LampSlot key={l.id} x={1476 + i * 88} y={y} icon={l.icon}
+          color={colorFor(l)} border={showBorders} />
       ))}
       {states.ecu_link === 'sim' && (
         <text x={1790} y={y + 6} fontFamily={FONT_UI} fontSize="18" fontWeight="500"
@@ -256,19 +288,13 @@ export const LampBand = ({ y = 34, states }) => {
 
 /* ---------------------------------------------------------------- */
 
-export const ShiftLights = ({ rpm }) => {
-  const segs = shiftSegments(rpm);
-  return (
-    <g>
-      {segs.map((s, i) => (
-        <rect key={i} x={s.x} y={SHIFT.y} width={s.w} height="11" rx="3"
-          fill={!s.lit ? '#1a1a20'
-            : s.tier === 'green' ? COLORS.green
-              : s.tier === 'amber' ? COLORS.amber : COLORS.red} />
-      ))}
-    </g>
-  );
-};
+/* ShiftLights used to live here: an unused export that called
+ * shiftSegments(rpm) with no options, so it would have ignored
+ * yellow_shift, red_shift and redline entirely. Nothing imported it -
+ * Hybrid draws its own bar and the classic cluster uses
+ * DashWidgets/ShiftLightsBar - so it was a landmine rather than a bug:
+ * the next layout to reach for it would have silently reintroduced
+ * exactly the problem #137 fixed. Removed. */
 
 const GaugeIcon = ({ x, y, kind }) => (
   <g transform={`translate(${x - 14},${y - 12})`} stroke={COLORS.dim} fill="none" strokeWidth="2">
