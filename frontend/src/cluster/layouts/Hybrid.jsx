@@ -10,7 +10,7 @@ import {
 } from '../chrome';
 import { useSmoothedSignal } from '../useSmoothedSignal';
 import { useOdometer } from '../useOdometer';
-import { formatValue, unitLabel } from '../../lib/units';
+import { convert, distanceUnitForSpeed, formatValue, unitLabel } from '../../lib/units';
 import { useUnit } from '../../lib/useUnit';
 import { useSettingsSelector } from '../../contexts/SettingsContext';
 import { dimStyle } from '../../lib/brightness';
@@ -137,6 +137,16 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
   // cell rather than rescaling the dial. Rescaling would move every
   // tick label, which is a visual design decision rather than a bug.
   const shiftPoints = useShiftPoints();
+
+  // Speed was the one quantity the units work missed: the big readout
+  // printed raw mph and the label under it was the literal string
+  // "mph", so the speed picker changed a stored value that nothing
+  // read - the exact bug the units work existed to remove.
+  //
+  // Distance follows it rather than having a picker of its own,
+  // because km/h with an odometer in miles is nobody's preference.
+  const speedUnit = useUnit('speed');
+  const distanceUnit = distanceUnitForSpeed(speedUnit);
 
   // Dimming lives here rather than on <html> so the lamp band can sit
   // outside it. Undefined at 100 rather than brightness(1): an identity
@@ -377,9 +387,13 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
   const applySpeed = useCallback((mph) => {
     const el = speedEl.current;
     if (!el) return;
-    const text = live.current.speedLive ? String(Math.round(mph)) : DASH;
+    // formatValue returns null for a missing reading, which is not the
+    // same as a zero - but speedLive has already decided that, so a
+    // null here would mean a live signal that is not a number.
+    const shown = formatValue('speed', mph, speedUnit);
+    const text = live.current.speedLive && shown !== null ? shown : DASH;
     if (el.textContent !== text) el.textContent = text;
-  }, []);
+  }, [speedUnit]);
 
   useSmoothedSignal('rpm', applyRpm, { tau: 0.07, epsilon: 2 });
   useSmoothedSignal('speed_mph', applySpeed, { tau: 0.18, epsilon: 0.4 });
@@ -464,7 +478,7 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
       <text ref={speedEl} x="960" y="408" fontFamily={FONT_NUM} fontSize="116" fontWeight="900"
         textAnchor="middle" fill={COLORS.white}>{speedLive ? '0' : DASH}</text>
       <text x="960" y="446" fontFamily={FONT_UI} fontSize="33" fontWeight="500" letterSpacing="2"
-        textAnchor="middle" fill={COLORS.white}>mph</text>
+        textAnchor="middle" fill={COLORS.white}>{unitLabel('speed', speedUnit).toLowerCase()}</text>
 
       {/* The gear strip. Every slot is drawn once and never
           re-rendered; the slam moves and fades them by attribute, the
@@ -545,7 +559,9 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
         <TripBlock
           cx={1480}
           cy={548}
-          odo={Number.isFinite(odoMiles) ? Math.floor(odoMiles).toLocaleString() : null}
+          odo={Number.isFinite(odoMiles)
+            ? `${Math.floor(convert('distance', odoMiles, distanceUnit)).toLocaleString()} ${distanceUnit}`
+            : null}
         />
       </LowerZone>
       </g>

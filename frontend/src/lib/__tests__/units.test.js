@@ -8,6 +8,7 @@
 
 import {
   CANONICAL,
+  distanceUnitForSpeed,
   QUANTITIES,
   UNIT_OPTIONS,
   convert,
@@ -167,5 +168,60 @@ describe('thresholds are canonical', () => {
     // A bar that pegs before the danger threshold cannot show it.
     expect(GAUGE_MAX.coolant).toBeGreaterThan(THRESHOLDS.coolant.dangerAbove);
     expect(GAUGE_MAX.oilPressure).toBeGreaterThan(THRESHOLDS.oilPressure.warnBelow);
+  });
+});
+
+
+/*
+ * Speed was the quantity the first pass missed.
+ *
+ * Temperature and pressure were wired into the cluster; speed was not.
+ * The big readout printed raw mph and the label under it was the
+ * literal string "mph", so the speed picker changed a stored value
+ * that nothing read - the precise bug this module exists to remove,
+ * left behind inside the fix for it.
+ */
+describe('speed and the distance that follows it', () => {
+  it('converts mph to km/h', () => {
+    expect(convert('speed', 60, 'kph')).toBeCloseTo(96.56, 1);
+    expect(formatValue('speed', 60, 'kph')).toBe('97');
+  });
+
+  it('leaves mph alone', () => {
+    expect(formatValue('speed', 60, 'mph')).toBe('60');
+  });
+
+  it('pairs distance with the speed unit', () => {
+    // km/h with an odometer in miles is nobody's preference, so
+    // distance has no picker and follows speed instead.
+    expect(distanceUnitForSpeed('kph')).toBe('km');
+    expect(distanceUnitForSpeed('mph')).toBe('mi');
+  });
+
+  it('falls back to miles for anything unexpected', () => {
+    for (const bad of [undefined, null, '', 'knots']) {
+      expect(distanceUnitForSpeed(bad)).toBe('mi');
+    }
+  });
+
+  it('converts distance on the same factor as speed', () => {
+    // If these ever drift, a car doing 60 km/h would be adding miles
+    // to its odometer.
+    const speedFactor = convert('speed', 100, 'kph') / 100;
+    const distanceFactor = convert('distance', 100, 'km') / 100;
+    expect(distanceFactor).toBeCloseTo(speedFactor, 9);
+  });
+
+  it('shows whole units for distance', () => {
+    expect(formatValue('distance', 123456.7, 'mi')).toBe('123457');
+    expect(formatValue('distance', 100, 'km')).toBe('161');
+  });
+
+  it('distance has no picker, so the settings UI cannot offer it', () => {
+    // It is in UNIT_OPTIONS so unitLabel works, but the General tab
+    // lists speed, temperature and pressure explicitly. This records
+    // that distance being present is deliberate, not an omission.
+    expect(UNIT_OPTIONS.distance).toBeDefined();
+    expect(CANONICAL.distance).toBe('mi');
   });
 });
