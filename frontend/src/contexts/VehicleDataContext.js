@@ -130,6 +130,16 @@ export const availabilityOf = (sourceStatus, liveFields, signalKey) => {
     return AVAILABILITY.SIMULATED;
   }
 
+  // Belt and braces for a latched CAN source that has gone quiet.
+  //
+  // The freshness test above is the primary defence and it is the
+  // right one, but it depends on the backend letting the snapshot go
+  // stale - and for a long time it did not, so this gate sat here
+  // looking correct while never firing. deriveLinkState and
+  // buildBootChecks both already treat 'stale' as lost; this was the
+  // one consumer that did not, which is how it stayed hidden.
+  if (source.mode === 'stale') return AVAILABILITY.UNAVAILABLE;
+
   if (!liveFields) return AVAILABILITY.UNKNOWN;
   return liveFields.has(signalKey) ? AVAILABILITY.LIVE : AVAILABILITY.UNAVAILABLE;
 };

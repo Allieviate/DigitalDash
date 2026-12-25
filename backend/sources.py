@@ -812,12 +812,39 @@ class LatchingCanSource(SignalSource):
 
     async def next_update(self) -> Optional[VehicleSignals]:
         if self.can_seen:
-            # Latched. Hand back whatever CAN last produced, even when
-            # it has gone stale - status() reports the staleness and the
-            # dash dims what it cannot vouch for. Falling back to the
-            # simulator here is the one thing this class exists to
-            # refuse.
             await asyncio.sleep(1 / 60)
+
+            # Latched, and the bus has gone quiet. Return nothing.
+            #
+            # This used to hand back the last decoded frame forever,
+            # reasoning that "status() reports the staleness and the
+            # dash dims what it cannot vouch for". The first half was
+            # true and the second could never happen, because handing
+            # it back is what stopped the dash from finding out:
+            # run_source calls snapshot.set() on every non-None value,
+            # snapshot.set() stamps _updated_at, so is_fresh was
+            # re-asserted sixty times a second against a dead bus.
+            #
+            # The frontend gate written for exactly this case -
+            # "if (!sourceStatus.fresh) return UNAVAILABLE" in
+            # VehicleDataContext - therefore never fired. A connector
+            # shaken loose at speed left the tach holding 3000, the
+            # speed holding its last reading and the coolant holding
+            # its last temperature, all at full brightness with no
+            # dashes and no warning.
+            #
+            # SignalSnapshot's own docstring is the judgement on it:
+            # "a gauge showing a plausible number from a source that
+            # died two minutes ago is worse than a gauge showing
+            # nothing."
+            #
+            # can_seen stays set. The latch is not what was broken -
+            # falling back to the simulator is still the one thing
+            # this class exists to refuse, and returning None refuses
+            # it just as firmly while letting the snapshot go stale.
+            if self.mode() == "stale":
+                return None
+
             return self._can_signals
 
         return await self.sim.next_update()
