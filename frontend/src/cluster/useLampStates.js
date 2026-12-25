@@ -21,6 +21,39 @@ import { LAMP_CATALOGUE } from './chrome';
  * reports whether the ECU is heard at all, and with the link down
  * every other lamp's state is unknown rather than clear.
  */
+/**
+ * What the ECU-link telltale should show, from the source status.
+ *
+ * Pure and exported so the three outcomes can be pinned, which is how
+ * this was found: it read `status.mode`, but `status` is the whole
+ * /api/source-status payload - { source, fresh, age_seconds,
+ * sequence } - and the mode lives at `status.source.mode`.
+ *
+ * So `mode` was always undefined, every branch fell through to 'off',
+ * and the lamp was dark while the simulator drove the gauges and dark
+ * again when CAN went quiet. The amber SIM text in LampBand, which
+ * renders on `ecu_link === 'sim'`, could never appear at all.
+ *
+ * availabilityOf in VehicleDataContext reads `source.mode` correctly,
+ * which is what made the discrepancy provable without a car. Wrong
+ * since this hook was introduced in #78.
+ */
+export function ecuLinkState(status) {
+  // No status, or a status carrying no source, both mean the same
+  // thing: we have not been told what is feeding the dash. Dark means
+  // healthy on this lamp, and claiming healthy from no information is
+  // the one thing this project does not do.
+  //
+  // The second half of that test is not hypothetical - a payload with
+  // the mode at the top level is exactly the shape the old code
+  // assumed, so anything still producing it must not read as fine.
+  if (!status || !status.source) return 'on';
+  const mode = status.source.mode;
+  if (mode === 'simulation') return 'sim';
+  if (mode === 'stale') return 'on';           // latched, then lost
+  return 'off';
+}
+
 export const useLampStates = () => {
   const status = useSourceStatus();
 
@@ -58,11 +91,7 @@ export const useLampStates = () => {
   const out = {};
   LAMP_CATALOGUE.forEach((lamp) => {
     if (lamp.id === 'ecu_link') {
-      const mode = status && status.mode;
-      if (!status) out.ecu_link = 'on';            // nothing heard yet
-      else if (mode === 'simulation') out.ecu_link = 'sim';
-      else if (mode === 'stale') out.ecu_link = 'on';
-      else out.ecu_link = 'off';
+      out.ecu_link = ecuLinkState(status);
       return;
     }
     if (avail[lamp.source] === AVAILABILITY.UNAVAILABLE) {

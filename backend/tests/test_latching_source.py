@@ -103,10 +103,27 @@ class TestTheLatch:
         update = asyncio.run(src.next_update())
 
         assert src.mode() == "stale"
+        # The latch holds: no simulator tick, ever. That is the thing
+        # this class exists to refuse and it is unchanged.
         assert src.sim.ticks == 0
-        # Last known CAN value, not an invented one. Frozen is honest;
-        # a fresh plausible number would not be.
-        assert update.rpm == 3000.0
+
+        # Nothing is handed back once the bus is quiet.
+        #
+        # This assertion used to read `update.rpm == 3000.0`, with the
+        # comment "Frozen is honest; a fresh plausible number would not
+        # be." The instinct was right and the mechanism defeated it.
+        # run_source calls snapshot.set() on every non-None value, and
+        # snapshot.set() stamps _updated_at - so handing back the
+        # frozen frame re-asserted freshness sixty times a second
+        # against a dead bus, and the frontend gate written for this
+        # exact case ("if (!sourceStatus.fresh) return UNAVAILABLE")
+        # could never fire. Frozen was being shown as live.
+        #
+        # Returning None loses nothing: the snapshot keeps its last
+        # value either way, because set() simply stops being called.
+        # The reading is still there for anyone who wants it. What
+        # changes is that its age is now the truth.
+        assert update is None
 
     def test_latch_survives_a_long_silence(self):
         src = make_source()
@@ -181,3 +198,78 @@ class TestWiring:
         # the simulator under a name that promises CAN would be the
         # exact lie this class exists to prevent.
         assert isinstance(src, NullSource)
+
+
+class TestStaleCanStopsLookingFresh:
+    """The bug this file's own latch test was asserting.
+
+    A connector shaken loose at speed left the tach holding 3000, the
+    speed holding its last reading and the coolant holding its last
+    temperature - all at full brightness, no dashes, no warning -
+    because the snapshot was being re-stamped with a frozen frame.
+    """
+
+    def test_snapshot_goes_stale_when_the_bus_does(self):
+        from sources import SignalSnapshot
+
+        src = make_source()
+        src.can_seen = True
+        snapshot = SignalSnapshot()
+
+        # A live frame arrives and is published.
+        set_can(src, 3000.0, seen_at=time.time())
+        live = asyncio.run(src.next_update())
+        assert live is not None
+        snapshot.set(live)
+        assert snapshot.is_fresh
+
+        published = snapshot.sequence
+
+        # The bus goes quiet. Whatever the source yields now must not
+        # refresh the snapshot's age.
+        #
+        # Asserted on sequence rather than is_fresh because is_fresh is
+        # age-based and a tight loop takes microseconds - an earlier
+        # version of this test waited for an expiry that could not have
+        # elapsed, and failed for its own timing rather than for the
+        # behaviour. The sequence is the exact mechanism: set() stamps
+        # _updated_at and bumps the sequence together, so a sequence
+        # that does not move is a snapshot that is being allowed to age.
+        set_can(src, 3000.0, seen_at=time.time() - 60)
+        for _ in range(5):
+            update = asyncio.run(src.next_update())
+            if update is not None:
+                snapshot.set(update)
+
+        assert src.mode() == "stale"
+        assert snapshot.sequence == published, (
+            "a dead bus is still re-stamping the snapshot, so every gauge "
+            "will read its frozen value as live")
+
+    def test_the_last_reading_is_not_lost(self):
+        # Returning None must not blank the data - only age it. The
+        # value stays available; what changes is that its age is true.
+        from sources import SignalSnapshot
+
+        src = make_source()
+        src.can_seen = True
+        snapshot = SignalSnapshot()
+
+        set_can(src, 3000.0, seen_at=time.time())
+        snapshot.set(asyncio.run(src.next_update()))
+
+        set_can(src, 3000.0, seen_at=time.time() - 60)
+        assert asyncio.run(src.next_update()) is None
+
+        assert snapshot.get().rpm == 3000.0
+
+    def test_a_live_bus_is_unaffected(self):
+        src = make_source()
+        src.can_seen = True
+        set_can(src, 4200.0, seen_at=time.time())
+
+        update = asyncio.run(src.next_update())
+
+        assert src.mode() == "live"
+        assert update is not None
+        assert update.rpm == 4200.0

@@ -109,3 +109,72 @@ describe('availabilityOf', () => {
     expect(availabilityOf(payload, null, 'rpm')).toBe(AVAILABILITY.UNKNOWN);
   });
 });
+
+
+/*
+ * A latched CAN bus that has gone quiet.
+ *
+ * The freshness test above this gate is the primary defence, and for
+ * a long time it could never fire: LatchingCanSource handed back the
+ * last decoded frame at 60Hz forever, run_source called snapshot.set()
+ * on every non-None value, and set() stamps _updated_at - so a dead
+ * bus re-asserted its own freshness sixty times a second.
+ *
+ * A connector shaken loose at speed therefore froze the tach, the
+ * speed and the coolant at their last readings, at full brightness,
+ * with no dashes. The backend knew (mode: "stale") and said so;
+ * nothing on the gauge path read it.
+ *
+ * The source now returns nothing once stale, which is the real fix.
+ * This gate is the second line, and it is tested so it cannot quietly
+ * stop working the way the first one did.
+ */
+describe('a latched bus that has gone quiet', () => {
+  // implemented: true matters. Without it availabilityOf returns
+  // UNAVAILABLE at the gate above, so a stale test that omits it
+  // passes without ever reaching the stale gate - which is how the
+  // first version of these tests passed while the gate was deleted.
+  const stale = {
+    source: { name: 'hondata_can_or_sim', mode: 'stale', implemented: true },
+    fresh: true,          // deliberately: the bug was fresh lying
+    age_seconds: 0.01,
+  };
+
+  it('is unavailable even when the payload claims to be fresh', () => {
+    const fields = new Set(['rpm', 'speed_mph', 'coolant_temp_c']);
+    expect(availabilityOf(stale, fields, 'rpm'))
+      .toBe(AVAILABILITY.UNAVAILABLE);
+  });
+
+  it('is unavailable for every signal that was ever seen', () => {
+    // live_fields accumulates and is never cleared, so without this
+    // gate every signal the bus ever carried reads as LIVE forever.
+    const fields = new Set(['rpm', 'speed_mph', 'coolant_temp_c', 'gear']);
+    for (const key of fields) {
+      expect(availabilityOf(stale, fields, key))
+        .toBe(AVAILABILITY.UNAVAILABLE);
+    }
+  });
+
+  it('still reports SIMULATED rather than stale before the latch', () => {
+    // Order matters: a source that has never seen CAN is simulating,
+    // not stale, and must keep saying so.
+    const beforeLatch = {
+      source: { name: 'hondata_can_or_sim', mode: 'simulation', implemented: true },
+      fresh: true,
+      age_seconds: 0.01,
+    };
+    expect(availabilityOf(beforeLatch, new Set(), 'rpm'))
+      .toBe(AVAILABILITY.SIMULATED);
+  });
+
+  it('a live bus is unaffected', () => {
+    const live = {
+      source: { name: 'hondata_can_or_sim', mode: 'live', implemented: true },
+      fresh: true,
+      age_seconds: 0.01,
+    };
+    expect(availabilityOf(live, new Set(['rpm']), 'rpm'))
+      .toBe(AVAILABILITY.LIVE);
+  });
+});
