@@ -29,6 +29,9 @@ export const CANONICAL = {
   temperature: 'C',
   pressure: 'psi',
   speed: 'mph',
+  // Distance has no picker of its own - it follows the speed unit,
+  // the way a car does. Nobody wants km/h with an odometer in miles.
+  distance: 'mi',
 };
 
 // Offered in settings, in the order shown.
@@ -46,7 +49,17 @@ export const UNIT_OPTIONS = {
     { id: 'mph', label: 'MPH' },
     { id: 'kph', label: 'KM/H' },
   ],
+  // Present so unitLabel and convert work for it, but deliberately
+  // not offered in the settings UI, which lists speed, temperature
+  // and pressure explicitly.
+  distance: [
+    { id: 'mi', label: 'mi' },
+    { id: 'km', label: 'km' },
+  ],
 };
+
+/** The distance unit that goes with a speed unit. */
+export const distanceUnitForSpeed = (speedUnit) => (speedUnit === 'kph' ? 'km' : 'mi');
 
 // From canonical into each unit. Identity entries are deliberate -
 // having every unit present means a lookup miss is a real bug rather
@@ -65,6 +78,10 @@ const FROM_CANONICAL = {
     mph: (mph) => mph,
     kph: (mph) => mph * 1.609344,
   },
+  distance: {
+    mi: (mi) => mi,
+    km: (mi) => mi * 1.609344,
+  },
 };
 
 // How many decimals each unit deserves. Not cosmetic: bar reads 0-7
@@ -75,6 +92,7 @@ const DECIMALS = {
   temperature: { C: 0, F: 0 },
   pressure: { psi: 0, bar: 2, kPa: 0 },
   speed: { mph: 0, kph: 0 },
+  distance: { mi: 0, km: 0 },
 };
 
 export const QUANTITIES = Object.keys(CANONICAL);
@@ -143,13 +161,13 @@ export function resolveUnit(settings, quantity) {
 
   const legacy = settings?.units;
   if (legacy === 'metric') {
-    return { temperature: 'C', pressure: 'bar', speed: 'kph' }[quantity];
+    return { temperature: 'C', pressure: 'bar', speed: 'kph', distance: 'km' }[quantity];
   }
   if (legacy === 'imperial') {
-    return { temperature: 'F', pressure: 'psi', speed: 'mph' }[quantity];
+    return { temperature: 'F', pressure: 'psi', speed: 'mph', distance: 'mi' }[quantity];
   }
 
   // Imperial by default: the car is in Arizona and the owner works in
   // psi and Fahrenheit.
-  return { temperature: 'F', pressure: 'psi', speed: 'mph' }[quantity];
+  return { temperature: 'F', pressure: 'psi', speed: 'mph', distance: 'mi' }[quantity];
 }
