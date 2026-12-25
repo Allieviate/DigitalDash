@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Wifi, Bluetooth, Volume2, Smartphone, Loader2 } from 'lucide-react';
 import { useSettings } from '../../contexts/SettingsContext';
+import { controlIsLit } from '../../lib/receiving';
 
 import { API_URL } from '../../apiUrl';
 
@@ -65,7 +66,18 @@ function PillToggle({ enabled, onChange, accentColor = '#CC0000', glowColor = 'r
 
 // ── Toggle Row ───────────────────────────────────────────────────────────────
 
-function ToggleRow({ icon: Icon, label, sublabel, enabled, onChange, accentColor, glowColor, last }) {
+/**
+ * Same shape as the one in GeneralSettingsTab, including its
+ * unavailable state. The markup is duplicated between the two tabs,
+ * which is worth collapsing one day - but the logic that decides
+ * whether a control reads as on is shared via controlIsLit, and that
+ * is the part that must not drift.
+ */
+function ToggleRow({
+  icon: Icon, label, sublabel, enabled, onChange, accentColor, glowColor, last,
+  unavailable = false, unavailableReason = null,
+}) {
+  const lit = controlIsLit(enabled, unavailable);
   return (
     <div style={{
       display: 'flex',
@@ -78,9 +90,10 @@ function ToggleRow({ icon: Icon, label, sublabel, enabled, onChange, accentColor
         <Icon
           size={16}
           style={{
-            color: enabled ? (accentColor || '#CC0000') : 'rgba(255,255,255,0.2)',
+            color: lit ? (accentColor || '#CC0000') : 'rgba(255,255,255,0.2)',
             transition: 'color 0.25s',
             flexShrink: 0,
+            opacity: unavailable ? 0.5 : 1,
           }}
         />
         <div>
@@ -88,39 +101,48 @@ function ToggleRow({ icon: Icon, label, sublabel, enabled, onChange, accentColor
             fontFamily: 'Helvetica Neue, sans-serif',
             fontSize: 12,
             letterSpacing: '0.06em',
-            color: enabled ? '#fff' : 'rgba(255,255,255,0.45)',
+            color: unavailable ? 'rgba(255,255,255,0.3)'
+              : lit ? '#fff' : 'rgba(255,255,255,0.45)',
             transition: 'color 0.2s',
           }}>
             {label}
           </div>
-          {sublabel && (
+          {(unavailable ? unavailableReason : sublabel) && (
             <div style={{
               fontFamily: 'Helvetica Neue, sans-serif',
               fontSize: 9,
               letterSpacing: '0.2em',
               textTransform: 'uppercase',
-              color: enabled ? 'rgba(255,255,255,0.35)' : 'rgba(255,255,255,0.15)',
+              color: unavailable ? 'rgba(245,158,11,0.65)'
+                : lit ? 'rgba(255,255,255,0.35)' : 'rgba(255,255,255,0.15)',
               marginTop: 3,
               transition: 'color 0.2s',
             }}>
-              {sublabel}
+              {unavailable ? unavailableReason : sublabel}
             </div>
           )}
         </div>
       </div>
-      <PillToggle enabled={enabled} onChange={onChange} accentColor={accentColor} glowColor={glowColor} />
+      <div style={{ opacity: unavailable ? 0.3 : 1, pointerEvents: unavailable ? 'none' : 'auto' }}>
+        <PillToggle
+          enabled={lit}
+          onChange={unavailable ? () => {} : onChange}
+          accentColor={accentColor}
+          glowColor={glowColor}
+        />
+      </div>
     </div>
   );
 }
 
 // ── Volume Slider ─────────────────────────────────────────────────────────────
 
-function VolumeSlider({ value, onChange }) {
+function VolumeSlider({ value, onChange, unavailable = false, unavailableReason = null }) {
   const pct = value;
-  const trackFill = '#2563EB';
+  const trackFill = unavailable ? 'rgba(255,255,255,0.12)' : '#2563EB';
 
   return (
-    <div style={{ padding: '16px 0' }}>
+    <div style={{ padding: '16px 0', opacity: unavailable ? 0.45 : 1 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
           <Volume2
@@ -135,6 +157,17 @@ function VolumeSlider({ value, onChange }) {
           }}>
             Master Volume
           </span>
+          {unavailable && unavailableReason && (
+            <span style={{
+              fontFamily: 'Helvetica Neue, sans-serif',
+              fontSize: 9,
+              letterSpacing: '0.2em',
+              textTransform: 'uppercase',
+              color: 'rgba(245,158,11,0.65)',
+            }}>
+              {unavailableReason}
+            </span>
+          )}
         </div>
         <span style={{
           fontFamily: 'monospace',
@@ -164,10 +197,11 @@ function VolumeSlider({ value, onChange }) {
         }} />
         <input
           type="range" min={0} max={100} step={1} value={value}
-          onChange={e => onChange(Number(e.target.value))}
+          disabled={unavailable}
+          onChange={e => { if (!unavailable) onChange(Number(e.target.value)); }}
           style={{
             position: 'absolute', inset: 0, width: '100%', height: '100%',
-            opacity: 0, cursor: 'pointer', margin: 0,
+            opacity: 0, cursor: unavailable ? 'default' : 'pointer', margin: 0,
           }}
         />
         <div style={{
@@ -273,7 +307,9 @@ export default function ConnectivityTab() {
         <ToggleRow
           icon={Wifi}
           label="Wi-Fi"
-          sublabel={wifiEnabled ? 'Connected to Garage_Network' : 'Disconnected'}
+          unavailable
+          unavailableReason="Not linked to system Wi-Fi"
+          sublabel={null}
           enabled={wifiEnabled}
           onChange={setWifiEnabled}
           accentColor="#2563EB"
@@ -282,7 +318,9 @@ export default function ConnectivityTab() {
         <ToggleRow
           icon={Bluetooth}
           label="Bluetooth"
-          sublabel={bluetoothEnabled ? "Paired: Fran's Pixel 8" : 'Off'}
+          unavailable
+          unavailableReason="Not linked to system Bluetooth"
+          sublabel={null}
           enabled={bluetoothEnabled}
           onChange={setBluetoothEnabled}
           accentColor="#7C3AED"
@@ -294,7 +332,15 @@ export default function ConnectivityTab() {
       {/* ── Media & Projection ── */}
       <div style={{ ...SECTION_LABEL, marginTop: 8 }}>Media &amp; Projection</div>
       <div style={{ ...CARD, padding: '8px 28px 20px' }}>
-        <VolumeSlider value={volume} onChange={setVolume} />
+        {/* Nothing in this project plays a sound - there is no Audio,
+          * no AudioContext, no chime anywhere. So this was a volume
+          * control for audio that does not exist. */}
+        <VolumeSlider
+          value={volume}
+          onChange={setVolume}
+          unavailable
+          unavailableReason="No audio output — nothing plays chimes yet"
+        />
 
         <div style={{ borderTop: '1px solid rgba(255,255,255,0.05)', paddingTop: 20, marginTop: 4 }}>
           <button
