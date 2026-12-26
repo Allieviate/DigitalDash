@@ -1,0 +1,267 @@
+"""Real Wi-Fi and Bluetooth state, read from the system.
+
+The Connectivity tab has carried a Wi-Fi switch and a Bluetooth switch
+since the beginning, and neither was attached to anything: they wrote
+a settings key nothing read. They are currently drawn greyed out with
+"Not linked to system Wi-Fi" under them, which was honest but not
+useful. This is what they get linked to.
+
+Two rules shape everything here.
+
+The honesty rule first. A control that cannot act must not look like
+one that can, and a reading we cannot take must not be guessed at. So
+every function returns an availability alongside its data, and when
+the tool is missing or the call fails the answer says so in words the
+tab can print, rather than reporting a plausible default. "Wi-Fi off"
+and "we cannot tell whether Wi-Fi is on" are different answers and the
+driver is entitled to the difference.
+
+Then the PATH rule. The backend runs under systemd with the venv's bin
+directory as its entire PATH, so shutil.which("nmcli") finds nothing
+and a bare "nmcli" would fail with FileNotFoundError on the Pi while
+working perfectly on any developer's machine. Every binary is named
+absolutely, with candidates, exactly as androidauto.py does for
+systemctl and for the same reason.
+
+Read-only. Nothing here changes the system: no radio toggling, no
+joining a network, no pairing. Those need privileges and a credential
+path, and they are a separate piece of work with a separate review.
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+from typing import Optional
+
+# A UI calls this, so a hung binary must not hang the dash. Two seconds
+# is generous for a local status read and short enough that a stuck
+# call shows as unavailable rather than as a frozen settings tab.
+TIMEOUT_SECONDS = 2.0
+
+_NMCLI_CANDIDATES = ("/usr/bin/nmcli", "/bin/nmcli")
+_BLUETOOTHCTL_CANDIDATES = ("/usr/bin/bluetoothctl", "/bin/bluetoothctl")
+
+
+def _resolve(candidates: tuple[str, ...], name: str) -> Optional[str]:
+    """First candidate that exists, else whatever PATH offers, else None."""
+    for path in candidates:
+        if os.path.isfile(path):
+            return path
+    return shutil.which(name)
+
+
+def _run(argv: list[str]) -> Optional[str]:
+    """Run a fixed argument list and return stdout, or None on any failure.
+
+    A list, never a shell string. Nothing in this module interpolates
+    user input into a command, and keeping the list form means a future
+    change cannot start.
+    """
+    try:
+        proc = subprocess.run(
+            argv,
+            capture_output=True,
+            text=True,
+            timeout=TIMEOUT_SECONDS,
+            check=False,
+        )
+    except (subprocess.SubprocessError, OSError):
+        return None
+    if proc.returncode != 0:
+        return None
+    return proc.stdout
+
+
+def split_terse(line: str) -> list[str]:
+    r"""Split one line of `nmcli -t` output on its field separator.
+
+    nmcli's terse mode separates fields with ':' and escapes any colon
+    inside a value as '\:'. An SSID is free-form text, so "Café:2" and
+    a MAC address are both things a naive line.split(':') gets wrong -
+    the first silently, which is the dangerous kind.
+
+    Backslash itself is escaped as '\\'.
+    """
+    out: list[str] = []
+    field: list[str] = []
+    i = 0
+    while i < len(line):
+        ch = line[i]
+        if ch == "\\" and i + 1 < len(line):
+            field.append(line[i + 1])
+            i += 2
+            continue
+        if ch == ":":
+            out.append("".join(field))
+            field = []
+            i += 1
+            continue
+        field.append(ch)
+        i += 1
+    out.append("".join(field))
+    return out
+
+
+def parse_radio(text: str) -> Optional[bool]:
+    """`nmcli -t -f WIFI radio` -> True, False, or None if unrecognised.
+
+    None rather than False for anything unexpected. Reporting the radio
+    as off when we did not understand the answer would be the same
+    class of lie as a gauge reading a default.
+    """
+    if text is None:
+        return None
+    value = text.strip().lower()
+    if value == "enabled":
+        return True
+    if value == "disabled":
+        return False
+    return None
+
+
+def parse_wifi_list(text: str) -> Optional[dict]:
+    """Find the active network in `nmcli -t -f ACTIVE,SSID,SIGNAL,SECURITY device wifi`.
+
+    Returns the active row as a dict, or None when nothing is active -
+    which is a real answer meaning "radio on, not joined to anything",
+    distinct from not being able to read at all.
+    """
+    if text is None:
+        return None
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        parts = split_terse(line)
+        if len(parts) < 2 or parts[0].strip().lower() != "yes":
+            continue
+        signal: Optional[int] = None
+        if len(parts) > 2:
+            try:
+                signal = int(parts[2])
+            except (TypeError, ValueError):
+                signal = None
+        return {
+            "ssid": parts[1] or None,
+            "signal": signal,
+            "security": (parts[3] or None) if len(parts) > 3 else None,
+        }
+    return None
+
+
+def parse_bluetooth_show(text: str) -> dict:
+    """Pull Powered and Discoverable out of `bluetoothctl show`.
+
+    The output is "  Key: value" lines. Absent keys stay None rather
+    than defaulting, for the same reason as everything else here.
+    """
+    out: dict = {"powered": None, "discoverable": None, "name": None}
+    if text is None:
+        return out
+    for line in text.splitlines():
+        if ":" not in line:
+            continue
+        key, _, value = line.partition(":")
+        key = key.strip().lower()
+        value = value.strip()
+        if key == "powered":
+            out["powered"] = value.lower() == "yes"
+        elif key == "discoverable":
+            out["discoverable"] = value.lower() == "yes"
+        elif key in ("name", "alias"):
+            if out["name"] is None:
+                out["name"] = value or None
+    return out
+
+
+def parse_bluetooth_devices(text: str) -> list[dict]:
+    """Parse `bluetoothctl devices Connected` lines.
+
+    Each is "Device AA:BB:CC:DD:EE:FF Some Name"; the name may contain
+    spaces, so it is everything after the address.
+    """
+    devices: list[dict] = []
+    if text is None:
+        return devices
+    for line in text.splitlines():
+        parts = line.strip().split(" ", 2)
+        if len(parts) < 2 or parts[0] != "Device":
+            continue
+        devices.append({
+            "address": parts[1],
+            "name": parts[2] if len(parts) > 2 and parts[2] else None,
+        })
+    return devices
+
+
+def wifi_status() -> dict:
+    """What the Wi-Fi is doing, or why we cannot say."""
+    nmcli = _resolve(_NMCLI_CANDIDATES, "nmcli")
+    if not nmcli:
+        return {
+            "available": False,
+            "reason": "NetworkManager not installed",
+            "radio": None,
+            "network": None,
+        }
+
+    radio = parse_radio(_run([nmcli, "-t", "-f", "WIFI", "radio"]))
+    if radio is None:
+        return {
+            "available": False,
+            "reason": "NetworkManager is not responding",
+            "radio": None,
+            "network": None,
+        }
+
+    if not radio:
+        # Radio genuinely off. Available, because we read it fine.
+        return {"available": True, "reason": None, "radio": False, "network": None}
+
+    network = parse_wifi_list(_run([
+        nmcli, "-t", "-f", "ACTIVE,SSID,SIGNAL,SECURITY", "device", "wifi",
+    ]))
+    return {"available": True, "reason": None, "radio": True, "network": network}
+
+
+def bluetooth_status() -> dict:
+    """What Bluetooth is doing, or why we cannot say."""
+    btctl = _resolve(_BLUETOOTHCTL_CANDIDATES, "bluetoothctl")
+    if not btctl:
+        return {
+            "available": False,
+            "reason": "BlueZ not installed",
+            "powered": None,
+            "devices": [],
+        }
+
+    shown = _run([btctl, "show"])
+    if shown is None:
+        return {
+            "available": False,
+            "reason": "No Bluetooth adapter",
+            "powered": None,
+            "devices": [],
+        }
+
+    info = parse_bluetooth_show(shown)
+    if info["powered"] is None:
+        return {
+            "available": False,
+            "reason": "Bluetooth adapter is not responding",
+            "powered": None,
+            "devices": [],
+        }
+
+    devices: list[dict] = []
+    if info["powered"]:
+        devices = parse_bluetooth_devices(_run([btctl, "devices", "Connected"]))
+
+    return {
+        "available": True,
+        "reason": None,
+        "powered": info["powered"],
+        "name": info["name"],
+        "devices": devices,
+    }
