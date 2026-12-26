@@ -1,7 +1,10 @@
 import React, { useState, useEffect } from 'react';
-import { Wifi, Bluetooth, Volume2, Smartphone, Loader2 } from 'lucide-react';
+import { Wifi, Bluetooth, Volume2 } from 'lucide-react';
 import { useSettings } from '../../contexts/SettingsContext';
 import { controlIsLit } from '../../lib/receiving';
+import {
+  wifiLine, bluetoothLine, wifiIsOn, bluetoothIsOn,
+} from '../../lib/connectivityLines';
 
 import { API_URL } from '../../apiUrl';
 
@@ -227,76 +230,40 @@ function VolumeSlider({ value, onChange, unavailable = false, unavailableReason 
 
 export default function ConnectivityTab() {
   const { settings, updateSetting } = useSettings();
-  const wifiEnabled = settings.wifi_enabled ?? true;
-  const bluetoothEnabled = settings.bluetooth_enabled ?? true;
+  /* wifi_enabled and bluetooth_enabled are gone from here: they were
+   * stored switch positions that nothing on the Pi ever read. The
+   * rows below report the real radios instead. */
   const volume = settings.chime_volume ?? 72;
-  const setWifiEnabled = (val) => updateSetting('wifi_enabled', val);
-  const setBluetoothEnabled = (val) => updateSetting('bluetooth_enabled', val);
   const setVolume = (val) => updateSetting('chime_volume', val);
-  const [projectionLaunched, setProjectionLaunched] = useState(false);
-  const [projectionLoading, setProjectionLoading] = useState(false);
-  const [projectionError, setProjectionError] = useState(null);
+  /* Real system state, replacing two switches that wrote a settings
+   * key nothing read. The backend answers with an availability and a
+   * reason, so a missing NetworkManager or a dead adapter says so in
+   * words rather than being drawn as "off" - "off" and "we cannot
+   * tell" are different answers and the driver is owed the
+   * difference. */
+  const [wifi, setWifi] = useState(null);
+  const [bt, setBt] = useState(null);
 
-  // Check OpenAuto status on mount
   useEffect(() => {
-    checkDHUStatus();
-  }, []);
-
-  const checkDHUStatus = async () => {
-    try {
-      const response = await fetch(`${API_URL}/api/dhu/status`);
-      const data = await response.json();
-      setProjectionLaunched(data.status === 'running');
-    } catch (err) {
-      console.error('Failed to check DHU status:', err);
-    }
-  };
-
-  const handleProjectionToggle = async () => {
-    setProjectionLoading(true);
-    setProjectionError(null);
-
-    try {
-      if (projectionLaunched) {
-        // Stop OpenAuto
-        const response = await fetch(`${API_URL}/api/dhu/stop`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' }
-        });
-        const data = await response.json();
-        
-        if (data.status === 'stopped' || data.status === 'error') {
-          setProjectionLaunched(false);
-        }
-      } else {
-        // Start OpenAuto - centered position for overlay
-        const response = await fetch(`${API_URL}/api/dhu/start`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            x: 640,      // Centered for 1920 width display
-            y: 160,      // Below top bar
-            width: 640,
-            height: 480,
-            borderless: true,
-            alwaysOnTop: true
-          })
-        });
-        const data = await response.json();
-        
-        if (data.status === 'running') {
-          setProjectionLaunched(true);
-        } else if (data.status === 'error') {
-          setProjectionError(data.message);
-        }
+    let cancelled = false;
+    const read = async () => {
+      try {
+        const [w, b] = await Promise.all([
+          fetch(`${API_URL}/api/system/wifi`).then((r) => r.json()),
+          fetch(`${API_URL}/api/system/bluetooth`).then((r) => r.json()),
+        ]);
+        if (!cancelled) { setWifi(w); setBt(b); }
+      } catch {
+        /* Leaving them null is the honest outcome: the rows fall back
+         * to "Cannot reach the backend" rather than to a stale or
+         * invented state. */
+        if (!cancelled) { setWifi(null); setBt(null); }
       }
-    } catch (err) {
-      console.error('Failed to toggle projection:', err);
-      setProjectionError('Failed to connect to backend');
-    } finally {
-      setProjectionLoading(false);
-    }
-  };
+    };
+    read();
+    const id = setInterval(read, 10000);
+    return () => { cancelled = true; clearInterval(id); };
+  }, []);
 
   return (
     <div style={{ maxWidth: 600 }}>
@@ -308,10 +275,10 @@ export default function ConnectivityTab() {
           icon={Wifi}
           label="Wi-Fi"
           unavailable
-          unavailableReason="Not linked to system Wi-Fi"
+          unavailableReason={wifiLine(wifi)}
           sublabel={null}
-          enabled={wifiEnabled}
-          onChange={setWifiEnabled}
+          enabled={wifiIsOn(wifi)}
+          onChange={() => {}}
           accentColor="#2563EB"
           glowColor="rgba(37,99,235,0.5)"
         />
@@ -319,10 +286,10 @@ export default function ConnectivityTab() {
           icon={Bluetooth}
           label="Bluetooth"
           unavailable
-          unavailableReason="Not linked to system Bluetooth"
+          unavailableReason={bluetoothLine(bt)}
           sublabel={null}
-          enabled={bluetoothEnabled}
-          onChange={setBluetoothEnabled}
+          enabled={bluetoothIsOn(bt)}
+          onChange={() => {}}
           accentColor="#7C3AED"
           glowColor="rgba(124,58,237,0.5)"
           last
@@ -342,92 +309,8 @@ export default function ConnectivityTab() {
           unavailableReason="No audio output — nothing plays chimes yet"
         />
 
-        <div style={{ borderTop: '1px solid rgba(255,255,255,0.05)', paddingTop: 20, marginTop: 4 }}>
-          <button
-            onClick={handleProjectionToggle}
-            disabled={projectionLoading}
-            data-testid="projection-toggle-btn"
-            style={{
-              width: '100%',
-              padding: '14px 24px',
-              borderRadius: 8,
-              border: projectionLaunched
-                ? '1px solid rgba(37,99,235,0.6)'
-                : '1px solid rgba(37,99,235,0.25)',
-              background: projectionLaunched
-                ? 'rgba(37,99,235,0.25)'
-                : 'rgba(37,99,235,0.08)',
-              cursor: projectionLoading ? 'wait' : 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 12,
-              transition: 'all 0.2s ease',
-              boxShadow: projectionLaunched ? '0 0 20px rgba(37,99,235,0.35)' : 'none',
-              opacity: projectionLoading ? 0.7 : 1,
-            }}
-            onMouseEnter={e => {
-              if (!projectionLaunched && !projectionLoading) e.currentTarget.style.background = 'rgba(37,99,235,0.15)';
-            }}
-            onMouseLeave={e => {
-              if (!projectionLaunched && !projectionLoading) e.currentTarget.style.background = 'rgba(37,99,235,0.08)';
-            }}
-          >
-            {projectionLoading ? (
-              <Loader2 size={16} style={{ color: '#2563EB', animation: 'spin 1s linear infinite' }} />
-            ) : (
-              <Smartphone size={16} style={{ color: projectionLaunched ? '#60A5FA' : '#2563EB' }} />
-            )}
-            <span style={{
-              fontFamily: 'Helvetica Neue, sans-serif',
-              fontSize: 11,
-              letterSpacing: '0.2em',
-              textTransform: 'uppercase',
-              fontWeight: 500,
-              color: projectionLaunched ? '#93C5FD' : '#2563EB',
-              transition: 'color 0.2s',
-            }}>
-              {projectionLoading 
-                ? (projectionLaunched ? 'Stopping...' : 'Launching...') 
-                : (projectionLaunched ? 'Projection Active — Tap to Disconnect' : 'Launch Android Auto / CarPlay')}
-            </span>
-          </button>
-          
-          {/* Error message */}
-          {projectionError && (
-            <div style={{
-              marginTop: 12,
-              padding: '10px 14px',
-              background: 'rgba(220, 38, 38, 0.15)',
-              border: '1px solid rgba(220, 38, 38, 0.3)',
-              borderRadius: 6,
-              color: '#FCA5A5',
-              fontSize: 11,
-              fontFamily: 'Helvetica Neue, sans-serif',
-              letterSpacing: '0.03em',
-            }}>
-              {projectionError}
-            </div>
-          )}
-        </div>
       </div>
 
-      {/* Footer note */}
-      <div style={{ textAlign: 'center', marginTop: 8 }}>
-        <span style={{
-          fontFamily: 'Helvetica Neue, sans-serif',
-          fontSize: 9,
-          letterSpacing: '0.3em',
-          textTransform: 'uppercase',
-          color: 'rgba(255,255,255,0.12)',
-          border: '1px solid rgba(255,255,255,0.06)',
-          borderRadius: 3,
-          padding: '4px 10px',
-        }}>
-          OpenAuto launches as overlay — use wmctrl for window control
-        </span>
-      </div>
-      
       {/* Spinner animation */}
       <style>{`
         @keyframes spin {

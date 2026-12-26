@@ -20,6 +20,7 @@ from androidauto import (CONNECTED_STATES as aa_connected_states,
 from media import media
 from navigation import navigation
 from odometer import Odometer, is_simulated
+import system_net
 from signals import (
     COOLANT_WARN_C,
     LAMP_TEST_FIELDS,
@@ -352,6 +353,24 @@ async def get_source_status():
         "age_seconds": snapshot.age_seconds,
         "sequence": snapshot.sequence,
     }
+
+@api_router.get("/system/wifi")
+async def get_system_wifi():
+    """What the Pi's Wi-Fi is doing, or why we cannot say.
+
+    The Connectivity tab's Wi-Fi switch wrote a settings key nothing
+    read, which is why it has been drawn greyed out. This is what it
+    reads instead. Read-only: nothing here turns a radio on or joins a
+    network, which needs privileges and a credential path.
+    """
+    return system_net.wifi_status()
+
+
+@api_router.get("/system/bluetooth")
+async def get_system_bluetooth():
+    """What the Pi's Bluetooth is doing, or why we cannot say."""
+    return system_net.bluetooth_status()
+
 
 @api_router.get("/signal-sources")
 async def get_signal_sources():
