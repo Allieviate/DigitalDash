@@ -1,5 +1,5 @@
 import {
-  wifiLine, bluetoothLine, wifiIsOn, bluetoothIsOn,
+  wifiLine, bluetoothLine, wifiIsOn, bluetoothIsOn, radioIsControllable,
 } from '../connectivityLines';
 
 const DASH = '\u2014';
@@ -25,13 +25,20 @@ describe('wifiLine', () => {
     const off = wifiLine({ available: true, radio: false });
     const unknown = wifiLine({ available: false, reason: 'NetworkManager is not responding' });
     expect(off).not.toBe(unknown);
-    expect(off).toContain('Radio off');
+    expect(off).toBe('Radio off');
     expect(unknown).toContain('not responding');
   });
 
   it('says when the radio is on but joined to nothing', () => {
     expect(wifiLine({ available: true, radio: true, network: null }))
-      .toContain('On, not joined');
+      .toBe('On, not joined to a network');
+  });
+
+  it('shows a refusal reason in place of the status', () => {
+    // A switch that moves and snaps back with no explanation is the
+    // worst outcome of the three.
+    expect(wifiLine({ available: true, radio: true }, 'Not permitted - the sudoers drop-in is missing'))
+      .toBe('Not permitted - the sudoers drop-in is missing');
   });
 
   it('names the network and signal', () => {
@@ -58,9 +65,9 @@ describe('wifiLine', () => {
     })).toBe(`On ${DASH} hidden network (88%)`);
   });
 
-  it('says the switch is inert whenever the radio is readable but not controllable', () => {
-    expect(wifiLine({ available: true, radio: false })).toContain('not wired yet');
-    expect(wifiLine({ available: true, radio: true, network: null })).toContain('not wired yet');
+  it('an error outranks every other branch, including an unreachable backend', () => {
+    expect(wifiLine(null, 'Timed out')).toBe('Timed out');
+    expect(wifiLine({ available: false, reason: 'x' }, 'Timed out')).toBe('Timed out');
   });
 });
 
@@ -78,12 +85,17 @@ describe('bluetoothLine', () => {
     const off = bluetoothLine({ available: true, powered: false });
     const unknown = bluetoothLine({ available: false, reason: 'No Bluetooth adapter' });
     expect(off).not.toBe(unknown);
-    expect(off).toContain('Powered off');
+    expect(off).toBe('Powered off');
   });
 
   it('says when it is on with nothing connected', () => {
     expect(bluetoothLine({ available: true, powered: true, devices: [] }))
-      .toContain('On, nothing connected');
+      .toBe('On, nothing connected');
+  });
+
+  it('shows a refusal reason in place of the status', () => {
+    expect(bluetoothLine({ available: true, powered: true }, 'The command failed'))
+      .toBe('The command failed');
   });
 
   it('names a single connected device', () => {
@@ -108,7 +120,7 @@ describe('bluetoothLine', () => {
 
   it('does not crash when devices is missing entirely', () => {
     expect(bluetoothLine({ available: true, powered: true }))
-      .toContain('nothing connected');
+      .toBe('On, nothing connected');
   });
 });
 
@@ -138,5 +150,23 @@ describe('switch position', () => {
   it('returns a boolean, not a truthy object', () => {
     expect(wifiIsOn({ available: true, radio: 1 })).toBe(true);
     expect(typeof wifiIsOn(undefined)).toBe('boolean');
+  });
+});
+
+describe('radioIsControllable', () => {
+  it('is true whenever the radio can be read', () => {
+    expect(radioIsControllable({ available: true, radio: false })).toBe(true);
+    expect(radioIsControllable({ available: true, powered: true })).toBe(true);
+  });
+
+  it('is false when we cannot read it at all', () => {
+    // Not pretending to control something we cannot even see.
+    expect(radioIsControllable(null)).toBe(false);
+    expect(radioIsControllable(undefined)).toBe(false);
+    expect(radioIsControllable({ available: false, reason: 'NetworkManager not installed' })).toBe(false);
+  });
+
+  it('returns a boolean', () => {
+    expect(typeof radioIsControllable(undefined)).toBe('boolean');
   });
 });

@@ -366,6 +366,38 @@ install_unit "$PROJECT_DIR/scripts/frank-frontend.service" frank-frontend.servic
 # is unencrypted, so keep it to the LAN and never forward port 5900.
 install_unit "$PROJECT_DIR/scripts/frank-vnc.service" frank-vnc.service
 
+# ── Let the dash switch the radios, and nothing else ──
+#
+# The Connectivity tab's Wi-Fi and Bluetooth switches read the radios
+# without any privilege, but turning one on or off needs root. This is
+# the smallest hole that does the job: four complete command lines,
+# with no wildcards, so the permission cannot be widened by argument.
+#
+# visudo -c before installing. A malformed file in /etc/sudoers.d
+# locks sudo out of the whole machine, and this runs on a Pi that
+# lives in a car - recovering from that means pulling the card.
+#
+# Absent or invalid, the dash degrades honestly: the switches stay
+# readable and report "Not permitted" rather than appearing to work.
+SUDOERS_TMP="$(mktemp)"
+cat > "$SUDOERS_TMP" << SUDOEOF
+# Installed by FRANK setup_pi.sh. Lets the dashboard's Connectivity
+# page turn these two radios on and off without a password. Nothing
+# else is permitted.
+$RUN_USER ALL=(root) NOPASSWD: /usr/bin/nmcli radio wifi on
+$RUN_USER ALL=(root) NOPASSWD: /usr/bin/nmcli radio wifi off
+$RUN_USER ALL=(root) NOPASSWD: /usr/bin/bluetoothctl power on
+$RUN_USER ALL=(root) NOPASSWD: /usr/bin/bluetoothctl power off
+SUDOEOF
+if sudo visudo -c -f "$SUDOERS_TMP" >/dev/null 2>&1; then
+    sudo install -m 0440 "$SUDOERS_TMP" /etc/sudoers.d/frank-radios
+    echo -e "${GREEN}Dash may switch Wi-Fi and Bluetooth (and nothing else)${NC}"
+else
+    echo -e "${RED}Generated sudoers file did not validate - not installing it.${NC}"
+    echo -e "${YELLOW}The Wi-Fi and Bluetooth switches will stay read-only.${NC}"
+fi
+rm -f "$SUDOERS_TMP"
+
 # Enable services
 sudo systemctl daemon-reload
 sudo systemctl enable frank-can.service

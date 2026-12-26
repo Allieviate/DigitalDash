@@ -195,6 +195,92 @@ def parse_bluetooth_devices(text: str) -> list[dict]:
     return devices
 
 
+#
+# ── Turning the radios on and off ────────────────────────────────────
+#
+# The only privileged thing in this module. It needs the sudoers
+# drop-in that install_openauto.sh writes, which permits exactly four
+# command lines and nothing else.
+#
+# The verb is never built from the request. A caller passes a bool and
+# that bool indexes a two-entry table whose values are the literals
+# "on" and "off", so there is no path by which anything from the
+# network becomes part of a command line. The same shape as
+# androidauto.py, where a request names an action that is looked up
+# rather than a unit that is run.
+#
+
+_RADIO_VERB = {True: "on", False: "off"}
+
+
+def _sudo() -> str:
+    """sudo, named absolutely, for the same PATH reason as everything else."""
+    if os.path.isfile("/usr/bin/sudo"):
+        return "/usr/bin/sudo"
+    return shutil.which("sudo") or "sudo"
+
+
+def _set_radio(binary: Optional[str], args: list[str], missing: str) -> dict:
+    """Run one privileged command and report plainly whether it took.
+
+    -n so sudo never prompts: if the drop-in is missing we want an
+    immediate, readable failure rather than a backend worker blocked
+    for ever on a password prompt nobody can answer.
+    """
+    if not binary:
+        return {"ok": False, "reason": missing}
+    try:
+        proc = subprocess.run(
+            [_sudo(), "-n", binary, *args],
+            capture_output=True,
+            text=True,
+            timeout=TIMEOUT_SECONDS,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "reason": "Timed out"}
+    except (subprocess.SubprocessError, OSError):
+        return {"ok": False, "reason": "Could not run the command"}
+
+    if proc.returncode == 0:
+        return {"ok": True, "reason": None}
+
+    # sudo exits 1 with a message on stderr when no rule matches. Say
+    # which thing is missing rather than printing raw sudo output at
+    # someone sitting in a car.
+    stderr = (proc.stderr or "").lower()
+    if "password" in stderr or "not allowed" in stderr or "sudoers" in stderr:
+        return {"ok": False, "reason": "Not permitted - the sudoers drop-in is missing"}
+    return {"ok": False, "reason": "The command failed"}
+
+
+def set_wifi_radio(on: bool) -> dict:
+    """Turn the Wi-Fi radio on or off."""
+    nmcli = _resolve(_NMCLI_CANDIDATES, "nmcli")
+    return _set_radio(
+        nmcli,
+        ["radio", "wifi", _RADIO_VERB[bool(on)]],
+        "NetworkManager not installed",
+    )
+
+
+def set_bluetooth_power(on: bool) -> dict:
+    """Power the Bluetooth adapter up or down.
+
+    bluetoothctl rather than rfkill, because `bluetoothctl show`
+    reports the Powered field that this sets. rfkill would block the
+    controller outright, and the status read would then come back as
+    "no adapter" rather than "powered off" - two different answers for
+    one action, which is how a dash starts contradicting itself.
+    """
+    btctl = _resolve(_BLUETOOTHCTL_CANDIDATES, "bluetoothctl")
+    return _set_radio(
+        btctl,
+        ["power", _RADIO_VERB[bool(on)]],
+        "BlueZ not installed",
+    )
+
+
 def wifi_status() -> dict:
     """What the Wi-Fi is doing, or why we cannot say."""
     nmcli = _resolve(_NMCLI_CANDIDATES, "nmcli")

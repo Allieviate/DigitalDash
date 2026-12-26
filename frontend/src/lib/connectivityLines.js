@@ -14,31 +14,32 @@
  *   - the radio is genuinely off         -> say off
  *   - the radio is on                    -> say what it is attached to
  *
- * Every line also carries "switch not wired yet" while the radio is
- * readable but not controllable. Reading the radio is wired; changing
- * it needs privileges and is a separate piece of work. Until then the
- * switch is inert, and a line that did not say so would leave an
- * inert control looking like a working one.
+ * The switch acts now: a readable radio is a switchable one, backed by
+ * a sudoers drop-in permitting exactly four command lines. When that
+ * drop-in is missing the POST comes back refused, and `error` carries
+ * the backend's reason so the row says why instead of silently
+ * snapping back - a switch that moves and then returns with no
+ * explanation is the worst of the three outcomes.
  */
 
-const NOT_WIRED = '\u2014 switch not wired yet';
-
-export function wifiLine(wifi) {
+export function wifiLine(wifi, error) {
+  if (error) return error;
   if (!wifi) return 'Cannot reach the backend';
   if (!wifi.available) return wifi.reason || 'Unavailable';
-  if (!wifi.radio) return `Radio off ${NOT_WIRED}`;
-  if (!wifi.network) return `On, not joined ${NOT_WIRED}`;
+  if (!wifi.radio) return 'Radio off';
+  if (!wifi.network) return 'On, not joined to a network';
   const signal = wifi.network.signal;
   const pct = Number.isFinite(signal) ? ` (${signal}%)` : '';
   return `On \u2014 ${wifi.network.ssid || 'hidden network'}${pct}`;
 }
 
-export function bluetoothLine(bt) {
+export function bluetoothLine(bt, error) {
+  if (error) return error;
   if (!bt) return 'Cannot reach the backend';
   if (!bt.available) return bt.reason || 'Unavailable';
-  if (!bt.powered) return `Powered off ${NOT_WIRED}`;
+  if (!bt.powered) return 'Powered off';
   const devices = bt.devices || [];
-  if (devices.length === 0) return `On, nothing connected ${NOT_WIRED}`;
+  if (devices.length === 0) return 'On, nothing connected';
   const first = devices[0].name || devices[0].address || 'a device';
   return devices.length === 1
     ? `On \u2014 ${first}`
@@ -58,4 +59,15 @@ export function wifiIsOn(wifi) {
 
 export function bluetoothIsOn(bt) {
   return Boolean(bt && bt.available && bt.powered);
+}
+
+/* Whether the switch may be moved at all.
+ *
+ * A radio we cannot read is one we must not pretend to control, so the
+ * row greys out and the line says why. A radio we CAN read is live,
+ * even if the sudoers drop-in turns out to be missing - that failure
+ * surfaces as a reason on the row when the POST is refused, which is
+ * more use than a control greyed out for a cause nobody can see. */
+export function radioIsControllable(status) {
+  return Boolean(status && status.available);
 }
