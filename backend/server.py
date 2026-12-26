@@ -372,6 +372,30 @@ async def get_system_bluetooth():
     return system_net.bluetooth_status()
 
 
+class RadioIn(BaseModel):
+    on: bool
+
+
+@api_router.post("/system/wifi/radio")
+async def set_system_wifi_radio(body: RadioIn, request: Request):
+    """Turn the Wi-Fi radio on or off.
+
+    Loopback-only, like every other POST here. The backend answers on
+    the LAN because that is how the panel reaches it, so without this
+    anything on the network could switch off the Wi-Fi of a car it does
+    not own - and, once joining is wired, do rather more than that.
+    """
+    require_loopback(request)
+    return system_net.set_wifi_radio(body.on)
+
+
+@api_router.post("/system/bluetooth/power")
+async def set_system_bluetooth_power(body: RadioIn, request: Request):
+    """Power the Bluetooth adapter up or down. Loopback-only."""
+    require_loopback(request)
+    return system_net.set_bluetooth_power(body.on)
+
+
 @api_router.get("/signal-sources")
 async def get_signal_sources():
     """Where each signal will really come from once the car is running.

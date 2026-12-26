@@ -3,7 +3,7 @@ import { Wifi, Bluetooth, Volume2 } from 'lucide-react';
 import { useSettings } from '../../contexts/SettingsContext';
 import { controlIsLit } from '../../lib/receiving';
 import {
-  wifiLine, bluetoothLine, wifiIsOn, bluetoothIsOn,
+  wifiLine, bluetoothLine, wifiIsOn, bluetoothIsOn, radioIsControllable,
 } from '../../lib/connectivityLines';
 
 import { API_URL } from '../../apiUrl';
@@ -243,6 +243,9 @@ export default function ConnectivityTab() {
    * difference. */
   const [wifi, setWifi] = useState(null);
   const [bt, setBt] = useState(null);
+  const [wifiError, setWifiError] = useState(null);
+  const [btError, setBtError] = useState(null);
+  const [busy, setBusy] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -265,6 +268,39 @@ export default function ConnectivityTab() {
     return () => { cancelled = true; clearInterval(id); };
   }, []);
 
+  /* Switching a radio. The POST is loopback-only at the backend and
+   * needs the sudoers drop-in; when that is missing it comes back
+   * refused and the reason goes on the row, rather than the switch
+   * snapping back with no explanation.
+   *
+   * Re-read rather than assume. The switch shows what the radio is
+   * doing, not what we asked it to do - an optimistic flip would be
+   * the same stored-value lie these rows were built to replace. */
+  const toggleRadio = async (which, next) => {
+    const path = which === 'wifi' ? '/api/system/wifi/radio' : '/api/system/bluetooth/power';
+    const setError = which === 'wifi' ? setWifiError : setBtError;
+    const setState = which === 'wifi' ? setWifi : setBt;
+    const statusPath = which === 'wifi' ? '/api/system/wifi' : '/api/system/bluetooth';
+
+    setBusy(which);
+    setError(null);
+    try {
+      const res = await fetch(`${API_URL}${path}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ on: next }),
+      });
+      const data = await res.json();
+      if (!data.ok) setError(data.reason || 'Could not switch the radio');
+      const fresh = await fetch(`${API_URL}${statusPath}`).then((r) => r.json());
+      setState(fresh);
+    } catch {
+      setError('Cannot reach the backend');
+    } finally {
+      setBusy(null);
+    }
+  };
+
   return (
     <div style={{ maxWidth: 600 }}>
 
@@ -274,22 +310,22 @@ export default function ConnectivityTab() {
         <ToggleRow
           icon={Wifi}
           label="Wi-Fi"
-          unavailable
-          unavailableReason={wifiLine(wifi)}
-          sublabel={null}
+          unavailable={!radioIsControllable(wifi) || busy === 'wifi'}
+          unavailableReason={wifiLine(wifi, wifiError)}
+          sublabel={wifiLine(wifi, wifiError)}
           enabled={wifiIsOn(wifi)}
-          onChange={() => {}}
+          onChange={(next) => toggleRadio('wifi', next)}
           accentColor="#2563EB"
           glowColor="rgba(37,99,235,0.5)"
         />
         <ToggleRow
           icon={Bluetooth}
           label="Bluetooth"
-          unavailable
-          unavailableReason={bluetoothLine(bt)}
-          sublabel={null}
+          unavailable={!radioIsControllable(bt) || busy === 'bluetooth'}
+          unavailableReason={bluetoothLine(bt, btError)}
+          sublabel={bluetoothLine(bt, btError)}
           enabled={bluetoothIsOn(bt)}
-          onChange={() => {}}
+          onChange={(next) => toggleRadio('bluetooth', next)}
           accentColor="#7C3AED"
           glowColor="rgba(124,58,237,0.5)"
           last
