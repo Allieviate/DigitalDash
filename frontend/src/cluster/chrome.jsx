@@ -7,6 +7,7 @@ import {
   LAMP_BAND, lampSlotX, ecuLabelAnchor,
 } from './geometry';
 import { ecuLinkLabel } from './ecuLink';
+import { ISO_LAMP_ICONS, ISO_VIEWBOX } from './isoIcons';
 
 /* Shared across every layout. Nothing here knows which layout it is
  * in, which is the point: a profile rearranges instruments, it does
@@ -209,12 +210,44 @@ export const LAMP_SIZE = 56;
 const LAMP_BOX = 30;
 
 export const Lamp = ({ x, y, icon, color, size = LAMP_SIZE }) => {
-  const draw = ICONS[icon] || ICONS.mil;
+  /* ISO 7000 first.
+   *
+   * These are painted in currentColor, so the colour is set once here
+   * as a CSS property and every shape inside inherits it. No stroke or
+   * fill is imposed on them, because an ISO symbol already knows which
+   * of its parts are filled and which are outlined - and forcing
+   * fill="none" over the top is exactly what reduced the old
+   * hand-drawn check-engine icon to a blob at panel size.
+   *
+   * The fallback below is no longer `|| ICONS.mil`. Nothing was
+   * relying on it - every catalogue key does resolve - but a fallback
+   * that silently swaps one telltale's picture for another's is a bad
+   * thing to leave armed. If an icon ever goes missing, a gap on the
+   * band is visibly wrong; an engine symbol sitting where the brake
+   * warning should be is not. Drawing nothing fails loudly.
+   */
+  const Iso = ISO_LAMP_ICONS[icon];
+  if (Iso) {
+    const k = size / ISO_VIEWBOX;
+    return (
+      <g
+        transform={`translate(${x},${y}) scale(${k}) translate(${-ISO_VIEWBOX / 2},${-ISO_VIEWBOX / 2})`}
+        style={{ color }}
+        data-testid={`lamp-${icon}`}
+      >
+        <Iso />
+      </g>
+    );
+  }
+
+  const draw = ICONS[icon];
+  if (!draw) return null;
   const k = size / LAMP_BOX;
   return (
     <g transform={`translate(${x},${y}) scale(${k}) translate(-15,-11)`}
       stroke={color} fill="none"
-      strokeWidth="2.8" strokeLinejoin="round" strokeLinecap="round">
+      strokeWidth="2.8" strokeLinejoin="round" strokeLinecap="round"
+      data-testid={`lamp-${icon}`}>
       {draw(color)}
     </g>
   );
