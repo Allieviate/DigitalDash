@@ -398,6 +398,44 @@ else
 fi
 rm -f "$SUDOERS_TMP"
 
+# ── Let the dash join Wi-Fi networks, and nothing else ──
+#
+# Joining takes an SSID and a password, both arbitrary strings. A
+# sudoers rule for that would need a wildcard, and sudo's wildcard
+# matching is exactly where these drop-ins turn into holes.
+#
+# NetworkManager does not authorise through sudo anyway - it uses
+# polkit. So this grants this one user two specific NetworkManager
+# actions by name: bringing a connection up or down, and saving a
+# system connection. Nothing else, and no wildcard anywhere.
+#
+# The backend runs as a systemd service rather than in a desktop
+# session, so NetworkManager's default "allow active local sessions"
+# does not cover it. Hence a rule rather than group membership alone.
+POLKIT_RULES_DIR=/etc/polkit-1/rules.d
+if [ -d "$POLKIT_RULES_DIR" ]; then
+    sudo tee "$POLKIT_RULES_DIR/50-frank-network.rules" > /dev/null <<POLKITEOF
+// Installed by FRANK setup_pi.sh. Lets the dashboard's Connectivity
+// page join and forget Wi-Fi networks. Nothing else is granted.
+polkit.addRule(function(action, subject) {
+    if (subject.user == "$RUN_USER" &&
+        (action.id == "org.freedesktop.NetworkManager.network-control" ||
+         action.id == "org.freedesktop.NetworkManager.settings.modify.system")) {
+        return polkit.Result.YES;
+    }
+});
+POLKITEOF
+    sudo chmod 0644 "$POLKIT_RULES_DIR/50-frank-network.rules"
+    echo -e "${GREEN}Dash may join Wi-Fi networks (and nothing else)${NC}"
+else
+    echo -e "${YELLOW}No $POLKIT_RULES_DIR - skipping the Wi-Fi join rule.${NC}"
+    echo -e "${YELLOW}Scanning will work; joining a network will say 'Not permitted'.${NC}"
+fi
+
+# netdev as well. Harmless on its own, and some NetworkManager
+# operations check it before falling through to polkit.
+sudo usermod -aG netdev "$RUN_USER" 2>/dev/null || true
+
 # Enable services
 sudo systemctl daemon-reload
 sudo systemctl enable frank-can.service
