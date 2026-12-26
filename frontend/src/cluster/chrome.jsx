@@ -1,9 +1,12 @@
 import React, { useLayoutEffect, useMemo, useRef } from 'react';
 import { COLORS, FONT_UI, FONT_NUM, SEVERITY } from './theme';
 import { useSettingsSelector } from '../contexts/SettingsContext';
+import { useSourceStatus } from '../contexts/VehicleDataContext';
 import {
   SHIFT, shiftSegments, edgeGaugeMarks, EDGE_GAUGES,
+  LAMP_BAND, lampSlotX, ecuLabelAnchor,
 } from './geometry';
+import { ecuLinkLabel } from './ecuLink';
 
 /* Shared across every layout. Nothing here knows which layout it is
  * in, which is the point: a profile rearranges instruments, it does
@@ -234,8 +237,23 @@ export const Lamp = ({ x, y, icon, color, size = LAMP_SIZE }) => {
 /* A lamp plus its optional border. Separate from Lamp so the band is
  * the only thing that knows about the setting, and Lamp stays a pure
  * icon that other layouts can use without inheriting a border. */
-const LAMP_SLOT_W = 64;
-const LAMP_SLOT_H = 44;
+/* Slot size and spacing come from geometry.js, so the label's position
+ * and the lamps' positions are derived from one set of numbers. The
+ * one thing this project keeps relearning is that a number written
+ * down twice drifts: the coolant threshold, the shift points and the
+ * telltale borders each disagreed with themselves before anyone
+ * noticed. */
+const { slotW: LAMP_SLOT_W, slotH: LAMP_SLOT_H } = LAMP_BAND;
+
+/* The ECU link label's tone, in the band's own palette. STALE takes
+ * the same amber as the lamp rather than a red of its own: a label
+ * shouting louder than the telltale above it would be two different
+ * answers to one question. */
+const TONE_COLOR = {
+  live: SEVERITY.active,
+  sim: SEVERITY.caution,
+  warn: SEVERITY.caution,
+};
 
 const LampSlot = ({ x, y, icon, color, border }) => (
   <g>
@@ -261,8 +279,15 @@ export const LampBand = ({ y = 34, states }) => {
   // the band still reads as a row of dark slots rather than becoming a
   // row of boxes competing with the lamps that are actually lit.
   const showBorders = useSettingsSelector((st) => Boolean(st.mil_borders));
+  const ecuLabel = ecuLinkLabel(useSourceStatus());
   const left = LAMP_CATALOGUE.slice(0, 4);
   const right = LAMP_CATALOGUE.slice(4);
+  /* Derived from the lamp's own position in the band, so the label
+   * cannot drift away from the lamp it describes. null if the ECU
+   * link lamp is not in this half, in which case nothing is drawn -
+   * a label floating under some other lamp would be worse than none. */
+  const ecuIdx = right.findIndex((l) => l.id === 'ecu_link');
+  const ecuAnchor = ecuIdx >= 0 ? ecuLabelAnchor(y, ecuIdx) : null;
   const colorFor = (lamp) => {
     const st = states[lamp.id];
     if (!st || st === 'off' || st === 'unavailable') return COLORS.lampOff;
@@ -271,16 +296,48 @@ export const LampBand = ({ y = 34, states }) => {
   return (
     <g>
       {left.map((l, i) => (
-        <LampSlot key={l.id} x={44 + i * 88} y={y} icon={l.icon}
+        <LampSlot key={l.id} x={lampSlotX('left', i)} y={y} icon={l.icon}
           color={colorFor(l)} border={showBorders} />
       ))}
       {right.map((l, i) => (
-        <LampSlot key={l.id} x={1476 + i * 88} y={y} icon={l.icon}
+        <LampSlot key={l.id} x={lampSlotX('right', i)} y={y} icon={l.icon}
           color={colorFor(l)} border={showBorders} />
       ))}
-      {states.ecu_link === 'sim' && (
-        <text x={1790} y={y + 6} fontFamily={FONT_UI} fontSize="18" fontWeight="500"
-          letterSpacing="2" fill={COLORS.amber}>SIM</text>
+      {/* What the ECU link is actually doing, in words, under its own
+          lamp.
+
+          It used to be the word SIM alone, anchored at x=1790 - just
+          right of this lamp's slot, which ends at 1772, and straight
+          on top of the Android Auto button whose mark spans 1784 to
+          1824. The two overlapped by about forty pixels. Nothing
+          caught it because it needs simulated data AND Android Auto
+          holding the screen at the same time: a bench state, never a
+          driving one.
+
+          Centred under the lamp instead, derived from the lamp's own
+          index rather than a second hardcoded 1740, so reordering the
+          catalogue moves the label with the lamp it belongs to. This
+          project has been bitten three times by a constant written
+          down twice.
+
+          And it says LIVE now, not just SIM. A dark lamp means
+          healthy, so a live link and a lamp nobody wired looked
+          identical; naming the live case is the other half of the
+          same honesty. */}
+      {ecuLabel && ecuAnchor && (
+        <text
+          x={ecuAnchor.x}
+          y={ecuAnchor.y}
+          textAnchor="middle"
+          fontFamily={FONT_UI}
+          fontSize="14"
+          fontWeight="500"
+          letterSpacing="1.5"
+          fill={TONE_COLOR[ecuLabel.tone] || COLORS.amber}
+          data-testid="ecu-link-label"
+        >
+          {ecuLabel.text}
+        </text>
       )}
     </g>
   );
@@ -531,6 +588,12 @@ export const LowerZone = ({ children }) => {
  * 64px is about 9.7mm, which is a finger, and that was already right.
  */
 export const PANEL_ICON_SIZE = 40;
+
+/* The touch target for both panel controls: 64px is about 9.7mm on
+ * this panel, which is a finger. Named once because it was written
+ * out four times across the two buttons, and because the ECU link
+ * label's placement test needs to prove it clears these boxes. */
+export const PANEL_HIT = 64;
 const COG_BOX = 25;          // the cog as originally drawn, corner to corner
 
 /* The Android Auto mark, from the asset Mashumxro supplied.
@@ -574,6 +637,20 @@ const AndroidAutoMark = ({ size }) => {
  * same 64px hit area: about 9.7mm on this panel, which is a finger.
  * The mark is roughly 4mm, which is not.
  */
+/* Enter and Space activate a focused panel control, the way a real
+ * button would.
+ *
+ * preventDefault on Space because the default is to scroll, and the
+ * kiosk has nowhere to scroll to - it would do nothing visible here
+ * and be wrong the moment anything did overflow. Shared by both panel
+ * controls rather than written twice, so they cannot drift apart.
+ */
+export const panelKeyActivate = (onOpen) => (e) => {
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  e.preventDefault();
+  if (onOpen) onOpen();
+};
+
 export const AndroidAutoButton = ({ x = 1804, y = 28, size = PANEL_ICON_SIZE,
   visible, onOpen }) => {
   if (!visible) return null;
@@ -583,13 +660,17 @@ export const AndroidAutoButton = ({ x = 1804, y = 28, size = PANEL_ICON_SIZE,
         <AndroidAutoMark size={size} />
       </g>
       <rect
-        x={x - 32}
-        y={y - 32}
-        width="64"
-        height="64"
+        x={x - PANEL_HIT / 2}
+        y={y - PANEL_HIT / 2}
+        width={PANEL_HIT}
+        height={PANEL_HIT}
         fill="transparent"
         style={{ cursor: 'pointer' }}
         onClick={onOpen}
+        onKeyDown={panelKeyActivate(onOpen)}
+        tabIndex={0}
+        role="button"
+        aria-label="Back to Android Auto"
         data-testid="android-auto-button"
       />
     </g>
@@ -624,15 +705,29 @@ export const SettingsCog = ({ x = 1876, y = 28, size = PANEL_ICON_SIZE, onOpen }
       </g>
 
       {/* Hit area last, so it sits above the artwork. fill="transparent"
-        * rather than "none" - none is invisible to pointer events. */}
+        * rather than "none" - none is invisible to pointer events.
+        *
+        * Focusable, because this is the only way into the settings
+        * panel and until now the only way to reach it was a pointer.
+        * There was not one tabIndex or key handler in the app: a dead
+        * digitizer in the car meant locked out of settings entirely,
+        * with no URL to get in either - ?cluster= rescues you from a
+        * broken layout, nothing rescued you from a broken touchscreen.
+        * A keyboard is already plugged into the Pi for exactly this
+        * kind of situation, so it may as well reach the one control
+        * that matters. */}
       <rect
-        x={x - 32}
-        y={y - 32}
-        width="64"
-        height="64"
+        x={x - PANEL_HIT / 2}
+        y={y - PANEL_HIT / 2}
+        width={PANEL_HIT}
+        height={PANEL_HIT}
         fill="transparent"
         style={{ cursor: 'pointer' }}
         onClick={onOpen}
+        onKeyDown={panelKeyActivate(onOpen)}
+        tabIndex={0}
+        role="button"
+        aria-label="Open settings"
         data-testid="settings-cog"
       />
     </g>

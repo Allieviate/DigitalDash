@@ -2,6 +2,13 @@ import {
   useSignalAvailability, useVehicleSignal, useSourceStatus, AVAILABILITY,
 } from '../contexts/VehicleDataContext';
 import { LAMP_CATALOGUE } from './chrome';
+import { ecuLinkState } from './ecuLink';
+
+/* Re-exported so the existing importers and tests keep their path.
+ * The function itself moved to ./ecuLink, which imports nothing, so
+ * that chrome.jsx can draw the matching label without importing this
+ * module and closing a cycle back through LAMP_CATALOGUE. */
+export { ecuLinkState };
 
 /**
  * Resolve every lamp in the catalogue to one of four states.
@@ -21,39 +28,6 @@ import { LAMP_CATALOGUE } from './chrome';
  * reports whether the ECU is heard at all, and with the link down
  * every other lamp's state is unknown rather than clear.
  */
-/**
- * What the ECU-link telltale should show, from the source status.
- *
- * Pure and exported so the three outcomes can be pinned, which is how
- * this was found: it read `status.mode`, but `status` is the whole
- * /api/source-status payload - { source, fresh, age_seconds,
- * sequence } - and the mode lives at `status.source.mode`.
- *
- * So `mode` was always undefined, every branch fell through to 'off',
- * and the lamp was dark while the simulator drove the gauges and dark
- * again when CAN went quiet. The amber SIM text in LampBand, which
- * renders on `ecu_link === 'sim'`, could never appear at all.
- *
- * availabilityOf in VehicleDataContext reads `source.mode` correctly,
- * which is what made the discrepancy provable without a car. Wrong
- * since this hook was introduced in #78.
- */
-export function ecuLinkState(status) {
-  // No status, or a status carrying no source, both mean the same
-  // thing: we have not been told what is feeding the dash. Dark means
-  // healthy on this lamp, and claiming healthy from no information is
-  // the one thing this project does not do.
-  //
-  // The second half of that test is not hypothetical - a payload with
-  // the mode at the top level is exactly the shape the old code
-  // assumed, so anything still producing it must not read as fine.
-  if (!status || !status.source) return 'on';
-  const mode = status.source.mode;
-  if (mode === 'simulation') return 'sim';
-  if (mode === 'stale') return 'on';           // latched, then lost
-  return 'off';
-}
-
 export const useLampStates = () => {
   const status = useSourceStatus();
 

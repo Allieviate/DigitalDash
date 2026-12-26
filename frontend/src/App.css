@@ -46,6 +46,22 @@ html, body {
   transform-origin: center center;
 }
 
+/* Keyboard focus on the panel controls.
+ *
+ * The settings cog is the only route into the settings panel, so a
+ * keyboard has to be able to reach it - and a focus ring you cannot
+ * see is not a route. 3px rather than the browser default 1px because
+ * these controls sit inside the dimming group: at a night brightness
+ * the ring is multiplied down with the rest of the cluster, so it has
+ * to start thick enough to survive that.
+ *
+ * :focus-visible, not :focus - a pointer tap should not leave a ring
+ * sitting on the cluster afterwards. */
+.dash-canvas rect[role='button']:focus-visible {
+  outline: 3px solid #ffffff;
+  outline-offset: 2px;
+}
+
 /* App container */
 .App {
   width: 100%;
