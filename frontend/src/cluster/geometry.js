@@ -235,3 +235,39 @@ export const ECO_LOAD_MAX = 150000;
  */
 export const isEconomical = (rpm, mapKpa) =>
   Number.isFinite(rpm) && Number.isFinite(mapKpa) && rpm * mapKpa < ECO_LOAD_MAX;
+
+/* ---------------------------------------------------------------- */
+
+/* The warning lamp band, and the row beneath it.
+ *
+ * Here rather than in chrome.jsx because these numbers have to be
+ * checkable without rendering anything. The ECU link label used to sit
+ * at a hardcoded x=1790, immediately right of its lamp - and straight
+ * on top of the Android Auto button, whose mark spans 1784 to 1824.
+ * They overlapped by about forty pixels and nothing caught it, because
+ * the collision needs simulated data and Android Auto holding the
+ * screen at once: a state you only reach on the bench.
+ *
+ * labelDy puts the label on its own row, clear of the lamp slot AND
+ * clear of the panel buttons' hit boxes. That is the property worth
+ * pinning: not that the label is at some particular x, but that it
+ * shares no row with the controls it used to collide with.
+ */
+export const LAMP_BAND = {
+  leftX0: 44,
+  rightX0: 1476,
+  pitch: 88,
+  slotW: 64,
+  slotH: 44,
+  labelDy: 38,
+};
+
+/** Centre x of the i-th slot in a half of the band. */
+export const lampSlotX = (half, i) =>
+  (half === 'left' ? LAMP_BAND.leftX0 : LAMP_BAND.rightX0) + i * LAMP_BAND.pitch;
+
+/** Where the ECU link label sits: centred under its own lamp. */
+export const ecuLabelAnchor = (bandY, rightIndex) => ({
+  x: lampSlotX('right', rightIndex),
+  y: bandY + LAMP_BAND.labelDy,
+});
