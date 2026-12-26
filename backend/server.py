@@ -396,6 +396,56 @@ async def set_system_bluetooth_power(body: RadioIn, request: Request):
     return system_net.set_bluetooth_power(body.on)
 
 
+class DeviceIn(BaseModel):
+    address: str
+
+
+@api_router.post("/system/bluetooth/discoverable")
+async def set_system_discoverable(body: RadioIn, request: Request):
+    """Advertise the adapter so a phone can find it. Loopback-only.
+
+    BlueZ stops advertising on its own after three minutes, and the
+    answer says how long so the tab can show it. A car's computer that
+    advertises itself for ever is a standing invitation, and an expiry
+    nobody has to remember beats a switch someone must tap back.
+    """
+    require_loopback(request)
+    return system_net.set_discoverable(body.on)
+
+
+@api_router.post("/system/bluetooth/pairable")
+async def set_system_pairable(body: RadioIn, request: Request):
+    """Accept pairing requests, or stop. Loopback-only."""
+    require_loopback(request)
+    return system_net.set_pairable(body.on)
+
+
+@api_router.get("/system/bluetooth/devices")
+async def get_system_bluetooth_devices():
+    """Every device the adapter knows, with its flags."""
+    return system_net.paired_devices()
+
+
+@api_router.post("/system/bluetooth/trust")
+async def trust_system_bluetooth_device(body: DeviceIn, request: Request):
+    """Let a device reconnect on its own. Loopback-only.
+
+    The address is the first thing in this area that comes from a
+    request rather than from a table, and system_net refuses anything
+    that is not six colon-separated hex pairs before it runs anything
+    at all.
+    """
+    require_loopback(request)
+    return system_net.trust_device(body.address)
+
+
+@api_router.post("/system/bluetooth/forget")
+async def forget_system_bluetooth_device(body: DeviceIn, request: Request):
+    """Remove a pairing entirely. Loopback-only."""
+    require_loopback(request)
+    return system_net.forget_device(body.address)
+
+
 @api_router.get("/signal-sources")
 async def get_signal_sources():
     """Where each signal will really come from once the car is running.

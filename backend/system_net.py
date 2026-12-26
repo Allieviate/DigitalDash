@@ -31,6 +31,7 @@ path, and they are a separate piece of work with a separate review.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 from typing import Optional
@@ -279,6 +280,168 @@ def set_bluetooth_power(on: bool) -> dict:
         ["power", _RADIO_VERB[bool(on)]],
         "BlueZ not installed",
     )
+
+
+#
+# ── Pairing ──────────────────────────────────────────────────────────
+#
+# This is the first place in the module where something from a request
+# reaches a command line: trusting or forgetting a device needs that
+# device's address. Everything above takes a bool and looks a literal
+# up in a table, which is why none of it needed validating.
+#
+# So an address is checked against a strict pattern before it goes
+# anywhere near argv, and anything that is not exactly twelve hex
+# digits in six colon-separated pairs is refused without running
+# anything at all. Not sanitised, not escaped - refused. There is no
+# legitimate address this rejects.
+#
+# Deliberately NOT sudo. A sudoers rule for these would need a
+# wildcard - "bluetoothctl trust *" - and sudo's wildcard matching is
+# the classic way these drop-ins turn into a hole, because in some
+# configurations * spans spaces and a second command rides in behind
+# the first. BlueZ lets the `bluetooth` group manage the adapter over
+# D-Bus, so the right answer is group membership, not a wildcard. If
+# the backend user is not in that group these calls fail and say so.
+#
+
+# \A and \Z, not ^ and $.
+#
+# In Python, $ matches at the end of the string OR just before a
+# trailing newline, so "AA:BB:CC:DD:EE:FF\n" satisfies ^...$ and would
+# have been accepted as an address. It is a list that goes to
+# subprocess rather than a shell string, so that newline could not
+# have started a second command here - but it would have travelled
+# into anything that later logged it, wrote it to a config or handed
+# it to something line-oriented, and "the next layer happens to be
+# safe" is not a reason to let a malformed value through. \Z has no
+# such exception. Caught by its own test.
+_MAC_RE = re.compile(r"\A(?:[0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}\Z")
+
+# Discoverable is left to BlueZ's own DiscoverableTimeout, which is
+# three minutes by default. A car's computer that advertises itself
+# for ever is a standing invitation, and an expiry nobody has to
+# remember to switch off is worth more than one that depends on a
+# driver tapping a switch back.
+DISCOVERABLE_SECONDS = 180
+
+
+def is_valid_mac(value: str) -> bool:
+    """Six colon-separated hex pairs, and nothing else."""
+    return bool(isinstance(value, str) and _MAC_RE.match(value))
+
+
+def parse_device_info(text: str) -> dict:
+    """Pull the flags out of `bluetoothctl info <mac>`.
+
+    Absent keys stay None, not False: a device whose Trusted line did
+    not come back is not a device we know to be untrusted.
+    """
+    out: dict = {"name": None, "paired": None, "trusted": None, "connected": None}
+    if text is None:
+        return out
+    for line in text.splitlines():
+        if ":" not in line:
+            continue
+        key, _, value = line.partition(":")
+        key = key.strip().lower()
+        value = value.strip()
+        if key == "name":
+            out["name"] = value or None
+        elif key in ("paired", "trusted", "connected"):
+            out[key] = value.lower() == "yes"
+    return out
+
+
+def _btctl(*args: str) -> Optional[str]:
+    btctl = _resolve(_BLUETOOTHCTL_CANDIDATES, "bluetoothctl")
+    if not btctl:
+        return None
+    return _run([btctl, *args])
+
+
+def set_discoverable(on: bool) -> dict:
+    """Advertise the adapter, or stop.
+
+    Returns how long it will last so the tab can say so rather than
+    leaving the driver to guess whether it is still advertising.
+    """
+    btctl = _resolve(_BLUETOOTHCTL_CANDIDATES, "bluetoothctl")
+    if not btctl:
+        return {"ok": False, "reason": "BlueZ not installed", "seconds": None}
+    out = _run([btctl, "discoverable", _RADIO_VERB[bool(on)]])
+    if out is None:
+        return {"ok": False, "reason": "Could not change discoverability", "seconds": None}
+    return {
+        "ok": True,
+        "reason": None,
+        "seconds": DISCOVERABLE_SECONDS if on else None,
+    }
+
+
+def set_pairable(on: bool) -> dict:
+    """Accept pairing requests, or stop."""
+    btctl = _resolve(_BLUETOOTHCTL_CANDIDATES, "bluetoothctl")
+    if not btctl:
+        return {"ok": False, "reason": "BlueZ not installed"}
+    out = _run([btctl, "pairable", _RADIO_VERB[bool(on)]])
+    if out is None:
+        return {"ok": False, "reason": "Could not change pairability"}
+    return {"ok": True, "reason": None}
+
+
+def paired_devices() -> dict:
+    """Every device the adapter knows, with its flags."""
+    btctl = _resolve(_BLUETOOTHCTL_CANDIDATES, "bluetoothctl")
+    if not btctl:
+        return {"available": False, "reason": "BlueZ not installed", "devices": []}
+
+    listing = _run([btctl, "devices", "Paired"])
+    if listing is None:
+        return {
+            "available": False,
+            "reason": "Could not list paired devices",
+            "devices": [],
+        }
+
+    devices = []
+    for entry in parse_bluetooth_devices(listing):
+        address = entry["address"]
+        if not is_valid_mac(address):
+            # Came from bluetoothctl rather than a request, but it is
+            # about to become an argument, and the rule is the rule.
+            continue
+        info = parse_device_info(_run([btctl, "info", address]))
+        devices.append({
+            "address": address,
+            "name": info["name"] or entry["name"],
+            "trusted": info["trusted"],
+            "connected": info["connected"],
+        })
+    return {"available": True, "reason": None, "devices": devices}
+
+
+def _device_action(verb: str, address: str) -> dict:
+    """Run one address-taking verb, refusing anything that is not an address."""
+    if not is_valid_mac(address):
+        return {"ok": False, "reason": "Not a Bluetooth address"}
+    btctl = _resolve(_BLUETOOTHCTL_CANDIDATES, "bluetoothctl")
+    if not btctl:
+        return {"ok": False, "reason": "BlueZ not installed"}
+    out = _run([btctl, verb, address])
+    if out is None:
+        return {"ok": False, "reason": "The command failed"}
+    return {"ok": True, "reason": None}
+
+
+def trust_device(address: str) -> dict:
+    """Let this device reconnect on its own."""
+    return _device_action("trust", address)
+
+
+def forget_device(address: str) -> dict:
+    """Remove the pairing entirely."""
+    return _device_action("remove", address)
 
 
 def wifi_status() -> dict:
