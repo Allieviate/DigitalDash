@@ -444,6 +444,160 @@ def forget_device(address: str) -> dict:
     return _device_action("remove", address)
 
 
+#
+# ── Joining a network ────────────────────────────────────────────────
+#
+# An SSID and a password, both arbitrary strings from the browser.
+# A MAC address can be validated against a pattern; these cannot -
+# "my network; rm -rf /" is a legal SSID, and a password may contain
+# anything at all. So the defence is not validation, it is that these
+# only ever travel as separate elements of an argv list. subprocess
+# with a list never involves a shell, so a semicolon in an SSID is
+# just a character in an SSID. There is no shell=True anywhere in this
+# module and a test asserts the argv stays a list.
+#
+# Not sudo, for the same reason as pairing: a rule would need a
+# wildcard and sudo's wildcard matching is where these drop-ins turn
+# into holes. NetworkManager authorises through polkit, so setup_pi.sh
+# installs a rule granting this user the two specific NetworkManager
+# actions and nothing else.
+#
+# The password is never logged, never echoed back, and never stored by
+# us - NetworkManager keeps it, which is its job. The answer from a
+# join is ok or not ok, with a reason that names no secret.
+#
+
+_WIFI_SECURITY_NONE = ("", "--", "none")
+
+
+def parse_scan(text: str) -> list[dict]:
+    """`nmcli -t -f IN-USE,SSID,SIGNAL,SECURITY device wifi list`.
+
+    Strongest signal first, one entry per SSID. A phone hotspot and a
+    home router both commonly advertise on two bands, and a list that
+    shows the same name twice invites the driver to wonder which one
+    is the real one.
+    """
+    if text is None:
+        return []
+
+    best: dict[str, dict] = {}
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        parts = split_terse(line)
+        if len(parts) < 2:
+            continue
+        ssid = parts[1]
+        if not ssid:
+            continue                      # hidden network; nothing to tap
+        try:
+            signal = int(parts[2]) if len(parts) > 2 else None
+        except (TypeError, ValueError):
+            signal = None
+        security = (parts[3] if len(parts) > 3 else "") or ""
+        entry = {
+            "ssid": ssid,
+            "signal": signal,
+            "secured": security.strip().lower() not in _WIFI_SECURITY_NONE,
+            "active": parts[0].strip() in ("*", "yes"),
+        }
+        kept = best.get(ssid)
+        if kept is None or (signal or -1) > (kept["signal"] or -1):
+            best[ssid] = entry
+        elif entry["active"]:
+            kept["active"] = True
+
+    return sorted(best.values(), key=lambda e: (e["signal"] or -1), reverse=True)
+
+
+def scan_networks() -> dict:
+    """Wi-Fi networks in range."""
+    nmcli = _resolve(_NMCLI_CANDIDATES, "nmcli")
+    if not nmcli:
+        return {"available": False, "reason": "NetworkManager not installed", "networks": []}
+    out = _run([nmcli, "-t", "-f", "IN-USE,SSID,SIGNAL,SECURITY", "device", "wifi", "list"])
+    if out is None:
+        return {"available": False, "reason": "Could not scan", "networks": []}
+    return {"available": True, "reason": None, "networks": parse_scan(out)}
+
+
+def join_network(ssid: str, password: Optional[str] = None) -> dict:
+    """Join a network. The password is never logged or returned."""
+    if not isinstance(ssid, str) or not ssid.strip():
+        return {"ok": False, "reason": "No network name"}
+
+    nmcli = _resolve(_NMCLI_CANDIDATES, "nmcli")
+    if not nmcli:
+        return {"ok": False, "reason": "NetworkManager not installed"}
+
+    argv = [nmcli, "device", "wifi", "connect", ssid]
+    if password:
+        argv += ["password", password]
+
+    try:
+        proc = subprocess.run(
+            argv,
+            capture_output=True,
+            text=True,
+            # Joining is slower than reading: association, DHCP, and a
+            # wrong password often fails only on timeout.
+            timeout=45,
+            check=False,
+        )
+    except subprocess.TimeoutExpired:
+        return {"ok": False, "reason": "Timed out joining"}
+    except (subprocess.SubprocessError, OSError):
+        return {"ok": False, "reason": "Could not run the command"}
+
+    if proc.returncode == 0:
+        return {"ok": True, "reason": None}
+
+    # nmcli's stderr can quote the connection name but never the key.
+    # Even so this maps to fixed phrases rather than passing the text
+    # through, so nothing unexpected reaches a screen in a car.
+    stderr = (proc.stderr or "").lower()
+    if "secrets were required" in stderr or "no secrets" in stderr:
+        reason = "Wrong password"
+    elif "not authorized" in stderr or "not authorised" in stderr or "permission" in stderr:
+        reason = "Not permitted - the polkit rule is missing"
+    elif "no network with ssid" in stderr or "not found" in stderr:
+        reason = "Network not found"
+    else:
+        reason = "Could not join"
+    return {"ok": False, "reason": reason}
+
+
+def saved_networks() -> dict:
+    """Networks NetworkManager already knows."""
+    nmcli = _resolve(_NMCLI_CANDIDATES, "nmcli")
+    if not nmcli:
+        return {"available": False, "reason": "NetworkManager not installed", "networks": []}
+    out = _run([nmcli, "-t", "-f", "NAME,TYPE", "connection", "show"])
+    if out is None:
+        return {"available": False, "reason": "Could not list saved networks", "networks": []}
+
+    names = []
+    for line in out.splitlines():
+        parts = split_terse(line)
+        if len(parts) >= 2 and parts[1].endswith("wireless"):
+            names.append(parts[0])
+    return {"available": True, "reason": None, "networks": names}
+
+
+def forget_network(name: str) -> dict:
+    """Delete a saved network."""
+    if not isinstance(name, str) or not name.strip():
+        return {"ok": False, "reason": "No network name"}
+    nmcli = _resolve(_NMCLI_CANDIDATES, "nmcli")
+    if not nmcli:
+        return {"ok": False, "reason": "NetworkManager not installed"}
+    out = _run([nmcli, "connection", "delete", name])
+    if out is None:
+        return {"ok": False, "reason": "Could not forget that network"}
+    return {"ok": True, "reason": None}
+
+
 def wifi_status() -> dict:
     """What the Wi-Fi is doing, or why we cannot say."""
     nmcli = _resolve(_NMCLI_CANDIDATES, "nmcli")

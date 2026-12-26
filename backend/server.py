@@ -446,6 +446,46 @@ async def forget_system_bluetooth_device(body: DeviceIn, request: Request):
     return system_net.forget_device(body.address)
 
 
+class JoinIn(BaseModel):
+    ssid: str
+    password: Optional[str] = None
+
+
+class NetworkNameIn(BaseModel):
+    name: str
+
+
+@api_router.get("/system/wifi/scan")
+async def scan_system_wifi():
+    """Wi-Fi networks in range, strongest first, one entry per name."""
+    return system_net.scan_networks()
+
+
+@api_router.get("/system/wifi/saved")
+async def saved_system_wifi():
+    """Networks NetworkManager already knows."""
+    return system_net.saved_networks()
+
+
+@api_router.post("/system/wifi/join")
+async def join_system_wifi(body: JoinIn, request: Request):
+    """Join a Wi-Fi network. Loopback-only.
+
+    The password is never logged, never stored by us and never echoed
+    back; NetworkManager keeps it, which is its job. The answer is ok
+    or not ok, with a reason that names no secret.
+    """
+    require_loopback(request)
+    return system_net.join_network(body.ssid, body.password)
+
+
+@api_router.post("/system/wifi/forget")
+async def forget_system_wifi(body: NetworkNameIn, request: Request):
+    """Delete a saved network. Loopback-only."""
+    require_loopback(request)
+    return system_net.forget_network(body.name)
+
+
 @api_router.get("/signal-sources")
 async def get_signal_sources():
     """Where each signal will really come from once the car is running.
