@@ -1,9 +1,10 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
-import { Wifi, Lock, RefreshCw, Check, X } from 'lucide-react';
+import { Wifi, Lock, RefreshCw, Check, X, Keyboard } from 'lucide-react';
 import {
   networksFrom, scanState, scanLine, signalBars, needsPassword,
   joinMessage, savedNames,
 } from '../../lib/wifiJoin';
+import TextEntry from './TextEntry';
 import { API_URL } from '../../apiUrl';
 
 /*
@@ -71,6 +72,7 @@ export default function WifiNetworks({ radio }) {
   const [password, setPassword] = useState('');
   const [joining, setJoining] = useState(false);
   const [message, setMessage] = useState(null);
+  const [onScreen, setOnScreen] = useState(false);
 
   const inputRef = useRef(null);
 
@@ -123,6 +125,7 @@ export default function WifiNetworks({ radio }) {
     setSelected(null);
     setPassword('');
     setMessage(null);
+    setOnScreen(false);
   };
 
   async function join(ssid, secret) {
@@ -145,6 +148,7 @@ export default function WifiNetworks({ radio }) {
      * still full. */
     setPassword('');
     setSelected(null);
+    setOnScreen(false);
     setMessage(msg);
     setJoining(false);
     if (msg.ok) refresh();
@@ -263,6 +267,18 @@ export default function WifiNetworks({ radio }) {
             }}
           />
           <button
+            type="button"
+            onClick={() => setOnScreen(true)}
+            data-testid="wifi-onscreen"
+            aria-label="Use the on-screen keyboard"
+            style={{
+              background: 'none', border: 'none', padding: '9px 8px',
+              color: 'rgba(255,255,255,0.45)', cursor: 'pointer',
+            }}
+          >
+            <Keyboard size={18} />
+          </button>
+          <button
             type="submit"
             disabled={joining || password.length === 0}
             data-testid="wifi-join"
@@ -288,6 +304,23 @@ export default function WifiNetworks({ radio }) {
             Cancel
           </button>
         </form>
+      )}
+
+      {selected && onScreen && (
+        /* The overlay is opened by hand rather than whenever the
+         * field gets focus. The owner keeps a USB keyboard plugged
+         * in, and a keyboard that throws itself over the screen on
+         * every focus would be in the way of the faster way to type. */
+        <TextEntry
+          title={selected.ssid}
+          value={password}
+          onChange={setPassword}
+          onSubmit={() => join(selected.ssid, password)}
+          onCancel={() => setOnScreen(false)}
+          submitLabel="Join"
+          secret
+          placeholder="Password"
+        />
       )}
 
       {message && (
