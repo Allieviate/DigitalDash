@@ -264,13 +264,17 @@ describe('the pairing code', () => {
     unmount();
   });
 
-  it('offers exactly yes and no', async () => {
+  it('offers exactly pair and cancel', async () => {
     backend({ devices: LIST([]), pairing: CODE });
     const unmount = await mount();
     await act(async () => { q('[data-testid="bt-discoverable"]').click(); });
     await act(async () => {});
-    expect(q('[data-testid="bt-confirm-yes"]').textContent).toBe('Yes');
-    expect(q('[data-testid="bt-confirm-no"]').textContent).toBe('No');
+    // Two buttons, and the words say what they do. The prompt above
+    // is an instruction, so a yes/no answer would not read correctly,
+    // and this is what the phone being compared against shows.
+    expect(q('[data-testid="bt-confirm-yes"]').textContent).toBe('Pair');
+    expect(q('[data-testid="bt-confirm-no"]').textContent).toBe('Cancel');
+    expect(container.querySelectorAll('[data-testid^="bt-confirm-"]').length).toBe(2);
     unmount();
   });
 

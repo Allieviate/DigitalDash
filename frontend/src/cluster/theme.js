@@ -20,6 +20,24 @@ export const COLORS = {
   green: '#36d07a',
   lampOff: '#23232a',
   coolantCold: '#4aa8ff',   // the cold-engine marker; fades out as it warms
+
+  /* What a full-screen panel is laid over.
+   *
+   * Dark and translucent rather than opaque, so the dash stays faintly
+   * visible underneath. Not a blur: the Pi's V3D GPU is bad at
+   * filters, and backdrop-filter is the worst of them because it has
+   * to read back everything behind the element every frame. The
+   * stylesheet already said as much and prescribed "a flat rgba",
+   * which is this.
+   *
+   * It also means a lit telltale is not completely hidden by the
+   * settings screen, which an opaque panel did hide. That is a side
+   * effect of the look, but it is the right side effect. */
+  scrim: 'rgba(9,9,11,0.88)',
+
+  /* For a panel being read rather than browsed - a six-digit pairing
+   * code, a password being typed. Still see-through, less so. */
+  scrimStrong: 'rgba(8,8,10,0.94)',
   cellEmpty: null,          // genuinely not drawn
   trough: '#1d1e26',
 };
