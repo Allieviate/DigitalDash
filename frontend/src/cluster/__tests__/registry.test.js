@@ -80,3 +80,35 @@ describe('selectableClusters', () => {
     expect(all).toContain('neoclassical');
   });
 });
+
+describe('picker order is not the default', () => {
+  /* The owner asked for the Default Layout to be the first thing in
+   * the cluster picker. It is, and it is still NOT the cluster the
+   * dash falls back to - Track is, and Track is what runs on the
+   * panel in the car.
+   *
+   * These two facts live in different places on purpose, and the
+   * danger is someone later deriving one from the other because
+   * CLUSTERS[0] looks like an obvious default. That would move the
+   * car onto a different cluster as a side effect of a reordering
+   * done for display reasons, and nothing on screen would explain
+   * it. Both halves are pinned so that change has to be deliberate.
+   */
+  it('puts the Default Layout first in the picker', () => {
+    expect(selectableClusters()[0].id).toBe('classic');
+    expect(selectableClusters()[0].name).toBe('Default Layout');
+  });
+
+  it('still falls back to Track, which is what the car runs', () => {
+    expect(DEFAULT_CLUSTER_ID).toBe('hybrid');
+    expect(clusterById(DEFAULT_CLUSTER_ID).name).toBe('Track');
+  });
+
+  it('does not take the default from the head of the list', () => {
+    expect(DEFAULT_CLUSTER_ID).not.toBe(CLUSTERS[0].id);
+  });
+
+  it('sends an unknown id to Track rather than to the first entry', () => {
+    expect(resolveCluster('no_such_cluster').id).toBe('hybrid');
+  });
+});

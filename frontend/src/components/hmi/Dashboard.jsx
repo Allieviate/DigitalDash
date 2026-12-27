@@ -1,5 +1,12 @@
 import React, { useState, useCallback } from 'react';
-import { useVehicleData } from '../../contexts/VehicleDataContext';
+import {
+  useVehicleData, useVehicleSignal, useSignalIsAvailable,
+} from '../../contexts/VehicleDataContext';
+import { useShiftPoints } from '../../cluster/useShiftPoints';
+import { tachNumerals } from '../../cluster/tachScale';
+import { vtecIndicatorState } from '../../cluster/markerState';
+import { vtecLitColor } from '../../cluster/theme';
+import { useSettingsSelector } from '../../contexts/SettingsContext';
 import { GaugePod } from './Retro89Cluster';
 import { ShiftLightsBar, DigitalSpeed, GearDisplay } from './DashWidgets';
 import { WarningLight, TurnArrow, CriticalWarningBanner } from './WarningPanel';
@@ -83,6 +90,19 @@ const GridOverlay = ({ gridSize }) => {
 };
 
 export const Dashboard = ({ onOpenSettings }) => {
+  /* The same settings the Track cluster reads, rather than 8000 and
+   * 7000 written into the markup. The scale, the redline and the
+   * VTEC colour were all literals here, so every one of those
+   * controls worked on one cluster and silently did nothing on this
+   * one - the #137 shape, which is the thing this layout keeps
+   * being caught by. */
+  const tach = useShiftPoints();
+  const tachTicks = tachNumerals(tach.maxRpm).map((n) => n.n);
+  const vtecState = vtecIndicatorState(
+    useVehicleSignal('vtec_active'),
+    useSignalIsAvailable('vtec_active'),
+  );
+  const vtecColor = vtecLitColor(useSettingsSelector((st) => st.vtec_color));
   const { signals, isConnected } = useVehicleData();
   const { getWidgetTransform, updateWidget, resetLayout, layout, saveLayout } = useLayoutStore();
 
@@ -237,10 +257,19 @@ export const Dashboard = ({ onOpenSettings }) => {
             </EditableWidget>
           </div>
 
-          {/* Tachometer (PNG background + SVG overlay) */}
+          {/* Tachometer */}
           <EditableWidget {...ep('tachometer', 'Tachometer')}>
             <div style={{ width: 420, height: 420 }}>
-              <GaugePod id="tach" value={signals.rpm || 0} max={8000} ticks={[0, 1, 2, 3, 4, 5, 6, 7, 8]} unit="x1000r/min" redlineStart={7000} vtecRange={{ start: 3000, end: 8000 }} />
+              <GaugePod
+                id="tach"
+                value={signals.rpm || 0}
+                max={tach.maxRpm}
+                ticks={tachTicks}
+                unit="x1000r/min"
+                redlineStart={tach.redline}
+                vtecState={vtecState}
+                vtecColor={vtecColor}
+              />
             </div>
           </EditableWidget>
 

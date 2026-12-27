@@ -1,17 +1,14 @@
 import React, { useMemo } from 'react';
-import { useVehicleSignal } from '../../contexts/VehicleDataContext';
+import {
+  GAUGE_START_ANGLE, GAUGE_END_ANGLE, GAUGE_FACE,
+  gaugeArcPath, gaugeBandR, gaugeBandW,
+} from '../../cluster/analogGauge';
 
 const DEG = Math.PI / 180;
 const polar = (cx, cy, r, angleDeg) => ({
   x: cx + r * Math.cos(angleDeg * DEG),
   y: cy + r * Math.sin(angleDeg * DEG),
 });
-
-// Map gauge id to PNG background path
-const GAUGE_BG = {
-  tach: '/assets/gauges/rpm-gauge.png',
-  speedo: '/assets/gauges/spd-gauge.png',
-};
 
 // Gauge face geometry. Matches the PNG bezel: 240 degree sweep from
 // the 7:30 position to the 1:30 position.
@@ -28,9 +25,58 @@ const R_NUM = 32;         // number position radius — matches PNG
 
 const MINOR_PER_MAJOR = 4;
 
-function GaugePod({ value, max, ticks, unit, redlineStart, id, showDigitalValue, vtecRange }) {
-  const bgSrc = GAUGE_BG[id];
+/* The rim and the maroon wash, measured off the artwork they replace.
+ *
+ * Two gradients rather than flat fills. The original rim is a chrome
+ * highlight - dark at its inner edge, bright at r=382 - and the band
+ * is a low-alpha red whose opacity climbs outward, which is what
+ * makes it read as a glow behind the ticks rather than a painted
+ * ring. Flat fills for either look like a sticker.
+ *
+ * The gradient ids carry the gauge's own id. Two gauges are on screen
+ * together and SVG gradient ids are global to the document, so a
+ * shared id means whichever mounted last silently wins for both. */
+const GaugeFace = ({ id }) => {
+  const band = `gauge-band-${id}`;
+  const rim = `gauge-rim-${id}`;
+  return (
+    <g>
+      <defs>
+        <linearGradient id={band} x1="0" y1="1" x2="0" y2="0">
+          <stop offset="0%" stopColor={GAUGE_FACE.tint} stopOpacity={GAUGE_FACE.tintInner} />
+          <stop offset="100%" stopColor={GAUGE_FACE.tint} stopOpacity={GAUGE_FACE.tintOuter} />
+        </linearGradient>
+        <linearGradient id={rim} x1="0" y1="1" x2="0" y2="0">
+          <stop offset="0%" stopColor={GAUGE_FACE.rimDark} />
+          <stop offset="100%" stopColor={GAUGE_FACE.rimLight} />
+        </linearGradient>
+      </defs>
+      <path
+        d={gaugeArcPath(CX, CY, gaugeBandR(), GAUGE_START_ANGLE, GAUGE_END_ANGLE)}
+        fill="none" stroke={`url(#${band})`} strokeWidth={gaugeBandW()}
+        data-testid={`gauge-band-${id}`}
+      />
+      <path
+        d={gaugeArcPath(CX, CY, GAUGE_FACE.rimR, GAUGE_START_ANGLE, GAUGE_END_ANGLE)}
+        fill="none" stroke={`url(#${rim})`} strokeWidth={GAUGE_FACE.rimW}
+        strokeLinecap="round"
+        data-testid={`gauge-rim-${id}`}
+      />
+    </g>
+  );
+};
 
+function GaugePod({
+  value, max, ticks, unit, redlineStart, id, showDigitalValue,
+  /* Hidden unless a caller asks for it. Without this default the
+   * speedometer drew a VTEC wordmark: it is handed no vtecState, and
+   * `undefined !== 'hidden'` is true, so the dim unlit form rendered
+   * on a gauge that has nothing to do with the cam. Caught by looking
+   * at the rendered cluster, not by any test - the one that was
+   * supposed to cover it only checked the indicator was not lit. */
+  vtecState = 'hidden',
+  vtecColor,
+}) {
   // Needle angle
   const clamped = Math.min(Math.max(value, 0), max);
   const needleAngle = START_ANGLE + (clamped / max) * SWEEP;
@@ -111,34 +157,36 @@ function GaugePod({ value, max, ticks, unit, redlineStart, id, showDigitalValue,
     return { minorTickEls: minors, majorTickEls: majors };
   }, [tickValues, max, redlineStart]);
 
-  // VTEC state
-  const inVtec = vtecRange && value >= vtecRange.start && value <= vtecRange.end;
-  const vtecProgress = inVtec
-    ? Math.min(1, Math.max(0, (value - vtecRange.start) / Math.max(1, vtecRange.end - vtecRange.start)))
-    : 0;
+  /* VTEC comes from the ECU now, not from the rev counter.
+   *
+   * It used to be `rpm >= 3000`, on a K24A2 whose cam changes at
+   * 5800. So it lit 2800 rpm early, during ordinary driving, and it
+   * lit whether or not an ECU was connected - the cluster announcing
+   * a state of the engine it had no way of knowing. The Track
+   * cluster stopped doing this in #164; this was the last place it
+   * survived.
+   *
+   * Three states, the same three: lit when the ECU says the cam has
+   * changed, dark when it says it has not, and nothing drawn at all
+   * when the signal is not arriving. */
+  const inVtec = vtecState === 'on';
 
   return (
     <svg viewBox="0 0 100 100" style={{ width: '100%', height: '100%' }}>
-      <defs>
-        {/* VTEC glow filter */}
-        {vtecRange && (
-          <filter id={`vtec-glow-${id}`} x="-50%" y="-50%" width="200%" height="200%">
-            <feGaussianBlur in="SourceGraphic" stdDeviation="1.5" result="blur" />
-            <feColorMatrix in="blur" type="matrix"
-              values="1 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 0.8 0"
-              result="redGlow" />
-            <feMerge>
-              <feMergeNode in="redGlow" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-        )}
-      </defs>
 
-      {/* PNG gauge background — the actual gauge face image */}
-      {bgSrc && (
-        <image href={bgSrc} x="0" y="0" width="100" height="100" preserveAspectRatio="xMidYMid meet" />
-      )}
+      {/* The gauge face, drawn.
+          It was two <image> tags pointing at a 129 KB PNG that was
+          byte-identical for both gauges - a chrome rim and a maroon
+          wash, with no ticks or numerals in it; those were always
+          drawn in SVG over the top.
+
+          Drawing it means the face follows the scale. The artwork
+          was painted counting to 8000 with its red zone at 6950, so
+          with tach_max_rpm set to anything else the drawn ticks
+          moved and the painted face stayed put, disagreeing with
+          them. A dial cannot be a photograph and a setting at the
+          same time. */}
+      <GaugeFace id={id} />
 
       {/* Minor ticks */}
       {minorTickEls}
@@ -161,26 +209,37 @@ function GaugePod({ value, max, ticks, unit, redlineStart, id, showDigitalValue,
         {unit}
       </text>
 
-      {/* VTEC indicator — inside gauge face */}
-      {inVtec && (
-        <text
-          x={CX}
-          y={CY - 8}
-          textAnchor="middle"
-          dominantBaseline="central"
-          fill="#FF0000"
-          filter={`url(#vtec-glow-${id})`}
-          style={{
-            fontSize: '5px',
-            fontFamily: "'Orbitron', sans-serif",
-            fontWeight: 700,
-            letterSpacing: '0.15em',
-            opacity: 0.6 + vtecProgress * 0.4,
-          }}
-          data-testid="vtec-indicator"
-        >
-          VTEC
-        </text>
+      {/* VTEC, drawn twice: a wide translucent stroke underneath for
+          the halo, then the letters on top.
+
+          It was an feGaussianBlur. This project's standing rule is no
+          blur, ever - a filter forces the element onto its own
+          compositing layer and is re-rasterised every frame, which on
+          a Pi driving 1920x720 is exactly the cost nobody budgets
+          for. A stroked copy costs one extra draw of four letters and
+          reads the same at arm's length. */}
+      {vtecState !== 'hidden' && (
+        <g data-testid="vtec-indicator" data-state={vtecState}>
+          {inVtec && (
+            <text
+              x={CX} y={CY - 8} textAnchor="middle" dominantBaseline="central"
+              fill="none" stroke={vtecColor} strokeWidth="1.6" strokeOpacity="0.35"
+              strokeLinejoin="round"
+              style={{ fontSize: '5px', fontFamily: "'Orbitron', sans-serif",
+                fontWeight: 700, letterSpacing: '0.15em' }}
+            >
+              VTEC
+            </text>
+          )}
+          <text
+            x={CX} y={CY - 8} textAnchor="middle" dominantBaseline="central"
+            fill={inVtec ? vtecColor : 'rgba(255,255,255,0.12)'}
+            style={{ fontSize: '5px', fontFamily: "'Orbitron', sans-serif",
+              fontWeight: 700, letterSpacing: '0.15em' }}
+          >
+            VTEC
+          </text>
+        </g>
       )}
 
       {/* Digital value readout — inside gauge face */}
@@ -196,7 +255,6 @@ function GaugePod({ value, max, ticks, unit, redlineStart, id, showDigitalValue,
             fontFamily: "'Orbitron', sans-serif",
             fontWeight: 500,
             letterSpacing: '1px',
-            textShadow: inVtec ? `0 0 ${3 + vtecProgress * 5}px rgba(255, 0, 0, 0.5)` : 'none',
           }}
           data-testid={`${id}-digital-readout`}
         >
@@ -228,42 +286,16 @@ function GaugePod({ value, max, ticks, unit, redlineStart, id, showDigitalValue,
   );
 }
 
-export default function Retro89Cluster() {
-  const rpm = useVehicleSignal('rpm') || 0;
-  const speed = useVehicleSignal('speed_mph') || 0;
-
-  return (
-    <div
-      className="flex items-center justify-between w-full"
-      data-testid="retro89-cluster"
-      style={{ paddingLeft: 40, paddingRight: 40 }}
-    >
-      {/* TACHOMETER — far left */}
-      <div style={{ width: 420, height: 420 }}>
-        <GaugePod
-          id="tach"
-          value={rpm}
-          max={8000}
-          ticks={[0, 1, 2, 3, 4, 5, 6, 7, 8]}
-          unit="x1000r/min"
-          redlineStart={7000}
-          showDigitalValue
-          vtecRange={{ start: 3000, end: 8000 }}
-        />
-      </div>
-
-      {/* SPEEDOMETER — far right */}
-      <div style={{ width: 420, height: 420 }}>
-        <GaugePod
-          id="speedo"
-          value={speed}
-          max={160}
-          ticks={[0, 20, 40, 60, 80, 100, 120, 140, 160]}
-          unit="mph"
-        />
-      </div>
-    </div>
-  );
-}
+/* The file's own `Retro89Cluster` component was removed here.
+ *
+ * It rendered a whole tachometer-and-speedometer cluster and nothing
+ * imported it: not Dashboard, which takes GaugePod alone, not the
+ * registry, and not any lazy import. It had already rotted quietly -
+ * it was still passing the fabricated `vtecRange` prop that the ECU
+ * signal replaced, so it would have thrown nothing and drawn a
+ * permanently dark VTEC had anything ever mounted it.
+ *
+ * Dead code that still compiles is the worst kind: it reads as a
+ * second opinion about how the cluster should be built. */
 
 export { GaugePod };

@@ -29,7 +29,25 @@
 import Hybrid from './layouts/Hybrid';
 import { Dashboard } from '../components/hmi/Dashboard';
 
+/* Order here is the order of the picker, and nothing else.
+ *
+ * The Default Layout sits first because that is where the owner wants
+ * to find it. It is NOT therefore the default cluster: that is
+ * DEFAULT_CLUSTER_ID below, named explicitly, and it is still Track -
+ * which is what runs on the panel in the car.
+ *
+ * Those two things being separate is the whole point. Deriving the
+ * default from CLUSTERS[0] would look like a tidy-up and would have
+ * moved the car onto a different cluster the moment someone reordered
+ * this list for a display reason. A test pins both halves. */
 export const CLUSTERS = [
+  {
+    id: 'classic',
+    name: 'Default Layout',
+    blurb: 'The original dash',
+    component: Dashboard,
+    built: true,
+  },
   {
     id: 'hybrid',
     name: 'Track',
@@ -43,13 +61,6 @@ export const CLUSTERS = [
        longer has the thing it configures. The Default Layout derives
        VTEC from rpm and does not read this setting. */
     vtecIndicator: true,
-  },
-  {
-    id: 'classic',
-    name: 'Default Layout',
-    blurb: 'The original dash',
-    component: Dashboard,
-    built: true,
   },
   {
     id: 'twin_ring',
