@@ -98,10 +98,30 @@ class TestBatchingProtectsTheCard:
     def test_due_on_time_even_with_few_samples(self):
         # A slow poll rate must still reach disk eventually, or a short
         # drive writes nothing at all.
+        #
+        # The clock is pinned to zero rather than left at whatever
+        # time.monotonic() returned. This test used to read
+        # buf._last_flush and add to it:
+        #
+        #     assert buf.due(now=buf._last_flush + 5.0)
+        #
+        # and due() compares (now - _last_flush) >= 5.0. For an
+        # arbitrary float x, (x + 5.0) - x is not exactly 5.0 - at
+        # x = 31.459264963 it comes out 4.999999999999996, and the
+        # assertion fails. x is time.monotonic(), so whether this test
+        # passed depended on how long the machine had been up. It
+        # passed here on two Python versions and failed on a fresh CI
+        # runner, which is the worst way to find out.
+        #
+        # Zero is exactly representable, so the boundary is now
+        # deterministic and actually means something.
         buf = SampleBuffer(flush_every_samples=1000, flush_every_seconds=5.0)
+        buf._last_flush = 0.0
         buf.append({"rpm": 800})
-        assert not buf.due(now=buf._last_flush + 1.0)
-        assert buf.due(now=buf._last_flush + 5.0)
+        assert not buf.due(now=1.0)
+        assert not buf.due(now=4.9)
+        assert buf.due(now=5.0)      # the boundary itself, exactly
+        assert buf.due(now=5.5)
 
     def test_draining_hands_over_and_clears(self):
         buf = SampleBuffer()
