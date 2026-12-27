@@ -49,7 +49,7 @@ trap 'write_state idle; rm -f "$FOCUS_FILE" "$REQUEST_FILE" 2>/dev/null' EXIT
 write_state starting
 # A focus file left by a previous run would hide the window
 # the moment this one starts.
-rm -f "$FOCUS_FILE" "$REQUEST_FILE" 2>/dev/null || true
+# (startup cleanup moved below, after the paths are assigned)
 
 # Kill any existing instance
 pkill autoapp 2>/dev/null || true
@@ -113,6 +113,17 @@ FOCUS_FILE="$FRANK_OPENAUTO_FOCUS"
 # which autoapp writes: one writer each, so the two cannot race.
 export FRANK_OPENAUTO_REQUEST="${FRANK_OPENAUTO_REQUEST:-/tmp/frank-openauto.request}"
 REQUEST_FILE="$FRANK_OPENAUTO_REQUEST"
+
+# Clear anything a previous run left behind.
+#
+# This used to sit near the top of the file, above these two
+# assignments - so it ran as `rm -f "" ""`, removed nothing, and the
+# stale files it exists to clear survived into the new run. It has
+# been dead since it was written.
+#
+# The EXIT trap higher up is NOT affected and never was: a trap body
+# is evaluated when it fires, by which point both paths are set.
+rm -f "$FOCUS_FILE" "$REQUEST_FILE" 2>/dev/null || true
 
 # Overridable so test_launcher.sh can watch what would be done to the
 # windows without an X server to do it on.
