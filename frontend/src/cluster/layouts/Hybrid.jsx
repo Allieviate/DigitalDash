@@ -3,7 +3,7 @@ import {
   CRESCENT, SWOOP_Y, crescentCell, crescentNumeral, cellsLit, crescentThickness,
   redlineFromCell, shiftSegments, isEconomical, SHIFT, arcPath,
 } from '../geometry';
-import { COLORS, SEVERITY, FONT_UI, FONT_NUM, cellColor } from '../theme';
+import { COLORS, FONT_UI, FONT_NUM, cellColor, vtecLitColor } from '../theme';
 import { vtecIndicatorState } from '../markerState';
 import {
   Defs, LampBand, EdgeGauges, LowerZone, DataGrid, TripBlock, MediaSlot, SettingsCog,
@@ -199,6 +199,9 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
   const gearRaw = useVehicleSignal('gear');
   const vtecActive = useVehicleSignal('vtec_active');
   const vtecState = vtecIndicatorState(vtecActive, vtecLive);
+  /* Lit colour only. Unlit stays COLORS.lampOff, the same dark slot
+     every other telltale sits in when it is not lit. */
+  const vtecLit = vtecLitColor(useSettingsSelector((s) => s.vtec_color));
   const lampStates = useLampStates();
   const odoMiles = useOdometer();
   const nav = useNavigation();
@@ -517,17 +520,22 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
           brightness dim, which is a safety measure for telltales that
           VTEC has no claim on.
 
-          Green, because SEVERITY.active is this project's colour for
-          "a system you chose is running" - the same vocabulary, used
-          honestly. Red would have put it in the warning language and
-          sat it next to the redline.
+          Lit colour is the owner's choice, green or red, resolved
+          from a name rather than a stored hex. Green is the default
+          because SEVERITY.active is this project's colour for "a
+          system you chose is running". Red is offered because this is
+          a cam change on a Honda and that is a matter of taste, not
+          of safety - it carries no warning meaning here, and the
+          eight slots that do are in the band above.
+
+          Unlit is not configurable and matches every other telltale.
 
           Drawn only when the ECU is actually reporting: see
           vtecIndicatorState. */}
       {vtecState !== 'hidden' && (
         <text x="232" y="268" fontFamily={FONT_UI} fontSize="22" fontWeight="500" letterSpacing="2"
           textAnchor="middle" data-testid="vtec-indicator"
-          fill={vtecState === 'on' ? SEVERITY.active : COLORS.lampOff}>VTEC</text>
+          fill={vtecState === 'on' ? vtecLit : COLORS.lampOff}>VTEC</text>
       )}
 
       <g>

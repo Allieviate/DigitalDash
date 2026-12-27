@@ -36,6 +36,13 @@ export const CLUSTERS = [
     blurb: 'S2000 crescent over an FL5 valley',
     component: Hybrid,
     built: true,
+    /* Draws a VTEC indicator from the ECU's own vtec_active signal, so
+       the VTEC colour setting means something here. Declared rather
+       than inferred from the id, because a settings screen comparing
+       ids is how a control ends up pointing at a cluster that no
+       longer has the thing it configures. The Default Layout derives
+       VTEC from rpm and does not read this setting. */
+    vtecIndicator: true,
   },
   {
     id: 'classic',

@@ -7,6 +7,8 @@ import GeneralSettingsTab from './GeneralSettingsTab';
 import ClusterTab from './ClusterTab';
 import AndroidAutoTab from './AndroidAutoTab';
 import { useSettings } from '../../contexts/SettingsContext';
+import { VTEC_COLORS, VTEC_COLOR_DEFAULT } from '../../cluster/theme';
+import { clusterById, DEFAULT_CLUSTER_ID } from '../../cluster/registry';
 import { COLORS } from '../../cluster/theme';
 
 const SHIFT_LIGHT_STYLES = [
@@ -49,6 +51,12 @@ const VehicleParamsTab = () => {
   const setRedShift = (val) => updateSetting('red_shift', val);
   const setRedline = (val) => updateSetting('redline', val);
   const setMilBorders = (val) => updateSetting('mil_borders', val);
+  const vtecColor = settings.vtec_color ?? VTEC_COLOR_DEFAULT;
+  const setVtecColor = (val) => updateSetting('vtec_color', val);
+  /* Greyed rather than hidden on a cluster with no VTEC indicator:
+     the owner's rule for every control whose thing is absent. */
+  const activeCluster = clusterById(settings.cluster_id ?? DEFAULT_CLUSTER_ID);
+  const vtecApplies = Boolean(activeCluster && activeCluster.vtecIndicator);
   const setGaugeVisible = (key, val) =>
     updateSetting('gauge_visibility', { ...gaugeVisibility, [key]: val });
 
@@ -172,6 +180,47 @@ const VehicleParamsTab = () => {
              </div>
            </div>
            <input type="checkbox" checked={milBorders} onChange={(e) => setMilBorders(e.target.checked)} style={{ transform: 'scale(1.5)', accentColor: '#EF4444' }}/>
+        </div>
+
+        {/* VTEC lit colour. Swatches rather than a dropdown: the thing
+            being chosen is a colour, so the control should show the
+            colour. Each button carries its own name for screen readers
+            and for anyone who cannot tell the two apart. */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: 24, paddingTop: 24, borderTop: '1px solid rgba(255,255,255,0.07)' }}>
+           <div>
+             <div style={{ fontFamily: 'Helvetica Neue, sans-serif', fontSize: 12, color: 'rgba(255,255,255,0.7)' }}>
+               VTEC colour
+             </div>
+             <div style={{ fontFamily: 'Helvetica Neue, sans-serif', fontSize: 11, color: 'rgba(255,255,255,0.35)', marginTop: 4 }}>
+               {vtecApplies
+                 ? 'Only when it engages. Unlit it matches the other tell-tales.'
+                 : `No VTEC indicator on ${activeCluster ? activeCluster.name : 'this cluster'}`}
+             </div>
+           </div>
+           <div style={{ display: 'flex', gap: 10 }}>
+             {Object.entries(VTEC_COLORS).map(([name, hex]) => {
+               const chosen = vtecColor === name;
+               return (
+                 <button
+                   key={name}
+                   type="button"
+                   onClick={() => vtecApplies && setVtecColor(name)}
+                   disabled={!vtecApplies}
+                   aria-pressed={chosen}
+                   aria-label={name}
+                   data-testid={`vtec-color-${name}`}
+                   style={{
+                     width: 46, height: 46, borderRadius: 8,
+                     cursor: vtecApplies ? 'pointer' : 'default',
+                     background: hex,
+                     opacity: vtecApplies ? 1 : 0.3,
+                     border: chosen ? '3px solid #fff' : '3px solid rgba(255,255,255,0.12)',
+                     outline: 'none',
+                   }}
+                 />
+               );
+             })}
+           </div>
         </div>
 
       </div>

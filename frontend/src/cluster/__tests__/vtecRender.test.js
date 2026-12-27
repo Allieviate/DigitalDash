@@ -38,11 +38,14 @@ describe('the Track cluster draws VTEC', () => {
     expect(HYBRID).toMatch(/vtecState !== 'hidden' &&/);
   });
 
-  it('uses the running-system colour, not a warning colour', () => {
-    // SEVERITY.active is green: "a system you chose is running". Red
-    // would read as a fault and sit next to the redline.
-    expect(HYBRID).toMatch(/vtecState === 'on' \? SEVERITY\.active/);
-    expect(HYBRID).toMatch(/import \{ COLORS, SEVERITY,/);
+  it('takes its lit colour from the setting, not a literal', () => {
+    // This assertion used to pin SEVERITY.active, which was right
+    // while the colour was fixed. The owner then asked for green or
+    // red, so the guard moves with it: the requirement is no longer
+    // "is it green" but "does it come from the setting". Green is
+    // still the default, and vtecColor.test.js pins that.
+    expect(HYBRID).toMatch(/vtecState === 'on' \? vtecLit/);
+    expect(HYBRID).toMatch(/vtecLitColor\(/);
   });
 
   it('never derives VTEC from rpm', () => {
