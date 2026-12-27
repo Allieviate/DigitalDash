@@ -28,7 +28,6 @@ import ConnectivityTab from '../ConnectivityTab';
 import GeneralSettingsTab from '../GeneralSettingsTab';
 import DiagnosticsTab from '../DiagnosticsTab';
 import ClusterTab from '../ClusterTab';
-import SavedDevicesTab from '../SavedDevicesTab';
 import AndroidAutoTab from '../AndroidAutoTab';
 import Dashboard from '../Dashboard';
 
@@ -90,7 +89,6 @@ const TABS = [
   ['GeneralSettingsTab', <GeneralSettingsTab />],
   ['DiagnosticsTab', <DiagnosticsTab />],
   ['ClusterTab', <ClusterTab />],
-  ['SavedDevicesTab', <SavedDevicesTab />],
   ['AndroidAutoTab', <AndroidAutoTab />],
 ];
 
