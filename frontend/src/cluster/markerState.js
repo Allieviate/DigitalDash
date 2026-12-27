@@ -134,3 +134,30 @@ export function coolantMarkerColor(celsius, available, palette) {
 export function fuelMarkerColor(frac, available, palette) {
   return fuelMarkerState(frac, available) === 'low' ? palette.low : palette.idle;
 }
+
+/**
+ * What the VTEC indicator should do.
+ *
+ * Three states, not two, and the third is the point. The classic
+ * cluster derives VTEC from rpm alone - `vtecRange={{ start: 3000 }}`
+ * - so it lights at 3000 rpm on a K24 whose cam actually changes at
+ * 5800, and it lights whether or not the ECU is connected at all.
+ * That is a fabricated claim about the engine, of exactly the kind
+ * this project has removed everywhere else.
+ *
+ * `vtec_active` is a real signal: hondata_can.py reads it from 0x661,
+ * origin ECU_CAN. So there is nothing to infer - either the ECU says
+ * the cam has changed or we do not know.
+ *
+ *   'on'      the ECU says VTEC is engaged
+ *   'off'     the ECU says it is not - a real, useful negative
+ *   'hidden'  no signal, so no claim either way
+ *
+ * 'hidden' rather than a dark indicator because a dark VTEC wordmark
+ * reads as "not engaged", which is a statement. With no ECU link that
+ * statement is not ours to make. unavailable is not off.
+ */
+export function vtecIndicatorState(active, available) {
+  if (!available) return 'hidden';
+  return active === true ? 'on' : 'off';
+}

@@ -11,6 +11,15 @@
  * used to be a branch in App.js, which meant every new layout touched
  * the file that decides what the whole app does.
  *
+ * The ids are deliberately NOT renamed alongside the names. An id is
+ * what sits in a saved setting, and resolveCluster falls back to the
+ * default for anything it does not recognise - so changing 'classic'
+ * to something else would silently move anyone who had chosen it onto
+ * the Track cluster, which is a worse outcome than an id that reads a
+ * little historically. 'hybrid' is the Track cluster and 'classic' is
+ * the Default Layout; the file names follow the ids for the same
+ * reason.
+ *
  * `built: false` entries are listed on purpose. A dash that shows only
  * what exists today tells you nothing about where it is going, and the
  * picker greys them out rather than hiding them - the same reasoning as
@@ -23,14 +32,14 @@ import { Dashboard } from '../components/hmi/Dashboard';
 export const CLUSTERS = [
   {
     id: 'hybrid',
-    name: 'Hybrid',
+    name: 'Track',
     blurb: 'S2000 crescent over an FL5 valley',
     component: Hybrid,
     built: true,
   },
   {
     id: 'classic',
-    name: 'Classic',
+    name: 'Default Layout',
     blurb: 'The original dash',
     component: Dashboard,
     built: true,
