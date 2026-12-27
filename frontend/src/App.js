@@ -1,6 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
-import { ThemeProvider } from './contexts/ThemeContext';
 import { VehicleDataProvider } from './contexts/VehicleDataContext';
 import { SettingsProvider, useSettings } from './contexts/SettingsContext';
 import { useCanvasScale } from './hooks/useCanvasScale';
@@ -160,21 +159,15 @@ const HMIApp = () => {
 };
 
 function App() {
-  // SettingsProvider must be outside ThemeProvider. The theme is a
-  // stored setting, so the provider that reads it cannot sit above the
-  // provider that holds it - which is exactly why theme choice never
-  // survived a reload before.
   return (
     <SettingsProvider>
-      <ThemeProvider>
-        <VehicleDataProvider>
-          <BrowserRouter>
-            <Routes>
-              <Route path="/*" element={<HMIApp />} />
-            </Routes>
-          </BrowserRouter>
-        </VehicleDataProvider>
-      </ThemeProvider>
+      <VehicleDataProvider>
+        <BrowserRouter>
+          <Routes>
+            <Route path="/*" element={<HMIApp />} />
+          </Routes>
+        </BrowserRouter>
+      </VehicleDataProvider>
     </SettingsProvider>
   );
 }

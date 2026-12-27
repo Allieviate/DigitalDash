@@ -42,9 +42,15 @@ const SETTINGS_STORAGE_KEY = 'fran.dashboard.settings.v2';
  *                               in phase 2; which source runs is a
  *                               deployment property, not a preference
  *
- * wifi_enabled and auto_dim are kept deliberately. Nothing acts on
- * them yet either, but they are placeholders for functionality that
- * is wanted rather than leftovers.
+ * auto_dim is kept deliberately. Nothing acts on it yet, but it is a
+ * placeholder for functionality that is wanted rather than a leftover,
+ * and its control says so on screen.
+ *
+ * wifi_enabled and bluetooth_enabled used to be kept on the same
+ * grounds and are now gone. The functionality arrived, and it does not
+ * use them: the connectivity rows read the real radios through the
+ * backend. A placeholder for something that has since been built
+ * another way is a leftover, whatever the comment beside it says.
  */
 const DEFAULT_SETTINGS = {
   version: 2,
@@ -62,7 +68,6 @@ const DEFAULT_SETTINGS = {
   cluster_id: 'hybrid',
 
   // appearance
-  theme_id: 'type_r',
   brightness: 100,
   // Chrome around each MIL tell-tale. Off by default: the border and
   // fill were drawn whether or not a lamp was lit, so the bottom row
@@ -121,10 +126,13 @@ const DEFAULT_SETTINGS = {
   // see resolveUnit in lib/units.js. Remove once the cars in service
   // have all booted the new build at least once.
   units: 'imperial',
-  performance_mode: 'high_performance',
 
   // audio
-  warning_sounds: true,
+  //
+  // chime_volume stays and its control stays, greyed, saying there is
+  // no audio output yet. warning_sounds went with it: it was a second
+  // switch for the same absent sound, and two controls for one missing
+  // thing is worse than one.
   chime_volume: 70,
 
   // shift lights
@@ -149,10 +157,6 @@ const DEFAULT_SETTINGS = {
     battery: true,
     oil_pressure: true,
   },
-
-  // connectivity
-  bluetooth_enabled: true,
-  wifi_enabled: true,
 
   // placeholder, not yet acted on
   auto_dim: false,
