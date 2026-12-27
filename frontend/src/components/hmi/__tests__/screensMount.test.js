@@ -30,6 +30,8 @@ import DiagnosticsTab from '../DiagnosticsTab';
 import ClusterTab from '../ClusterTab';
 import AndroidAutoTab from '../AndroidAutoTab';
 import Dashboard from '../Dashboard';
+import fs from 'fs';
+import path from 'path';
 
 class SilentSocket {
   constructor() { this.readyState = 0; }
@@ -134,5 +136,130 @@ describe('the classic cluster mounts', () => {
     let unmount;
     expect(() => { unmount = mountOnce(wrap(<Dashboard />)); }).not.toThrow();
     unmount();
+  });
+});
+
+describe('the Default Layout reads the tach settings', () => {
+  /* The scale and the redline were literals in the markup here -
+   * max={8000} redlineStart={7000} - so both controls worked on the
+   * Track cluster and silently did nothing on this one. That is the
+   * #137 shape, and the gauge face being a PNG painted to 8000 is
+   * what hid it: the drawn ticks moved and the painted dial behind
+   * them did not.
+   *
+   * Asserted by reading the numerals back off the mounted cluster,
+   * not by scanning the source, because a source scan passes the
+   * moment someone moves the literal into a variable. */
+  const numeralsOf = () => [...container.querySelectorAll('text')]
+    .map((t) => t.textContent);
+
+  it('counts to the scale the settings ask for', () => {
+    localStorage.setItem('fran.dashboard.settings.v2', JSON.stringify({
+      version: 2, tach_max_rpm: 11000, redline_start: 9000,
+    }));
+    const unmount = mountOnce(wrap(<Dashboard />));
+    const t = numeralsOf();
+    expect(t).toContain('11');
+    expect(t).toContain('10');
+    unmount();
+  });
+
+  /* The numerals and the scale have to be the SAME scale.
+   *
+   * Numerals come from the tick list and the red band from the
+   * maximum, so hardcoding one and deriving the other leaves a dial
+   * that counts to eleven with its redline computed against eight -
+   * which puts the red zone off the end of the dial, and nothing
+   * renders to say so. That exact split is what the PNG face did for
+   * years. Red ticks existing at all is the cheapest proof the two
+   * agree. */
+  it('puts the red band on the dial it actually drew', () => {
+    localStorage.setItem('fran.dashboard.settings.v2', JSON.stringify({
+      version: 2, tach_max_rpm: 11000, redline_start: 9000,
+    }));
+    const unmount = mountOnce(wrap(<Dashboard />));
+    /* Which numerals are red, not merely that some are. Asserting
+     * "there is red somewhere" passed with the redline hardcoded to
+     * 7000 against an 11000 dial, because 7000 is still on the dial -
+     * it was just the wrong four numerals. A break-test found that. */
+    const red = [...container.querySelectorAll('text[fill="#dc2626"]')]
+      .map((t) => t.textContent);
+    expect(red).toEqual(['9', '10', '11']);
+    unmount();
+  });
+
+  it('moves the red band when the redline setting moves', () => {
+    localStorage.setItem('fran.dashboard.settings.v2', JSON.stringify({
+      version: 2, tach_max_rpm: 11000, redline_start: 7000,
+    }));
+    const unmount = mountOnce(wrap(<Dashboard />));
+    const red = [...container.querySelectorAll('text[fill="#dc2626"]')]
+      .map((t) => t.textContent);
+    expect(red).toEqual(['7', '8', '9', '10', '11']);
+    unmount();
+  });
+
+  it('counts to a different scale when the setting changes', () => {
+    localStorage.setItem('fran.dashboard.settings.v2', JSON.stringify({
+      version: 2, tach_max_rpm: 8000, redline_start: 7000,
+    }));
+    const unmount = mountOnce(wrap(<Dashboard />));
+    const t = numeralsOf();
+    expect(t).toContain('8');
+    expect(t).not.toContain('11');
+    unmount();
+  });
+
+  /* VTEC came from `rpm >= 3000` on an engine whose cam changes at
+   * 5800, and lit whether or not an ECU was attached. With no signal
+   * arriving the indicator must not be drawn at all - a dark VTEC
+   * wordmark is a claim that the cam has not changed, and with no
+   * ECU link that is not this dash's claim to make. */
+  /* VTEC came from `rpm >= 3000` on an engine whose cam changes at
+   * 5800, so it lit 2800 rpm early during ordinary driving and lit
+   * whether or not an ECU was attached. It reads vtec_active now,
+   * the same signal the Track cluster took in #164.
+   *
+   * Note what is NOT asserted here: that the indicator disappears.
+   * With no source status the availability helper answers UNKNOWN,
+   * which this project counts as available on purpose - dimming on a
+   * missed poll would make the whole cluster flicker. So the honest
+   * state here is the dark one, exactly as on Track. */
+  it('puts the VTEC indicator only on the tachometer', () => {
+    localStorage.removeItem('fran.dashboard.settings.v2');
+    const unmount = mountOnce(wrap(<Dashboard />));
+    const marks = container.querySelectorAll('[data-testid="vtec-indicator"]');
+    expect(marks).toHaveLength(1);
+    unmount();
+  });
+
+  it('does not light VTEC off the rev counter', () => {
+    localStorage.removeItem('fran.dashboard.settings.v2');
+    const unmount = mountOnce(wrap(<Dashboard />));
+    const mark = container.querySelector('[data-testid="vtec-indicator"]');
+    /* rpm is 0 here, but that is not the point: the point is that the
+     * state is decided by the signal rather than by a threshold. */
+    expect(mark.getAttribute('data-state')).not.toBe('on');
+    unmount();
+  });
+
+  /* Stated as the condition rather than hunted for as a pattern.
+   * The first version of this looked for a vtec assignment mentioning
+   * rpm anywhere before the next semicolon - which, inside a JSX
+   * block that contains no semicolons at all, happily matched the
+   * comment "RPM Digital Readout" several elements later. A guard
+   * that fires on a nearby comment is noise. */
+  it('decides VTEC from the signal, not from a threshold', () => {
+    const read = (f) => fs.readFileSync(path.join(__dirname, '..', f), 'utf8');
+    const pod = read('Retro89Cluster.jsx');
+    const dash = read('Dashboard.jsx');
+
+    expect(pod).toContain("const inVtec = vtecState === 'on';");
+    /* The prop, not the word. Both files carry notes explaining that
+     * the fabricated range was removed, and a guard that fires on the
+     * note teaches people to delete the note. */
+    expect(pod).not.toMatch(/vtecRange\s*[={,}]/);
+    expect(dash).not.toMatch(/vtecRange\s*[={,}]/);
+    expect(dash).toContain("vtecIndicatorState(");
   });
 });

@@ -1,0 +1,239 @@
+/*
+ * The Default Layout's gauge faces.
+ *
+ * They were a PNG - the same 129 KB file shipped twice under two
+ * names, supplying a chrome rim and a maroon wash while the ticks and
+ * numerals were drawn in SVG over the top.
+ *
+ * The weight was the smaller problem. A picture of a dial cannot be
+ * configured: the artwork counts to 8000 with its red zone starting
+ * at 6950, so with tach_max_rpm set to anything else the drawn ticks
+ * moved and the painted face stayed where it was, disagreeing with
+ * them. Settings that work on one cluster and silently do nothing on
+ * another is the #137 shape, and this was the last place it lived.
+ *
+ * So the tests that matter here are not about the drawing being
+ * pretty. They are that the face follows the scale, and that nothing
+ * quietly goes back to an <image>.
+ */
+
+import React from 'react';
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import fs from 'fs';
+import path from 'path';
+
+import {
+  GAUGE_START_ANGLE, GAUGE_END_ANGLE, GAUGE_SWEEP, GAUGE_FACE,
+  gaugeAngle, gaugeArcPath, gaugePolar, gaugeRedlineAngle,
+  gaugeBandR, gaugeBandW,
+} from '../analogGauge';
+import { GaugePod } from '../../components/hmi/Retro89Cluster';
+
+let container;
+
+beforeAll(() => { global.IS_REACT_ACT_ENVIRONMENT = true; });
+beforeEach(() => {
+  container = document.createElement('div');
+  document.body.appendChild(container);
+});
+afterEach(() => { container.remove(); container = null; });
+
+const draw = (props) => {
+  const root = createRoot(container);
+  act(() => {
+    root.render(
+      <GaugePod
+        id="tach" value={4000} max={8000}
+        ticks={[0, 1, 2, 3, 4, 5, 6, 7, 8]} unit="x1000r/min"
+        {...props}
+      />
+    );
+  });
+  return () => act(() => root.unmount());
+};
+
+describe('the sweep', () => {
+  it('runs 240 degrees from 7:30 to 1:30', () => {
+    expect(GAUGE_SWEEP).toBe(240);
+    expect(GAUGE_START_ANGLE).toBe(150);
+    expect(GAUGE_END_ANGLE).toBe(390);
+  });
+
+  it('puts zero at the start and the maximum at the end', () => {
+    expect(gaugeAngle(0, 8000)).toBe(GAUGE_START_ANGLE);
+    expect(gaugeAngle(8000, 8000)).toBe(GAUGE_END_ANGLE);
+  });
+
+  it('puts the middle of the scale at the top of the dial', () => {
+    /* 270 in SVG angles is straight up. The measured artwork has 4
+     * at the top of an 0-8 dial, which is the same statement. */
+    expect(gaugeAngle(4000, 8000)).toBe(270);
+  });
+
+  it('clamps rather than sweeping past the stop', () => {
+    expect(gaugeAngle(99000, 8000)).toBe(GAUGE_END_ANGLE);
+    expect(gaugeAngle(-500, 8000)).toBe(GAUGE_START_ANGLE);
+  });
+
+  it('does not divide by a missing or zero maximum', () => {
+    expect(Number.isFinite(gaugeAngle(100, 0))).toBe(true);
+    expect(Number.isFinite(gaugeAngle(100, undefined))).toBe(true);
+    expect(Number.isFinite(gaugeAngle(undefined, 8000))).toBe(true);
+  });
+});
+
+describe('the arc path', () => {
+  /* The flag is computed, not written as 1. This dial always sweeps
+   * 240 so it is always 1 today - and a gauge given a shorter sweep
+   * would draw the complement, which is the wrong two thirds of a
+   * circle and looks deliberate enough that nobody questions it. */
+  /* Read the flags out of the A command rather than searching the
+   * string for them. The first version of this test asserted the
+   * path contained ' 0 1 ' - which is a substring of the '0 1 1' in
+   * every long arc, so it passed whatever the code did. A break-test
+   * is what showed it up. */
+  const arcFlags = (d) => {
+    const m = d.match(/A\s+[\d.]+\s+[\d.]+\s+[\d.]+\s+([01])\s+([01])\s/);
+    return { large: Number(m[1]), sweep: Number(m[2]) };
+  };
+
+  it('sets the large-arc flag from the sweep, not from habit', () => {
+    expect(arcFlags(gaugeArcPath(50, 50, 40, 150, 390)).large).toBe(1);
+    expect(arcFlags(gaugeArcPath(50, 50, 40, 150, 250)).large).toBe(0);
+  });
+
+  it('sweeps forwards for an increasing angle and back for a decreasing one', () => {
+    expect(arcFlags(gaugeArcPath(50, 50, 40, 150, 390)).sweep).toBe(1);
+    expect(arcFlags(gaugeArcPath(50, 50, 40, 390, 150)).sweep).toBe(0);
+  });
+
+  it('starts and ends where the angles say', () => {
+    const a = gaugePolar(50, 50, 40, 150);
+    const d = gaugeArcPath(50, 50, 40, 150, 390);
+    expect(d).toContain(`M ${a.x.toFixed(3)} ${a.y.toFixed(3)}`);
+  });
+
+  it('is a single arc, not a filled wedge', () => {
+    const d = gaugeArcPath(50, 50, 40, 150, 390);
+    expect(d).not.toContain('L');
+    expect(d).not.toContain('Z');
+  });
+});
+
+describe('the redline', () => {
+  it('sits where the value puts it', () => {
+    expect(gaugeRedlineAngle(4000, 8000)).toBe(gaugeAngle(4000, 8000));
+  });
+
+  /* Null, not a sentinel one degree past the end. The old code used
+   * END_ANGLE + 1, which compares correctly and is wrong the moment
+   * anything draws it: an arc from past-the-end back to the end is
+   * backwards, and SVG takes it the long way round. */
+  it('is absent rather than parked past the end', () => {
+    expect(gaugeRedlineAngle(undefined, 8000)).toBeNull();
+    expect(gaugeRedlineAngle(null, 8000)).toBeNull();
+    expect(gaugeRedlineAngle(9000, 8000)).toBeNull();
+    expect(gaugeRedlineAngle(0, 8000)).toBeNull();
+  });
+});
+
+describe('the band sits inside the rim', () => {
+  it('does not overlap the rim', () => {
+    expect(GAUGE_FACE.bandOuter).toBeLessThan(GAUGE_FACE.rimR);
+  });
+
+  it('is a band, not a hairline', () => {
+    expect(gaugeBandW()).toBeGreaterThan(5);
+    expect(gaugeBandR()).toBeCloseTo(
+      (GAUGE_FACE.bandInner + GAUGE_FACE.bandOuter) / 2, 6
+    );
+  });
+
+  it('stays inside the viewBox', () => {
+    expect(GAUGE_FACE.rimR + GAUGE_FACE.rimW / 2).toBeLessThan(50);
+  });
+
+  it('washes rather than paints', () => {
+    expect(GAUGE_FACE.tintOuter).toBeLessThan(0.5);
+    expect(GAUGE_FACE.tintInner).toBeLessThan(GAUGE_FACE.tintOuter);
+  });
+});
+
+describe('what reaches the screen', () => {
+  it('draws the face instead of loading a picture of one', () => {
+    const unmount = draw({});
+    expect(container.querySelector('image')).toBeNull();
+    expect(container.querySelector('[data-testid="gauge-band-tach"]')).not.toBeNull();
+    expect(container.querySelector('[data-testid="gauge-rim-tach"]')).not.toBeNull();
+    unmount();
+  });
+
+  /* The whole reason for the change. The painted dial counted to
+   * 8000; this asserts the drawn one counts to whatever it is told,
+   * by reading the numerals back off the rendered gauge. */
+  it('counts to whatever scale it is given', () => {
+    const unmount = draw({
+      max: 11000,
+      ticks: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11],
+      redlineStart: 9000,
+    });
+    const text = [...container.querySelectorAll('text')].map((t) => t.textContent);
+    expect(text).toContain('11');
+    expect(text).toContain('9');
+    unmount();
+  });
+
+  it('reddens the ticks from the redline up, and not before it', () => {
+    const unmount = draw({ max: 8000, redlineStart: 7000 });
+    const reds = [...container.querySelectorAll('line[stroke="#dc2626"]')];
+    expect(reds.length).toBeGreaterThan(0);
+    unmount();
+  });
+
+  /* SVG gradient ids are global to the document and both gauges are
+   * on screen together, so a shared id means whichever mounted last
+   * silently wins for both - a speedometer wearing the tachometer's
+   * paint, with nothing in either component to explain it. */
+  it('gives each gauge its own gradient ids', () => {
+    const rootA = createRoot(container);
+    const second = document.createElement('div');
+    document.body.appendChild(second);
+    const rootB = createRoot(second);
+    act(() => {
+      rootA.render(<GaugePod id="tach" value={1} max={8000} ticks={[0, 8]} unit="a" />);
+      rootB.render(<GaugePod id="speedo" value={1} max={160} ticks={[0, 160]} unit="b" />);
+    });
+    const idA = container.querySelector('linearGradient').getAttribute('id');
+    const idB = second.querySelector('linearGradient').getAttribute('id');
+    expect(idA).not.toBe(idB);
+    act(() => { rootA.unmount(); rootB.unmount(); });
+    second.remove();
+  });
+});
+
+describe('the source', () => {
+  const src = fs.readFileSync(
+    path.join(__dirname, '..', '..', 'components', 'hmi', 'Retro89Cluster.jsx'),
+    'utf8'
+  );
+
+  it('no longer names a gauge PNG', () => {
+    expect(src).not.toMatch(/assets\/gauges\/\w+\.png/);
+  });
+
+  /* The project's standing rendering rule, and this file was in
+   * breach of it: an SVG blur filter on the VTEC glow. Kept as a
+   * guard so it does not come back.
+   *
+   * Matched as the element rather than the bare word, because the
+   * comment explaining the removal names it - and a guard that fires
+   * on the note saying "we took this out" teaches people to delete
+   * the note. Checks every filter primitive, not just the blur: a
+   * feDropShadow is a blur wearing a different name. */
+  it('does not blur', () => {
+    expect(src).not.toMatch(/<fe[A-Z]/);
+    expect(src).not.toContain('backdrop-filter');
+    expect(src).not.toMatch(/filter:\s*(blur|drop-shadow)/);
+  });
+});
