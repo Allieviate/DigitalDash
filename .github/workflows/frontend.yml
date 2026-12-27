@@ -1,0 +1,134 @@
+# Build the frontend here so the Pi does not have to.
+#
+# A craco build on a Pi 5 takes about ten minutes, during which the
+# dash is down and the owner is standing in a garage waiting. The same
+# build takes well under a minute on a runner, so the Pi's job becomes
+# "download a tarball and swap a directory".
+#
+# It also gives this repo its first CI. Two of the worst nights on this
+# project - #138's black screen and #161's dead backend - were changes
+# that compiled cleanly and were only discovered on the hardware. The
+# suites that catch both of those now run here, before a merge rather
+# than after a git pull.
+
+name: frontend
+
+on:
+  push:
+    branches: [Version-3]
+  pull_request:
+    branches: [Version-3]
+  workflow_dispatch:
+
+# Only the publish step needs write. Nothing else does.
+permissions:
+  contents: read
+
+concurrency:
+  # A second push while the first is still building should win rather
+  # than queue: the Pi only ever wants the newest bundle.
+  group: frontend-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run the backend suite
+        run: python -m pytest backend/tests -q
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      # npm ci, not npm install: it installs exactly the lockfile and
+      # fails if the two have drifted apart, which is the whole point
+      # of having one. It was failing with EUSAGE until the lockfile
+      # was regenerated alongside this workflow.
+      - name: Install
+        working-directory: frontend
+        run: npm ci --no-audit --no-fund
+
+      - name: Test
+        working-directory: frontend
+        run: npx craco test --watchAll=false
+        env:
+          CI: true
+
+      - name: Build
+        working-directory: frontend
+        run: npx craco build
+        env:
+          CI: true
+
+      # Checked rather than assumed. An empty or partial build directory
+      # would otherwise be published and swapped onto the dash, which is
+      # a worse outcome than no bundle at all.
+      - name: Check the bundle is real
+        working-directory: frontend
+        run: |
+          test -f build/index.html || { echo "no index.html"; exit 1; }
+          js=$(find build/static/js -name '*.js' | wc -l)
+          test "$js" -ge 1 || { echo "no js bundle"; exit 1; }
+          echo "index.html + $js js files, $(du -sh build | cut -f1)"
+
+      - name: Pack
+        working-directory: frontend
+        run: tar -czf ../frontend-build.tar.gz -C build .
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frontend-build
+          path: frontend-build.tar.gz
+          retention-days: 14
+
+  publish:
+    # Only for pushes that landed on Version-3. A pull request builds
+    # and tests, but must not move what the Pi downloads.
+    if: github.event_name == 'push'
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: frontend-build
+
+      # A rolling prerelease rather than a new tag per commit: the Pi
+      # wants one stable URL, and a tag per push would bury the real
+      # releases if this project ever cuts any.
+      - name: Publish the rolling bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete frontend-latest --yes --cleanup-tag || true
+          gh release create frontend-latest frontend-build.tar.gz \
+            --prerelease \
+            --title "Frontend bundle (rolling)" \
+            --notes "Built from ${GITHUB_SHA} on $(date -u +%Y-%m-%dT%H:%M:%SZ).
+
+          Fetch it on the Pi with ./scripts/fetch_frontend.sh rather than
+          building locally. This release is replaced on every push to
+          Version-3, so the URL is stable and the contents are not."
