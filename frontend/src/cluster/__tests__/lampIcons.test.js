@@ -23,7 +23,9 @@ import React from 'react';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 
-import { LAMP_CATALOGUE, Lamp, EdgeGauges, GAUGE_ICON_SIZE } from '../chrome';
+import { LAMP_CATALOGUE, Lamp, EdgeGauges, GAUGE_ICON_SIZE, MARKER_FADE_MS } from '../chrome';
+import { COOLANT_WARN_C, LOW_FUEL_FRAC } from '../markerState';
+import { COLORS } from '../theme';
 import { ISO_LAMP_ICONS } from '../isoIcons';
 
 let container;
@@ -200,8 +202,14 @@ describe('fill inheritance', () => {
 describe('edge gauge markers', () => {
   const SHAPES = 'path,circle,rect,ellipse,polygon,polyline,line';
 
-  function renderGauges() {
-    return render(<EdgeGauges coolantFrac={0.5} fuelFrac={0.5} />);
+  function renderGauges(props = {}) {
+    return render(
+      <EdgeGauges
+        coolantC={90} coolantAvailable
+        fuelFrac={0.8} fuelAvailable
+        {...props}
+      />,
+    );
   }
 
   it('marks the coolant gauge and the fuel gauge', () => {
@@ -252,5 +260,100 @@ describe('edge gauge markers', () => {
     // 200-unit symbol scaled to GAUGE_ICON_SIZE
     expect(t.getAttribute('transform')).toContain(`scale(${GAUGE_ICON_SIZE / 200})`);
     unmount();
+  });
+});
+
+
+/*
+ * The markers report a condition by colour.
+ *
+ * Blue cold, grey once it is up to temperature, red when the overheat
+ * telltale is up; the pump lights when the tank is low. The case that
+ * matters most is none of those: with no reading the marker rests
+ * grey, because blue is a claim that the engine is cold and nobody
+ * knows that. The same reason the needle reads NaN rather than zero.
+ */
+describe('marker colours', () => {
+  function renderGauges(props = {}) {
+    return render(
+      <EdgeGauges
+        coolantC={90} coolantAvailable
+        fuelFrac={0.8} fuelAvailable
+        {...props}
+      />,
+    );
+  }
+
+  const rgb = (hex) => {
+    const h = hex.replace('#', '');
+    const n = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+    return `rgb(${n.join(', ')})`;
+  };
+  const colourOf = (kind) =>
+    container.querySelector(`[data-testid="gauge-icon-${kind}"]`).style.color;
+
+  it('shows blue on a cold engine', () => {
+    const unmount = renderGauges({ coolantC: 15 });
+    expect(colourOf('temp')).toBe(rgb(COLORS.coolantCold));
+    unmount();
+  });
+
+  it('rests grey at operating temperature', () => {
+    const unmount = renderGauges({ coolantC: 90 });
+    expect(colourOf('temp')).toBe(rgb(COLORS.dim));
+    unmount();
+  });
+
+  it('turns red exactly when the overheat telltale would light', () => {
+    const u1 = renderGauges({ coolantC: COOLANT_WARN_C - 1 });
+    expect(colourOf('temp')).not.toBe(rgb(COLORS.redHot));
+    u1();
+    const u2 = renderGauges({ coolantC: COOLANT_WARN_C });
+    expect(colourOf('temp')).toBe(rgb(COLORS.redHot));
+    u2();
+  });
+
+  it('rests grey with no coolant reading, not blue', () => {
+    const unmount = renderGauges({ coolantC: 15, coolantAvailable: false });
+    expect(colourOf('temp')).toBe(rgb(COLORS.dim));
+    expect(colourOf('temp')).not.toBe(rgb(COLORS.coolantCold));
+    unmount();
+  });
+
+  it('fades through the warm-up instead of switching', () => {
+    const seen = [40, 60, 70, 85].map((c) => {
+      const unmount = renderGauges({ coolantC: c });
+      const v = colourOf('temp');
+      unmount();
+      return v;
+    });
+    expect(new Set(seen).size).toBe(4);
+    expect(seen[0]).toBe(rgb(COLORS.coolantCold));
+    expect(seen[3]).toBe(rgb(COLORS.dim));
+  });
+
+  it('lights the pump when the tank is low', () => {
+    const unmount = renderGauges({ fuelFrac: LOW_FUEL_FRAC - 0.01 });
+    expect(colourOf('fuel')).toBe(rgb(COLORS.amber));
+    unmount();
+  });
+
+  it('rests the pump with no sender, rather than reading empty', () => {
+    // There is no fuel sender wired to the KPro yet, so this is today.
+    const unmount = renderGauges({ fuelFrac: 0, fuelAvailable: false });
+    expect(colourOf('fuel')).toBe(rgb(COLORS.dim));
+    unmount();
+  });
+
+  it('fades the markers but never a telltale', () => {
+    const u1 = renderGauges();
+    const marker = container.querySelector('[data-testid="gauge-icon-temp"]');
+    expect(marker.style.transition).toContain(`${MARKER_FADE_MS}ms`);
+    u1();
+
+    const u2 = render(<Lamp x={0} y={0} icon="oil" color={COLORS.redHot} />);
+    const lamp = container.querySelector('[data-testid="lamp-oil"]');
+    expect(lamp.style.transition).toBe('');
+    u2();
   });
 });

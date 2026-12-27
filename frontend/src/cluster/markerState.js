@@ -1,0 +1,123 @@
+/*
+ * What the edge gauge markers mean, and when.
+ *
+ * Pure, and imports nothing on purpose - the same reason ecuLink.js
+ * imports nothing. chrome.jsx needs these and so will anything else
+ * that reports coolant or fuel, and a cycle between them would hand
+ * one module an undefined binding at evaluation time, which fails
+ * silently and looks exactly like the #137 black screen.
+ *
+ * Thresholds live here in degrees and fractions rather than in gauge
+ * positions. A gauge position is a drawing decision: rescale the
+ * gauge and `frac > 0.86` quietly becomes a different temperature,
+ * while `>= 110 C` stays 110 C. That had already happened - the edge
+ * gauge reddened at frac 0.86, which on its 40-120 scale is 108.8 C,
+ * while the backend raised the overheat lamp at 110 C. Two numbers
+ * for one fact, disagreeing by a degree and change, is how the
+ * coolant thresholds, the shift points and the lamp band's origins
+ * all drifted before.
+ */
+
+/** Must match COOLANT_WARN_C in backend/signals.py, which is what
+ *  actually raises the high_coolant lamp. The marker turning red and
+ *  the telltale lighting are then the same event, not two opinions. */
+export const COOLANT_WARN_C = 110;
+
+/** Fully cold below this, fully at temperature above it. Between the
+ *  two the blue fades out rather than switching off: a thermostat
+ *  opens somewhere in that band and the exact degree it happens is
+ *  not a thing the driver needs announced. */
+export const COOLANT_COLD_C = 50;
+export const COOLANT_WARM_C = 80;
+
+/** The edge gauge's own scale. */
+export const COOLANT_GAUGE_MIN_C = 40;
+export const COOLANT_GAUGE_MAX_C = 120;
+
+/** As a fraction of a tank, matching the edge gauge's danger marks. */
+export const LOW_FUEL_FRAC = 0.15;
+
+/** Where the coolant needle sits, 0 cold to 1 hot. NaN when there is
+ *  no reading - a needle resting at cold is a reading, and an absent
+ *  sensor is not one. */
+export function coolantGaugeFrac(celsius, available) {
+  if (!available || !Number.isFinite(celsius)) return NaN;
+  const span = COOLANT_GAUGE_MAX_C - COOLANT_GAUGE_MIN_C;
+  return Math.max(0, Math.min(1, (celsius - COOLANT_GAUGE_MIN_C) / span));
+}
+
+/**
+ * 'hot' | 'ok' | 'unknown'.
+ *
+ * There is deliberately no 'cold' state. Cold is a matter of degree -
+ * see coolantColdness - while hot is a single fact that has to line up
+ * with the telltale. Making cold a state would invite a threshold for
+ * it, and a threshold invites a second copy of that threshold.
+ */
+export function coolantMarkerState(celsius, available) {
+  if (!available || !Number.isFinite(celsius)) return 'unknown';
+  return celsius >= COOLANT_WARN_C ? 'hot' : 'ok';
+}
+
+/**
+ * How cold the engine still is: 1 at COOLANT_COLD_C and below, 0 at
+ * COOLANT_WARM_C and above, straight line between.
+ *
+ * 0 with no reading, which is the important one. An unknown coolant
+ * temperature must not come out blue - blue is a claim that the engine
+ * is cold, and not knowing is not that claim.
+ */
+export function coolantColdness(celsius, available) {
+  if (!available || !Number.isFinite(celsius)) return 0;
+  if (celsius >= COOLANT_WARM_C) return 0;
+  if (celsius <= COOLANT_COLD_C) return 1;
+  return (COOLANT_WARM_C - celsius) / (COOLANT_WARM_C - COOLANT_COLD_C);
+}
+
+/** 'low' | 'ok' | 'unknown'. */
+export function fuelMarkerState(frac, available) {
+  if (!available || !Number.isFinite(frac)) return 'unknown';
+  return frac < LOW_FUEL_FRAC ? 'low' : 'ok';
+}
+
+/* ---------------------------------------------------------------- */
+
+function channels(hex) {
+  let h = String(hex).trim().replace('#', '');
+  if (h.length === 3) h = h.split('').map((c) => c + c).join('');
+  if (!/^[0-9a-fA-F]{6}$/.test(h)) return null;
+  return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+}
+
+/**
+ * Blend two hex colours, t=0 giving the first and t=1 the second.
+ *
+ * Used for the cold fade, so the marker walks from grey to blue as the
+ * engine cools rather than snapping at a line. Returns the nearer end
+ * if either colour is unparseable: a wrong-looking marker is better
+ * than a crash that takes the whole cluster down with it.
+ */
+export function mixHex(from, to, t) {
+  const a = channels(from);
+  const b = channels(to);
+  const k = Math.max(0, Math.min(1, Number.isFinite(t) ? t : 0));
+  if (!a || !b) return k < 0.5 ? from : to;
+  const out = a.map((v, i) => Math.round(v + (b[i] - v) * k));
+  return `#${out.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+}
+
+/**
+ * The colour of the coolant marker.
+ *
+ * Red once the overheat lamp is up, otherwise grey fading to blue as
+ * the engine is colder, and plain grey when there is no reading.
+ */
+export function coolantMarkerColor(celsius, available, palette) {
+  if (coolantMarkerState(celsius, available) === 'hot') return palette.hot;
+  return mixHex(palette.idle, palette.cold, coolantColdness(celsius, available));
+}
+
+/** The colour of the fuel marker: lit when low, otherwise grey. */
+export function fuelMarkerColor(frac, available, palette) {
+  return fuelMarkerState(frac, available) === 'low' ? palette.low : palette.idle;
+}
