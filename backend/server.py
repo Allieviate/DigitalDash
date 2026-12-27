@@ -364,6 +364,13 @@ async def get_system_wifi():
     return system_net.wifi_status()
 
 
+# One pairing agent for the life of the backend.
+#
+# It is started on demand rather than at boot: holding a bluetoothctl
+# open costs a process, and the dash spends almost all of its life not
+# pairing anything.
+pairing_agent = PairingAgent()
+
 @api_router.get("/system/bluetooth")
 async def get_system_bluetooth():
     """What the Pi's Bluetooth is doing, or why we cannot say."""
@@ -422,6 +429,46 @@ async def set_system_pairable(body: RadioIn, request: Request):
 async def get_system_bluetooth_devices():
     """Every device the adapter knows, with its flags."""
     return system_net.paired_devices()
+
+
+class ConfirmIn(BaseModel):
+    accept: bool
+
+
+@api_router.get("/system/bluetooth/pairing")
+async def bluetooth_pairing_state():
+    """Whether a code is waiting to be confirmed, and the last outcome."""
+    return pairing_agent.state()
+
+
+@api_router.post("/system/bluetooth/pairing/start")
+async def bluetooth_pairing_start(request: Request):
+    """Bring the agent up so a phone's confirmation has somewhere to go."""
+    require_loopback(request)
+    return pairing_agent.start()
+
+
+@api_router.post("/system/bluetooth/pairing/stop")
+async def bluetooth_pairing_stop(request: Request):
+    require_loopback(request)
+    pairing_agent.stop()
+    return {"ok": True, "reason": None}
+
+
+@api_router.post("/system/bluetooth/pairing/answer")
+async def bluetooth_pairing_answer(body: ConfirmIn, request: Request):
+    """Answer the code on screen. Loopback only, like every other
+    state-changing call here: without it anything on the network could
+    confirm a pairing the owner never saw."""
+    require_loopback(request)
+    return pairing_agent.answer(bool(body.accept))
+
+
+@api_router.post("/system/bluetooth/pairing/clear")
+async def bluetooth_pairing_clear(request: Request):
+    require_loopback(request)
+    pairing_agent.clear_result()
+    return {"ok": True, "reason": None}
 
 
 @api_router.post("/system/bluetooth/trust")
