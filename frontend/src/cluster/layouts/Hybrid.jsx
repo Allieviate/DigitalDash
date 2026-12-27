@@ -398,10 +398,10 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
   useSmoothedSignal('rpm', applyRpm, { tau: 0.07, epsilon: 2 });
   useSmoothedSignal('speed_mph', applySpeed, { tau: 0.18, epsilon: 0.4 });
 
-  // NaN rather than 0 when unavailable: a coolant needle resting at
-  // cold is a reading, and we do not have one.
-  const coolantFrac = coolantLive && Number.isFinite(coolantC)
-    ? Math.max(0, Math.min(1, (coolantC - 40) / 80)) : NaN;
+  // The coolant needle's position used to be worked out here, from a
+  // 40-120 range written in this file alone. EdgeGauges derives it
+  // from the temperature now, through coolantGaugeFrac, so the needle
+  // and the marker colour cannot end up reading two different scales.
 
   const tempUnit = useUnit('temperature');
   const tempLabel = unitLabel('temperature', tempUnit);
@@ -536,8 +536,10 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
       />
 
       <EdgeGauges
-        coolantFrac={coolantFrac}
-        fuelFrac={fuelLive ? fuelPct : NaN}
+        coolantC={coolantC}
+        coolantAvailable={coolantLive}
+        fuelFrac={fuelPct}
+        fuelAvailable={fuelLive}
         fillerSide="left"
       />
 

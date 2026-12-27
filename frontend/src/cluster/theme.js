@@ -19,6 +19,7 @@ export const COLORS = {
   amber: '#F59E0B',
   green: '#36d07a',
   lampOff: '#23232a',
+  coolantCold: '#4aa8ff',   // the cold-engine marker; fades out as it warms
   cellEmpty: null,          // genuinely not drawn
   trough: '#1d1e26',
 };

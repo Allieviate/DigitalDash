@@ -8,6 +8,10 @@ import {
 } from './geometry';
 import { ecuLinkLabel } from './ecuLink';
 import { ISO_LAMP_ICONS, ISO_VIEWBOX } from './isoIcons';
+import {
+  coolantGaugeFrac, coolantMarkerState, coolantMarkerColor,
+  fuelMarkerState, fuelMarkerColor,
+} from './markerState';
 
 /* Shared across every layout. Nothing here knows which layout it is
  * in, which is the point: a profile rearranges instruments, it does
@@ -236,15 +240,22 @@ const LAMP_BOX = 30;
  * are outlined, and forcing fill="none" over the top is exactly what
  * reduced the old hand-drawn check-engine icon to a blob.
  */
-export const IsoSymbol = ({ x, y, icon, color, size, testId }) => {
+export const IsoSymbol = ({ x, y, icon, color, size, testId, transitionMs = 0 }) => {
   const Sym = ISO_LAMP_ICONS[icon];
   if (!Sym) return null;
   const k = size / ISO_VIEWBOX;
+  /* Transitioning `color` carries the whole symbol with it, because
+   * every shape inside paints in currentColor - one property animates
+   * fills and strokes alike. Off by default: a warning telltale has to
+   * snap on, so only a caller that wants a fade asks for one. */
+  const style = transitionMs > 0
+    ? { color, transition: `color ${transitionMs}ms ease` }
+    : { color };
   return (
     <g
       transform={`translate(${x},${y}) scale(${k}) translate(${-ISO_VIEWBOX / 2},${-ISO_VIEWBOX / 2})`}
       fill="currentColor"
-      style={{ color }}
+      style={style}
       data-testid={testId}
     >
       <Sym />
@@ -447,21 +458,68 @@ export const LampBand = ({ y = 34, states }) => {
  * the C/E label above and the filler arrow beside it. */
 export const GAUGE_ICON_SIZE = 32;
 
-const GaugeIcon = ({ x, y, kind }) => (
+/* How long a marker takes to change colour.
+ *
+ * Only the markers fade. A telltale on the band must not: a warning
+ * easing itself in over most of a second is a warning you can miss
+ * the start of, and the band's job is to be abrupt. The markers are
+ * reporting a condition rather than raising an alarm, and the coolant
+ * one in particular spends every warm-up walking from blue to grey,
+ * which should look like warming up and not like a flickering fault.
+ *
+ * It also absorbs sampling jitter. Coolant sitting within a hair of a
+ * threshold would otherwise twitch between two colours at whatever
+ * rate the signal updates. */
+export const MARKER_FADE_MS = 700;
+
+const GaugeIcon = ({ x, y, kind, color }) => (
   <IsoSymbol
-    x={x} y={y} icon={kind} color={COLORS.dim} size={GAUGE_ICON_SIZE}
+    x={x} y={y} icon={kind} color={color} size={GAUGE_ICON_SIZE}
+    transitionMs={MARKER_FADE_MS}
     testId={`gauge-icon-${kind}`}
   />
 );
 
-/** Coolant left, fuel right, curved to follow the panel. */
-export const EdgeGauges = ({ coolantFrac, fuelFrac, fillerSide = 'left' }) => {
+/* The marker palette, named once so the two gauges and the tests all
+ * read the same colours. `idle` is the resting grey - not an off
+ * state, just nothing worth saying. */
+const MARKER_PALETTE = {
+  idle: COLORS.dim,
+  cold: COLORS.coolantCold,
+  hot: COLORS.redHot,
+  low: COLORS.amber,
+};
+
+/**
+ * Coolant left, fuel right, curved to follow the panel.
+ *
+ * Takes the coolant temperature itself rather than a gauge fraction,
+ * so the needle position and the marker colour come from one number
+ * through one function. Passing both separately is how they would
+ * eventually disagree.
+ */
+export const EdgeGauges = ({
+  coolantC, coolantAvailable = true, fuelFrac, fuelAvailable = true,
+  fillerSide = 'left',
+}) => {
+  const coolantFrac = coolantGaugeFrac(coolantC, coolantAvailable);
+
   const render = (which, frac) => {
     const marks = edgeGaugeMarks(which);
     const isTemp = which === 'left';
-    const alarm = isTemp ? frac > 0.86 : frac < 0.15;
+    /* Both ends of the scale now alarm on the same thresholds the
+     * markers use. The coolant end in particular used to redden at
+     * frac > 0.86, which is 108.8 C on this scale, while the overheat
+     * telltale came up at 110 C - the gauge and the lamp disagreeing
+     * about the same fact by a degree and change. */
+    const alarm = isTemp
+      ? coolantMarkerState(coolantC, coolantAvailable) === 'hot'
+      : fuelMarkerState(frac, fuelAvailable) === 'low';
     const g = EDGE_GAUGES[which];
     const known = Number.isFinite(frac);
+    const markerColor = isTemp
+      ? coolantMarkerColor(coolantC, coolantAvailable, MARKER_PALETTE)
+      : fuelMarkerColor(frac, fuelAvailable, MARKER_PALETTE);
     return (
       <g key={which}>
         {marks.map((m, i) => {
@@ -482,7 +540,10 @@ export const EdgeGauges = ({ coolantFrac, fuelFrac, fillerSide = 'left' }) => {
           fontWeight="500" textAnchor="middle" fill={isTemp ? COLORS.dim : COLORS.redHot}>
           {isTemp ? 'C' : 'E'}
         </text>
-        <GaugeIcon x={g.p2.x + 40 * g.side} y={g.p2.y + 50} kind={isTemp ? 'temp' : 'fuel'} />
+        <GaugeIcon
+          x={g.p2.x + 40 * g.side} y={g.p2.y + 50}
+          kind={isTemp ? 'temp' : 'fuel'} color={markerColor}
+        />
         {!isTemp && (
           /* Which side the filler is on - read at exactly the moment
            * you need to know. Wrong is worse than absent. */

@@ -11,6 +11,7 @@ import { useSettingsSelector } from '../../contexts/SettingsContext';
 import { formatValue, unitLabel } from '../../lib/units';
 import { useUnit } from '../../lib/useUnit';
 import { GAUGE_MAX, THRESHOLDS } from '../../lib/thresholds';
+import { LOW_FUEL_FRAC, FUEL_WARNING_FRAC } from '../../cluster/markerState';
 
 /**
  * InfoGauge - Modular info tile for vertical/horizontal bar displays
@@ -206,8 +207,8 @@ export const FuelGauge = ({ visible, className = '' }) => {
       value={fuelPct * 100}
       max={100}
       unit="%"
-      danger={fuelPct < 0.2}
-      warning={fuelPct < 0.3}
+      danger={fuelPct < LOW_FUEL_FRAC}
+      warning={fuelPct < FUEL_WARNING_FRAC}
       orientation="vertical"
       className={className}
     />
