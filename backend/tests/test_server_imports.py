@@ -135,6 +135,18 @@ def test_the_retired_device_routes_stayed_retired(server):
     assert "/api/dhu/devices" not in paths
 
 
+def test_the_theme_routes_stayed_retired(server):
+    # The frontend half went in #163 - nothing called useTheme, so the
+    # theme could never change from type_r. The backend half had never
+    # had a caller at all. Pinned because a route with no caller is
+    # exactly the kind of thing that gets re-added by a merge and then
+    # sits there for months looking load-bearing.
+    paths = api_paths(server)
+    assert not any("/themes" in p for p in paths), (
+        f"theme routes are back: {[p for p in paths if '/themes' in p]}"
+    )
+
+
 def test_the_android_auto_launcher_routes_survived(server):
     # Kept deliberately when the device-preference ones went.
     paths = api_paths(server)

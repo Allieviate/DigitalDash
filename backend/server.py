@@ -114,38 +114,13 @@ def require_simulator():
 
 # ============ MODELS ============
 
-class ThemeConfig(BaseModel):
-    id: str
-    name: str
-    accent: str
-    glow: str
-    bg_texture: str
-
-# ============ THEMES ============
-
-THEMES = {
-    "type_r": ThemeConfig(
-        id="type_r",
-        name="Type R",
-        accent="#DC2626",
-        glow="0 0 20px rgba(220, 38, 38, 0.5)",
-        bg_texture="carbon_fiber"
-    ),
-    "retro_89": ThemeConfig(
-        id="retro_89",
-        name="Retro '89",
-        accent="#F59E0B",
-        glow="0 0 15px rgba(245, 158, 11, 0.4)",
-        bg_texture="grid_scanlines"
-    ),
-    "clean_oem": ThemeConfig(
-        id="clean_oem",
-        name="Clean OEM",
-        accent="#ffffff",
-        glow="none",
-        bg_texture="matte_black"
-    )
-}
+# The theme system is gone. ThemeConfig, the THEMES dict and the
+# /themes routes went with the frontend half in #163: nothing called
+# useTheme, so the theme could never change from type_r, and no
+# frontend code has ever fetched /api/themes. Three accent colours
+# defined here were a second copy of values that live in
+# frontend/src/index.css, which is the duplicated-constant problem
+# this project keeps paying for.
 
 # ============ API ROUTES ============
 
@@ -547,18 +522,6 @@ async def get_signal_sources():
             "vtec_engage_rpm": VTEC_ENGAGE_RPM,
         },
     }
-
-@api_router.get("/themes", response_model=List[ThemeConfig])
-async def get_themes():
-    """Get available themes"""
-    return list(THEMES.values())
-
-@api_router.get("/themes/{theme_id}", response_model=ThemeConfig)
-async def get_theme(theme_id: str):
-    """Get specific theme by ID"""
-    if theme_id in THEMES:
-        return THEMES[theme_id]
-    return THEMES["type_r"]
 
 # Note: /api/settings is gone. The frontend has stored its settings in
 # localStorage since the settings cleanup, and never called those
