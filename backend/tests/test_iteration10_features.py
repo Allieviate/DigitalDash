@@ -125,17 +125,30 @@ class TestVehicleDataEndpoint:
 
 
 class TestDHUStatusEndpoint:
-    """Test GET /api/dhu/status still works"""
-    
-    def test_dhu_status_returns_200(self):
-        """Verify /api/dhu/status returns 200"""
+    """GET /api/dhu/status reports what the controller actually knows.
+
+    This asked for a `phone_connected` field. Nothing in the backend
+    or the frontend produces or reads that name - DHUController.
+    get_status() returns `status`, plus `pid` and `window_id` while
+    running - so the assertion described a response shape that no
+    longer existed and the endpoint was fine.
+
+    It only ever failed on a bench with the dev server up, because
+    these are integration tests that skip when nothing is listening.
+    So it sat red locally and invisible in CI.
+    """
+
+    def test_dhu_status_reports_a_known_state(self):
         response = requests.get(f"{BASE_URL}/api/dhu/status")
         assert response.status_code == 200
         data = response.json()
-        
+
         assert "status" in data, "status field missing"
-        assert "phone_connected" in data, "phone_connected field missing"
-        print(f"✓ /api/dhu/status: status={data['status']}, phone_connected={data['phone_connected']}")
+        assert data["status"] in ("running", "stopped"), \
+            f"unknown DHU status: {data['status']}"
+        # Running carries the detail; stopped deliberately carries none.
+        if data["status"] == "running":
+            assert "pid" in data, "a running DHU should report its pid"
 
 
 class TestDiagnosticsEndpoint:
@@ -182,40 +195,9 @@ class TestDiagnosticsEndpoint:
         print(f"✓ diagnostics coolant_temp_c: {data['engine']['coolant_temp_c']}°C")
 
 
-class TestThemesEndpoint:
-    """Test themes endpoint still works"""
-    
-    def test_themes_returns_list(self):
-        """Verify /api/themes returns theme list"""
-        response = requests.get(f"{BASE_URL}/api/themes")
-        assert response.status_code == 200
-        data = response.json()
-        
-        assert isinstance(data, list), "themes should return a list"
-        assert len(data) >= 1, "should have at least one theme"
-        
-        # Check theme structure
-        theme = data[0]
-        assert "id" in theme, "theme should have id"
-        assert "name" in theme, "theme should have name"
-        assert "accent" in theme, "theme should have accent color"
-        print(f"✓ /api/themes returns {len(data)} themes")
+# TestThemesEndpoint removed: /api/themes was removed in #166 with the theme system.
 
 
-class TestSettingsEndpoint:
-    """Test settings endpoint still works"""
-    
-    def test_settings_returns_200(self):
-        """Verify /api/settings returns 200"""
-        response = requests.get(f"{BASE_URL}/api/settings")
-        assert response.status_code == 200
-        data = response.json()
-        
-        assert "theme_id" in data, "theme_id missing from settings"
-        assert "data_source" in data, "data_source missing from settings"
-        print(f"✓ /api/settings: theme_id={data['theme_id']}, data_source={data['data_source']}")
+# TestSettingsEndpoint removed: /api/settings has never existed; settings live in the browser.
 
 
-# Cleanup fixture
-if __name__ == "__main__":
-    pytest.main([__file__, "-v", "--tb=short"])
