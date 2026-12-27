@@ -54,8 +54,11 @@ say "downloading..."
 curl -fsSL "$URL" -o "${TMP}/${ASSET}" || fail \
 "Could not download the bundle.
 
- The release may not exist yet - it is published by the frontend
- workflow on the first push to Version-3 after that workflow landed.
+ The release may not exist yet. It is published by the frontend
+ workflow, which you can run by hand from the repo's Actions tab
+ (frontend -> Run workflow) or by pushing to Version-3. Check that
+ the run's 'publish' job actually ran rather than skipping - a
+ skipped publish is why this 404s while the build looks green.
 
  Build locally instead:
    cd frontend && npm run build && cd .."

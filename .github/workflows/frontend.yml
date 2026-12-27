@@ -102,9 +102,20 @@ jobs:
           retention-days: 14
 
   publish:
-    # Only for pushes that landed on Version-3. A pull request builds
-    # and tests, but must not move what the Pi downloads.
-    if: github.event_name == 'push'
+    # A push that landed on Version-3, or the owner asking by hand.
+    #
+    # This was 'push' alone, which meant a manual re-run built, tested,
+    # went green - and skipped publishing, so the Pi's fetch kept
+    # 404ing with no sign of why. Every hand-triggered run was
+    # structurally incapable of producing the thing the script
+    # downloads.
+    #
+    # A pull request is still excluded, and that is the distinction
+    # worth keeping: a PR is unreviewed code, and it must not move what
+    # a car downloads. A dispatch is the owner deliberately asking,
+    # from a branch they chose, which is no less trustworthy than a
+    # push to the same branch.
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
     needs: [backend, frontend]
     runs-on: ubuntu-latest
     permissions:
