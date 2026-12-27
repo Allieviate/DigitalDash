@@ -1,10 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef } from 'react';
 import {
   CRESCENT, SWOOP_Y, crescentCell, crescentNumeral, cellsLit, crescentThickness,
-  redlineFromCell, shiftSegments, isEconomical, SHIFT, arcPath,
+  redlineFromCell, shiftSegments, economyMix, SHIFT, arcPath,
 } from '../geometry';
 import { COLORS, FONT_UI, FONT_NUM, cellColor, vtecLitColor } from '../theme';
-import { vtecIndicatorState } from '../markerState';
+import { vtecIndicatorState, mixHex } from '../markerState';
 import {
   tachMax, tachNumerals, numeralIsRedline, shiftPoints as resolveShiftPoints,
   shiftTier, shiftFill,
@@ -413,7 +413,18 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
       // Both halves have to be real. The rail says 'you are using
       // little fuel', which is a claim about load - rpm x MAP - so a
       // stale MAP would turn it green on no evidence.
-      const want = ok && mapOk && isEconomical(rpm, map) ? COLORS.green : COLORS.rim;
+      //
+      // Fades rather than snaps. It used to be a boolean, so the rail
+      // flicked between two colours as load wandered across 150000 and
+      // said nothing about how close you were to crossing it.
+      //
+      // Quantised to 32 steps before mixing: load is noisy, and
+      // without this the attribute would be rewritten on almost every
+      // frame for a colour change no one can see. It also keeps the
+      // 'only write when it changed' guard below meaningful.
+      const mix = ok && mapOk ? economyMix(rpm, map) : 0;
+      const stepped = Math.round(mix * 32) / 32;
+      const want = mixHex(COLORS.rim, COLORS.green, stepped);
       if (railEl.current.getAttribute('stroke') !== want) {
         railEl.current.setAttribute('stroke', want);
       }
@@ -494,6 +505,7 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
         ))}
         <path
           ref={railEl}
+          data-testid="eco-rail"
           d={railPath}
           fill="none"
           stroke={COLORS.rim}

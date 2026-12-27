@@ -253,6 +253,38 @@ export const ECO_LOAD_MAX = 150000;
 export const isEconomical = (rpm, mapKpa) =>
   Number.isFinite(rpm) && Number.isFinite(mapKpa) && rpm * mapKpa < ECO_LOAD_MAX;
 
+/**
+ * Below this load the rail is fully green. Between here and
+ * ECO_LOAD_MAX it fades.
+ *
+ * The rail used to be binary - green under 150000, rim over - which
+ * made it flick between two colours as load wandered across the line,
+ * and told you nothing about how close you were to crossing it. A
+ * fade carries the same claim with more in it.
+ *
+ * 60% of the threshold, so there is a real band to fade across rather
+ * than a sliver, and so that "clearly economical" still reads as
+ * unambiguously green rather than as a pale wash.
+ */
+export const ECO_FULL_LOAD = ECO_LOAD_MAX * 0.6;
+
+/**
+ * How green the rail should be: 1 fully green, 0 not at all.
+ *
+ * Returns 0 rather than null for a missing reading, and the caller is
+ * expected to have checked availability first - the rail says "you
+ * are using little fuel", which is a claim, and a stale MAP would
+ * make it green on no evidence. Returning 0 means the honest default
+ * is the unlit colour.
+ */
+export const economyMix = (rpm, mapKpa) => {
+  if (!Number.isFinite(rpm) || !Number.isFinite(mapKpa)) return 0;
+  const load = rpm * mapKpa;
+  if (load <= ECO_FULL_LOAD) return 1;
+  if (load >= ECO_LOAD_MAX) return 0;
+  return (ECO_LOAD_MAX - load) / (ECO_LOAD_MAX - ECO_FULL_LOAD);
+};
+
 /* ---------------------------------------------------------------- */
 
 /* The warning lamp band, and the row beneath it.
