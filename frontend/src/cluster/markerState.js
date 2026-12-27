@@ -34,8 +34,21 @@ export const COOLANT_WARM_C = 80;
 export const COOLANT_GAUGE_MIN_C = 40;
 export const COOLANT_GAUGE_MAX_C = 120;
 
-/** As a fraction of a tank, matching the edge gauge's danger marks. */
-export const LOW_FUEL_FRAC = 0.15;
+/*
+ * Fuel, as a fraction of a tank.
+ *
+ * These were three numbers for two facts: the edge gauge lit its
+ * danger marks below 0.15, while the info gauge went amber below 0.30
+ * and red below 0.20. Unified upward rather than downward, on purpose.
+ * Matching at 0.15 would have moved the info gauge's red tier later -
+ * taking warning away from the driver to tidy up a constant - so the
+ * pump now lights at the info gauge's existing 0.20 and nothing warns
+ * later than it did before.
+ *
+ * LOW_FUEL_FRAC is the one the pump marker and the danger marks use.
+ */
+export const LOW_FUEL_FRAC = 0.20;
+export const FUEL_WARNING_FRAC = 0.30;
 
 /** Where the coolant needle sits, 0 cold to 1 hot. NaN when there is
  *  no reading - a needle resting at cold is a reading, and an absent

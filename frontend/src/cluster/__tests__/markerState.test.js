@@ -12,7 +12,8 @@
 import fs from 'fs';
 import path from 'path';
 import {
-  COOLANT_WARN_C, COOLANT_COLD_C, COOLANT_WARM_C, LOW_FUEL_FRAC,
+  COOLANT_WARN_C, COOLANT_COLD_C, COOLANT_WARM_C,
+  LOW_FUEL_FRAC, FUEL_WARNING_FRAC,
   coolantGaugeFrac, coolantMarkerState, coolantColdness,
   fuelMarkerState, mixHex, coolantMarkerColor, fuelMarkerColor,
 } from '../markerState';
@@ -33,6 +34,40 @@ describe('the overheat threshold', () => {
     const m = src.match(/^COOLANT_WARN_C\s*=\s*([0-9.]+)/m);
     expect(m).toBeTruthy();
     expect(Number(m[1])).toBe(COOLANT_WARN_C);
+  });
+});
+
+describe('the fuel thresholds', () => {
+  /*
+   * There were three numbers for two facts: the edge gauge lit its
+   * danger marks below 0.15, the info gauge went amber below 0.30 and
+   * red below 0.20. They are one source now, unified upward - nothing
+   * warns later than it used to, and the pump lights a little sooner.
+   *
+   * The source scan is the part that lasts. Agreeing today is easy;
+   * what matters is that writing the number back into a component
+   * fails rather than quietly reintroducing the split.
+   */
+  it('warns before it alarms', () => {
+    expect(FUEL_WARNING_FRAC).toBeGreaterThan(LOW_FUEL_FRAC);
+  });
+
+  it('never moved a warning later than it already was', () => {
+    // The info gauge's tiers before unification.
+    expect(LOW_FUEL_FRAC).toBeGreaterThanOrEqual(0.2);
+    expect(FUEL_WARNING_FRAC).toBeGreaterThanOrEqual(0.3);
+  });
+
+  it('is the only place the numbers are written', () => {
+    const files = [
+      '../../components/hmi/InfoGauges.jsx',
+      '../chrome.jsx',
+    ];
+    files.forEach((rel) => {
+      const src = fs.readFileSync(path.resolve(__dirname, rel), 'utf8');
+      const bare = src.match(/fuel\w*\s*[<>]=?\s*0?\.\d+/gi) || [];
+      expect(bare).toEqual([]);
+    });
   });
 });
 
