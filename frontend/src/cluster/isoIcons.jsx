@@ -151,6 +151,62 @@ const IsoFuelIcon = () => (
   </>
 );
 
+/* ISO 7000 ref 0276 - direction indicator.
+ *
+ * One arrow, mirrored, rather than two drawings. A left and a right
+ * that were drawn separately would be free to disagree, and a pair of
+ * turn arrows that are not each other's mirror image is the kind of
+ * thing nobody can unsee once noticed.
+ *
+ * The notch where head meets tail is at 78/122 on both, so the tail
+ * is exactly the middle third of the head's base. */
+const ARROW_D = 'M170 100 L110 44 L110 78 L30 78 L30 122 L110 122 L110 156 Z';
+
+/** ISO 7000 ref 0276 - direction indicator, right */
+export const IsoTurnRightIcon = () => <path d={ARROW_D} />;
+
+/** ISO 7000 ref 0276 - direction indicator, left */
+export const IsoTurnLeftIcon = () => (
+  <g transform="translate(200,0) scale(-1,1)"><path d={ARROW_D} /></g>
+);
+
+/* ISO 7000 refs 0083 and 0082 - dipped and main beam.
+ *
+ * The two symbols differ in exactly one thing: whether the rays run
+ * level or slope down. So the lamp body is shared and only the rays
+ * are drawn twice, which makes the difference between them the only
+ * thing either definition talks about.
+ *
+ * Rays are stroked, not filled, and the parent group sets fill rather
+ * than stroke - so each ray says so itself. A ray that inherited the
+ * group's fill and declared no stroke would draw nothing at all, the
+ * same way the oil and airbag telltales once did. */
+const BeamBody = () => <path d="M78 36 C 18 36, 18 164, 78 164 Z" />;
+
+const BeamRays = ({ dy }) => (
+  <g stroke="currentColor" strokeWidth="13" strokeLinecap="round" fill="none">
+    {[52, 83, 114, 145].map((y) => (
+      <path key={y} d={`M96 ${y} L176 ${y + dy}`} />
+    ))}
+  </g>
+);
+
+/** ISO 7000 ref 0083 - dipped beam (low beam): rays slope down */
+export const IsoLowBeamIcon = () => (
+  <>
+    <BeamBody />
+    <BeamRays dy={22} />
+  </>
+);
+
+/** ISO 7000 ref 0082 - main beam (high beam): rays run level */
+export const IsoHighBeamIcon = () => (
+  <>
+    <BeamBody />
+    <BeamRays dy={0} />
+  </>
+);
+
 /* Keyed by the catalogue's own icon names, so LAMP_CATALOGUE
  * needs no change and nothing has to stay in step by hand.
  *
@@ -167,4 +223,8 @@ export const ISO_LAMP_ICONS = {
   airbag: IsoAirbagIcon,
   ecu: IsoEcuIcon,
   fuel: IsoFuelIcon,
+  turn_left: IsoTurnLeftIcon,
+  turn_right: IsoTurnRightIcon,
+  low_beam: IsoLowBeamIcon,
+  high_beam: IsoHighBeamIcon,
 };
