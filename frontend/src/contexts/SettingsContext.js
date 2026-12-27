@@ -52,7 +52,7 @@ const SETTINGS_STORAGE_KEY = 'fran.dashboard.settings.v2';
  * backend. A placeholder for something that has since been built
  * another way is a leftover, whatever the comment beside it says.
  */
-const DEFAULT_SETTINGS = {
+export const DEFAULT_SETTINGS = {
   version: 2,
 
   // which cluster is drawn
@@ -77,6 +77,14 @@ const DEFAULT_SETTINGS = {
   // this and stays the same dark slot as every other telltale.
   vtec_color: 'green',
   mil_borders: false,
+
+  // The middle readout grid: how many, and which channels in which
+  // order. Three columns by three rows is the ceiling, and it is set
+  // by text width rather than taste - see readouts.js. The defaults
+  // are the six that were hardcoded into the cluster before the grid
+  // became something the driver could choose.
+  readout_count: 6,
+  readout_slots: ['ect', 'iat', 'oilt', 'tps', 'oilp', 'map'],
 
   // display canvas
   //
@@ -192,8 +200,25 @@ const DEFAULT_SETTINGS = {
 
 const SETTING_KEYS = Object.keys(DEFAULT_SETTINGS);
 
-const sanitizeSettings = (incoming = {}) => {
-  const next = { ...DEFAULT_SETTINGS };
+export const sanitizeSettings = (incoming = {}) => {
+  /* Deep enough to break the link to DEFAULT_SETTINGS.
+   *
+   * This was a shallow spread, so any key the caller did not override
+   * came back as the SAME array or object the defaults hold. Whoever
+   * received it could mutate the application's defaults for the rest
+   * of the session, from anywhere, with a push or an assignment that
+   * looked entirely local. gauge_visibility had carried that since it
+   * was added; readout_slots would have joined it.
+   *
+   * Only one level is needed: no default nests deeper than a flat
+   * list or a flat map. */
+  const next = {};
+  for (const key of SETTING_KEYS) {
+    const base = DEFAULT_SETTINGS[key];
+    if (Array.isArray(base)) next[key] = [...base];
+    else if (base && typeof base === 'object') next[key] = { ...base };
+    else next[key] = base;
+  }
 
   for (const key of SETTING_KEYS) {
     if (incoming[key] === undefined) continue;
@@ -207,6 +232,26 @@ const sanitizeSettings = (incoming = {}) => {
       next[key] = typeof value === 'boolean' ? value : fallback;
     } else if (typeof fallback === 'string') {
       next[key] = typeof value === 'string' ? value : fallback;
+    } else if (Array.isArray(fallback)) {
+      /* An ordered list of ids - readout_slots is the only one.
+       *
+       * This branch did not exist, and its absence was silent in the
+       * worst way. Every other branch is keyed off the type of the
+       * default, and the object branch below deliberately excludes
+       * arrays, so an array setting matched nothing at all and kept
+       * the default. The setting could be written, and came back the
+       * same every time: the readout grid would have reverted on
+       * every load with nothing to show why.
+       *
+       * Non-strings are dropped rather than failing the whole list,
+       * so one bad entry in storage costs that entry and not the
+       * user's whole arrangement. Which ids are meaningful is not
+       * decided here - readoutSlots() drops ones the catalogue does
+       * not know, which keeps cluster knowledge out of the settings
+       * layer. */
+      next[key] = Array.isArray(value)
+        ? value.filter((v) => typeof v === 'string')
+        : [...fallback];
     } else if (fallback && typeof fallback === 'object' && !Array.isArray(fallback)) {
       // A flat map of booleans, gauge_visibility being the only one.
       // Same whitelist rule as the top level, one level down: unknown
