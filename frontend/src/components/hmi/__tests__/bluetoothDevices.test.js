@@ -31,12 +31,17 @@ afterEach(() => {
   jest.useRealTimers();
 });
 
-function backend({ devices, ok = true, reason = null }) {
+function backend({ devices, ok = true, reason = null, pairing = null }) {
   global.fetch = jest.fn((url, opts) => {
     const u = String(url);
     if (opts && opts.method === 'POST') posts.push({ url: u, body: opts.body });
     if (u.includes('/bluetooth/devices')) {
       return Promise.resolve({ json: () => Promise.resolve(devices) });
+    }
+    if (u.includes('/bluetooth/pairing') && !(opts && opts.method === 'POST')) {
+      return Promise.resolve({ json: () => Promise.resolve(
+        pairing || { available: true, running: true, pending: null, result: null },
+      ) });
     }
     return Promise.resolve({ json: () => Promise.resolve({ ok, reason }) });
   });
@@ -211,6 +216,115 @@ describe('becoming discoverable', () => {
     backend({ devices: LIST([]) });
     const unmount = await mount({ available: true, powered: false });
     expect(q('[data-testid="bt-discoverable"]')).toBeFalsy();
+    unmount();
+  });
+});
+
+
+/*
+ * Confirming the code.
+ *
+ * The failure this fixes: the dash advertised itself, the phone asked
+ * for a confirmation, and nothing on this end could answer, so pairing
+ * silently never completed. The agent has to come up before the
+ * advertising, and the code has to reach the screen.
+ */
+describe('the pairing code', () => {
+  const CODE = { available: true, running: true, result: null,
+    pending: { passkey: '653248', address: 'AA:BB:CC:DD:EE:FF', name: 'Pixel 8' } };
+
+  it('starts the agent before advertising', async () => {
+    backend({ devices: LIST([]) });
+    const unmount = await mount();
+    await act(async () => { q('[data-testid="bt-discoverable"]').click(); });
+    const order = posts.map((p) => p.url);
+    const agent = order.findIndex((u) => u.includes('pairing/start'));
+    const disc = order.findIndex((u) => u.includes('/discoverable'));
+    expect(agent).toBeGreaterThanOrEqual(0);
+    expect(agent).toBeLessThan(disc);
+    unmount();
+  });
+
+  it('says so when the agent will not start', async () => {
+    backend({ devices: LIST([]), ok: false, reason: 'BlueZ not installed' });
+    const unmount = await mount();
+    await act(async () => { q('[data-testid="bt-discoverable"]').click(); });
+    expect(text()).toContain('BlueZ not installed');
+    unmount();
+  });
+
+  it('shows the code once one is waiting', async () => {
+    backend({ devices: LIST([]), pairing: CODE });
+    const unmount = await mount();
+    await act(async () => { q('[data-testid="bt-discoverable"]').click(); });
+    await act(async () => {});
+    expect(q('[data-testid="bt-confirm"]')).toBeTruthy();
+    expect(q('[data-testid="bt-passkey"]').textContent).toBe('653248');
+    expect(text()).toContain('Pixel 8');
+    unmount();
+  });
+
+  it('offers exactly yes and no', async () => {
+    backend({ devices: LIST([]), pairing: CODE });
+    const unmount = await mount();
+    await act(async () => { q('[data-testid="bt-discoverable"]').click(); });
+    await act(async () => {});
+    expect(q('[data-testid="bt-confirm-yes"]').textContent).toBe('Yes');
+    expect(q('[data-testid="bt-confirm-no"]').textContent).toBe('No');
+    unmount();
+  });
+
+  it('sends the answer', async () => {
+    backend({ devices: LIST([]), pairing: CODE });
+    const unmount = await mount();
+    await act(async () => { q('[data-testid="bt-discoverable"]').click(); });
+    await act(async () => {});
+    await act(async () => { q('[data-testid="bt-confirm-yes"]').click(); });
+    const sent = posts.find((p) => p.url.includes('pairing/answer'));
+    expect(JSON.parse(sent.body)).toEqual({ accept: true });
+    unmount();
+  });
+
+  it('sends a refusal as a refusal, not a silence', async () => {
+    backend({ devices: LIST([]), pairing: CODE });
+    const unmount = await mount();
+    await act(async () => { q('[data-testid="bt-discoverable"]').click(); });
+    await act(async () => {});
+    await act(async () => { q('[data-testid="bt-confirm-no"]').click(); });
+    const sent = posts.find((p) => p.url.includes('pairing/answer'));
+    expect(JSON.parse(sent.body)).toEqual({ accept: false });
+    unmount();
+  });
+
+  it('shows no dialog when nothing is waiting', async () => {
+    backend({ devices: LIST([]) });
+    const unmount = await mount();
+    await act(async () => { q('[data-testid="bt-discoverable"]').click(); });
+    await act(async () => {});
+    expect(q('[data-testid="bt-confirm"]')).toBeFalsy();
+    unmount();
+  });
+
+  it('reports the outcome afterwards', async () => {
+    backend({ devices: LIST([]), pairing: {
+      available: true, running: true, pending: null,
+      result: { ok: false, line: 'The codes did not match' },
+    } });
+    const unmount = await mount();
+    await act(async () => { q('[data-testid="bt-discoverable"]').click(); });
+    await act(async () => {});
+    expect(q('[data-testid="bt-outcome"]').textContent).toBe('The codes did not match');
+    unmount();
+  });
+
+  it('does not poll for a code while not advertising', async () => {
+    // Nothing can ask for a confirmation when the dash is invisible,
+    // so a poll running then is a request per second for nothing.
+    backend({ devices: LIST([]), pairing: CODE });
+    const unmount = await mount();
+    const polled = global.fetch.mock.calls
+      .filter(([u]) => String(u).includes('/bluetooth/pairing'));
+    expect(polled.length).toBe(0);
     unmount();
   });
 });

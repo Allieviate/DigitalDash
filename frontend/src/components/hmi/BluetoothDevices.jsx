@@ -36,6 +36,7 @@ export default function BluetoothDevices({ radio }) {
   const [now, setNow] = useState(() => Date.now());
   const [message, setMessage] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [pairing, setPairing] = useState(null);
 
   const timer = useRef(null);
   const powered = !(radio && (radio.available === false || radio.powered === false));
@@ -66,6 +67,26 @@ export default function BluetoothDevices({ radio }) {
   const left = discoverableRemaining(startedAt, now);
   const counting = left !== null && left > 0;
 
+  /* The code only ever arrives while the window is open, so the poll
+   * lives and dies with it rather than running all the time. One
+   * second is the whole budget here: BlueZ gives the owner well under
+   * a minute to compare two numbers, and a code that shows up late is
+   * a code that cannot be answered. */
+  useEffect(() => {
+    if (!counting) return undefined;
+    let stop = false;
+    const tick = async () => {
+      try {
+        const r = await fetch(`${API_URL}/api/system/bluetooth/pairing`);
+        const data = await r.json();
+        if (!stop) setPairing(data);
+      } catch { /* the next tick will say so */ }
+    };
+    tick();
+    const id = window.setInterval(tick, 1000);
+    return () => { stop = true; window.clearInterval(id); };
+  }, [counting]);
+
   /* The window closing is worth a refresh: a phone that paired during
    * it will have appeared in the list. */
   useEffect(() => {
@@ -89,9 +110,15 @@ export default function BluetoothDevices({ radio }) {
        * being seen, pairable is accepting the request that follows.
        * Advertising without accepting would show the dash on the
        * phone and then refuse it, which is worse than not appearing. */
+      /* The agent first. Advertising before anything can answer a
+       * confirmation is what made the last build look broken: the
+       * phone asked, and there was nobody to ask. */
+      const a = await post('pairing/start', {});
       const d = await post('discoverable', { on: true });
       const p = await post('pairable', { on: true });
-      if (!d.ok || !p.ok) {
+      if (!a.ok) {
+        setMessage({ ok: false, line: a.reason || 'Could not start the pairing agent' });
+      } else if (!d.ok || !p.ok) {
         setMessage({ ok: false, line: d.reason || p.reason || 'Could not become discoverable' });
       } else {
         setStartedAt(Date.now());
@@ -105,12 +132,32 @@ export default function BluetoothDevices({ radio }) {
 
   const stopDiscoverable = async () => {
     setBusy(true);
+    setPairing(null);
     try {
       await post('discoverable', { on: false });
       await post('pairable', { on: false });
     } catch { /* the countdown clearing is the visible part */ }
     setStartedAt(null);
     setBusy(false);
+    refresh();
+  };
+
+  const answerPairing = async (accept) => {
+    setBusy(true);
+    try {
+      const data = await post('pairing/answer', { accept });
+      if (!data.ok) setMessage({ ok: false, line: data.reason || 'Could not answer' });
+    } catch {
+      setMessage({ ok: false, line: 'Cannot reach the backend' });
+    }
+    setPairing((p) => (p ? { ...p, pending: null } : p));
+    setBusy(false);
+    refresh();
+  };
+
+  const dismissResult = async () => {
+    try { await post('pairing/clear', {}); } catch { /* cosmetic */ }
+    setPairing((p) => (p ? { ...p, result: null } : p));
     refresh();
   };
 
@@ -129,8 +176,75 @@ export default function BluetoothDevices({ radio }) {
   const line = pairingLine(state, radio, list);
   const devices = devicesFrom(list);
 
+  const pending = pairing && pairing.pending;
+  const outcome = pairing && pairing.result;
+
   return (
     <div data-testid="bluetooth-devices" style={{ padding: '4px 28px 18px' }}>
+
+      {pending && (
+        /* The code is the whole point. It is shown large because the
+         * owner is comparing it against a phone held in the other
+         * hand, and a six-digit number misread is a pairing confirmed
+         * with the wrong device. Yes and No, nothing else: the
+         * question is whether two numbers match, and "Pair" is not an
+         * answer to that. */
+        <div
+          data-testid="bt-confirm"
+          style={{
+            position: 'fixed', inset: 0, zIndex: 120,
+            background: 'rgba(8,8,10,0.97)',
+            display: 'flex', flexDirection: 'column',
+            alignItems: 'center', justifyContent: 'center', gap: 22,
+            fontFamily: 'Helvetica Neue, Helvetica, Arial, sans-serif',
+          }}
+        >
+          <div style={{ fontSize: 13, letterSpacing: '0.18em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.4)' }}>
+            {pending.name || pending.address || 'A device'}
+          </div>
+          <div style={{ fontSize: 15, color: 'rgba(255,255,255,0.6)' }}>
+            Does your phone show this code?
+          </div>
+          <div
+            data-testid="bt-passkey"
+            style={{
+              fontFamily: 'SFMono-Regular, Menlo, monospace',
+              fontSize: 78, letterSpacing: '0.16em',
+              color: 'rgba(255,255,255,0.96)', paddingLeft: '0.16em',
+            }}
+          >
+            {pending.passkey}
+          </div>
+          <div style={{ display: 'flex', gap: 28, marginTop: 10 }}>
+            <button
+              onClick={() => answerPairing(false)}
+              disabled={busy}
+              data-testid="bt-confirm-no"
+              style={{
+                background: 'rgba(255,255,255,0.08)', border: 'none', borderRadius: 10,
+                /* Sized like the keyboard's keys rather than a web
+                 * button. This is a more consequential tap than a
+                 * letter and it is made at arm's length. */
+                padding: '26px 72px', color: '#fff', fontSize: 21, cursor: 'pointer',
+              }}
+            >
+              No
+            </button>
+            <button
+              onClick={() => answerPairing(true)}
+              disabled={busy}
+              data-testid="bt-confirm-yes"
+              style={{
+                background: '#2563EB', border: 'none', borderRadius: 10,
+                padding: '26px 72px', color: '#fff', fontSize: 21, cursor: 'pointer',
+              }}
+            >
+              Yes
+            </button>
+          </div>
+        </div>
+      )}
+
 
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
         <span style={{
@@ -219,6 +333,16 @@ export default function BluetoothDevices({ radio }) {
           </div>
         );
       })}
+
+      {outcome && (
+        <div
+          data-testid="bt-outcome"
+          onClick={dismissResult}
+          style={{ ...NOTE, paddingTop: 12, cursor: 'pointer', color: outcome.ok ? TONE.live : '#ff6b5a' }}
+        >
+          {outcome.line}
+        </div>
+      )}
 
       {message && (
         <div
