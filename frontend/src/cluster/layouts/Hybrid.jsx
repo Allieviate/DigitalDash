@@ -6,6 +6,10 @@ import {
 import { COLORS, FONT_UI, FONT_NUM, cellColor, vtecLitColor } from '../theme';
 import { vtecIndicatorState } from '../markerState';
 import {
+  tachMax, tachNumerals, numeralIsRedline, shiftPoints as resolveShiftPoints,
+  shiftTier, shiftFill,
+} from '../tachScale';
+import {
   Defs, LampBand, EdgeGauges, LowerZone, DataGrid, TripBlock, MediaSlot, SettingsCog,
   AndroidAutoButton,
 } from '../chrome';
@@ -15,7 +19,6 @@ import { convert, distanceUnitForSpeed, formatValue, unitLabel } from '../../lib
 import { useUnit } from '../../lib/useUnit';
 import { useSettingsSelector } from '../../contexts/SettingsContext';
 import { dimStyle } from '../../lib/brightness';
-import { useShiftPoints } from '../useShiftPoints';
 import { useNavigation } from '../useNavigation';
 import { useMedia } from '../useMedia';
 import { useScreenHandoff } from '../useScreenHandoff';
@@ -137,7 +140,19 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
   // CRESCENT.maxRpm (8000), so a redline above that clamps to the top
   // cell rather than rescaling the dial. Rescaling would move every
   // tick label, which is a visual design decision rather than a bug.
-  const shiftPoints = useShiftPoints();
+  /* Three independent settings now. The dial's scale, the redline's
+     start on that scale, and the shift lights - none of which reads
+     the others. See cluster/tachScale.js for why they were split. */
+  const maxRpm = tachMax(useSettingsSelector((s) => s.tach_max_rpm));
+  const redlineRpm = useSettingsSelector((s) => s.redline_start);
+  const shiftStart = useSettingsSelector((s) => s.shift_start);
+  const shiftStage1 = useSettingsSelector((s) => s.shift_stage1);
+  const shiftStage2 = useSettingsSelector((s) => s.shift_stage2);
+  const shift = useMemo(
+    () => resolveShiftPoints(
+      { start: shiftStart, stage1: shiftStage1, stage2: shiftStage2 }, maxRpm),
+    [shiftStart, shiftStage1, shiftStage2, maxRpm],
+  );
 
   // Speed was the one quantity the units work missed: the big readout
   // printed raw mph and the label under it was the literal string
@@ -333,13 +348,19 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
   const cellPaths = useMemo(
     () => Array.from({ length: CRESCENT.cells }, (_, i) => crescentCell(i)), [],
   );
-  const numerals = useMemo(
-    () => Array.from({ length: 9 }, (_, n) => ({ n, ...crescentNumeral(n) })), [],
-  );
-  const shiftGeom = useMemo(
-    () => shiftSegments(0, { fromRpm: shiftPoints.yellow, redlineRpm: shiftPoints.redline }),
-    [shiftPoints.yellow, shiftPoints.redline],
-  );
+  const numerals = useMemo(() => {
+    const ns = tachNumerals(maxRpm);
+    const top = ns[ns.length - 1];
+    return ns.map((n) => ({
+      n,
+      red: numeralIsRedline(n, redlineRpm, maxRpm),
+      ...crescentNumeral(n, top),
+    }));
+  }, [maxRpm, redlineRpm]);
+  /* The row of lamps is fixed furniture; only its colours change.
+     It used to be rebuilt whenever a shift point moved, because the
+     geometry call also decided which lamps were lit. */
+  const shiftGeom = useMemo(() => shiftSegments(0, {}), []);
   const railPath = useMemo(() => arcPath(
     CRESCENT.cx, CRESCENT.cy, CRESCENT.r - crescentThickness(0) / 2 - 5,
     -CRESCENT.span, CRESCENT.span,
@@ -347,8 +368,8 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
 
   const applyRpm = useCallback((rpm) => {
     const { rpmLive: ok, mapLive: mapOk, mapKpa: map } = live.current;
-    const lit = ok ? cellsLit(rpm) : 0;
-    const redFrom = redlineFromCell(shiftPoints.redline);
+    const lit = ok ? cellsLit(rpm, maxRpm) : 0;
+    const redFrom = redlineFromCell(redlineRpm, maxRpm);
 
     for (let i = 0; i < CRESCENT.cells; i += 1) {
       const el = cellEls.current[i];
@@ -362,15 +383,27 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
       }
     }
 
-    const segs = shiftSegments(ok ? rpm : 0,
-      { fromRpm: shiftPoints.yellow, redlineRpm: shiftPoints.redline });
-    for (let i = 0; i < segs.length; i += 1) {
+    /* Colour by rpm, not by where a lamp sits in the row.
+       The old version tiered lamps positionally - green for the outer
+       three pairs, amber for the next two - so neither stage setting
+       chose a colour. Stage one and stage two now mean what they say. */
+    const tier = ok ? shiftTier(rpm, shift) : 'off';
+    const fill = ok ? shiftFill(rpm, shift) : 0;
+    /* Ceil, not round, so the first pair lights the moment you pass
+       the start point. With round, a fill of 4% - which is what 66 rpm
+       past a 1500 rpm span comes to - showed nothing at all, and the
+       control's own label says the lamps light there. Caught by
+       sampling the real bar against the real rpm, not by arithmetic. */
+    const pairs = shiftGeom.length / 2;
+    const litPairs = fill > 0 ? Math.max(1, Math.ceil(fill * pairs)) : 0;
+    for (let i = 0; i < shiftGeom.length; i += 1) {
       const el = shiftEls.current[i];
       if (!el) continue;
-      const s = segs[i];
-      const want = !s.lit ? '#1a1a20'
-        : s.tier === 'green' ? COLORS.green
-          : s.tier === 'amber' ? COLORS.amber : COLORS.red;
+      const pair = Math.min(i, shiftGeom.length - 1 - i);
+      const isLit = tier !== 'off' && pair < litPairs;
+      const want = !isLit ? '#1a1a20'
+        : tier === 'green' ? COLORS.green
+          : tier === 'amber' ? COLORS.amber : COLORS.red;
       if (shiftColors.current[i] !== want) {
         el.setAttribute('fill', want);
         shiftColors.current[i] = want;
@@ -389,7 +422,7 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
     // Depends on the shift points now, so changing them in settings
     // takes effect without a reload. An empty array here would have
     // frozen whatever values were in force when the cluster mounted.
-  }, [shiftPoints.yellow, shiftPoints.redline]);
+  }, [maxRpm, redlineRpm, shift, shiftGeom]);
 
   const applySpeed = useCallback((mph) => {
     const el = speedEl.current;
@@ -468,9 +501,9 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
           strokeWidth="3"
           opacity="0.95"
         />
-        {numerals.map(({ n, x, y }) => (
+        {numerals.map(({ n, x, y, red }) => (
           <text key={n} x={x} y={y + 10} fontFamily={FONT_NUM} fontSize="30" fontWeight="900"
-            textAnchor="middle" fill={n < 7 ? COLORS.white : COLORS.red}>{n}</text>
+            textAnchor="middle" fill={red ? COLORS.red : COLORS.white}>{n}</text>
         ))}
       </g>
       <g mask="url(#cl-mirrormask)" opacity="0.34">

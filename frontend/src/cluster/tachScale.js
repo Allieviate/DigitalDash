@@ -1,0 +1,182 @@
+/**
+ * The tachometer's scale, its redline, and the shift lights - as three
+ * independent things.
+ *
+ * They were one tangled thing, and every symptom the owner reported
+ * traces to that:
+ *
+ *   - CRESCENT.maxRpm was a hardcoded 8000 while `redline` was a
+ *     setting defaulting to 8500. redlineFromCell(8500) asks for cell
+ *     85 of 80, so it clamped to the top and every redline at or above
+ *     8000 drew identically. The control worked in the bottom half of
+ *     its range and was dead in the top half.
+ *
+ *   - `redline` did double duty: the top of the shift bar's fill range
+ *     AND the start of the crescent's red band. One number moving two
+ *     unrelated things is what "they run in conjunction" meant.
+ *
+ *   - `yellow_shift` was passed as the bar's fromRpm, so "stage one"
+ *     set where the bar STARTS rather than where it turns amber.
+ *
+ *   - `red_shift` was read by the Default Layout and by the settings
+ *     control, and never by the Track cluster. Stage two did nothing
+ *     on the cluster in the car.
+ *
+ *   - the bar's colours were positional - green for the outer three
+ *     pairs, amber for the next two, red beyond - so neither stage
+ *     threshold chose a colour at all.
+ *
+ * So: a scale that says how far the dial counts, a redline that is a
+ * RANGE from a start point to the top of that scale, and shift lights
+ * with their own start and two stages that genuinely drive colour. The
+ * shift bar does not read the redline. On a real car you often shift
+ * before it, and tying them together was the original mistake.
+ */
+
+/** What the dial can count to. Numerals are drawn every 1000. */
+export const TACH_MAX_CHOICES = [8000, 9000, 10000, 11000];
+
+export const TACH_DEFAULT_MAX = 8000;
+
+/* Declared above its only reader on purpose. tachMax would survive it
+ * being below - the lookup happens at call time, not at definition -
+ * but that is exactly the shape of the #138 black screen, and a
+ * landmine that happens not to be stepped on is still a landmine. */
+const TACH_SET = new Set(TACH_MAX_CHOICES);
+
+/* A K24A2 runs out of breath around 7000, which is where the stock
+ * redline sits, so these are defaults for THIS engine rather than
+ * round numbers. All of them are settings; none is load-bearing. */
+export const REDLINE_DEFAULT_START = 7000;
+export const SHIFT_DEFAULTS = { start: 5500, stage1: 6500, stage2: 7000 };
+
+/** Smallest gap between two adjacent points, so none can sit on top of another. */
+export const MIN_GAP = 100;
+
+/**
+ * A stored setting as a number, or the fallback.
+ *
+ * Deliberately NOT `Number(value)` with a finite check, which is what
+ * this was first written as. Number(null) is 0, and so are Number('')
+ * and Number(false) - all finite, so every one of them sailed through
+ * as a legitimate zero instead of falling back. A settings blob really
+ * does contain nulls: the mount tests plant `brightness: null` because
+ * that is what a half-written blob from a power cut looks like.
+ *
+ * Numeric strings are accepted, because a text input hands back a
+ * string and refusing it would be a different kind of wrong.
+ */
+const num = (value, fallback) => {
+  if (typeof value === 'number') return Number.isFinite(value) ? value : fallback;
+  if (typeof value === 'string' && value.trim() !== '') {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : fallback;
+  }
+  return fallback;
+};
+
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+/**
+ * The dial's maximum, snapped to one of the offered choices.
+ *
+ * Snapped rather than free, because every numeral has to land on the
+ * arc and a maximum of 8347 would print a partial numeral at the top.
+ */
+export function tachMax(stored) {
+  const n = num(stored, TACH_DEFAULT_MAX);
+  return TACH_SET.has(n) ? n : TACH_DEFAULT_MAX;
+}
+
+/**
+ * The numerals on the dial: 0, 1, 2 ... max/1000.
+ *
+ * This replaces a hardcoded `length: 9` in the layout and a hardcoded
+ * `n / 8` in crescentNumeral. Two separate literals both meaning "the
+ * dial counts to 8", in different files, neither aware of the other.
+ */
+export function tachNumerals(maxRpm) {
+  const max = tachMax(maxRpm);
+  const top = Math.round(max / 1000);
+  return Array.from({ length: top + 1 }, (_, n) => n);
+}
+
+/** Fraction along the dial for an rpm. 0 at rest, 1 at the top. */
+export function tachFraction(rpm, maxRpm) {
+  const max = tachMax(maxRpm);
+  return clamp((num(rpm, 0) || 0) / max, 0, 1);
+}
+
+/**
+ * Where the red band starts, as a fraction of the dial.
+ *
+ * Defined against the scale rather than against a fixed 8000, which is
+ * what removes the clamp: a redline cannot be "past the end" when the
+ * end is the thing it is measured against.
+ */
+export function redlineStart(stored, maxRpm) {
+  const max = tachMax(maxRpm);
+  /* Below 1000 the whole dial is red, which is never what anyone
+   * means; at max there is no band at all. Both ends are kept
+   * reachable but not nonsensical. */
+  return clamp(num(stored, REDLINE_DEFAULT_START), 1000, max - MIN_GAP);
+}
+
+export function redlineFraction(stored, maxRpm) {
+  return redlineStart(stored, maxRpm) / tachMax(maxRpm);
+}
+
+/** True when a numeral sits at or past the redline, so it draws red. */
+export function numeralIsRedline(n, stored, maxRpm) {
+  return n * 1000 >= redlineStart(stored, maxRpm);
+}
+
+/**
+ * The three shift points, ordered and inside the scale.
+ *
+ * Ordering is enforced by pushing neighbours rather than by refusing
+ * the edit. Raise stage one above stage two and stage two moves up to
+ * meet it. That is how tuning software behaves, and it is the
+ * difference between a control that cooperates and the one the owner
+ * described as having to be fought into position.
+ *
+ * `start` is where the bar begins filling. stage1 is where it turns
+ * amber, stage2 where it turns red. None of them is the redline.
+ */
+export function shiftPoints(stored = {}, maxRpm) {
+  const max = tachMax(maxRpm);
+  const ceiling = max;
+
+  let start = clamp(num(stored.start, SHIFT_DEFAULTS.start), 0, ceiling - 2 * MIN_GAP);
+  let stage1 = clamp(num(stored.stage1, SHIFT_DEFAULTS.stage1), start + MIN_GAP, ceiling - MIN_GAP);
+  let stage2 = clamp(num(stored.stage2, SHIFT_DEFAULTS.stage2), stage1 + MIN_GAP, ceiling);
+
+  return { start, stage1, stage2 };
+}
+
+/**
+ * What colour the bar is at this rpm.
+ *
+ * By rpm, not by lamp position. The old version coloured lamps by
+ * where they sat in the row, so the stage settings chose nothing.
+ */
+export function shiftTier(rpm, points) {
+  const r = num(rpm, 0) || 0;
+  if (r >= points.stage2) return 'red';
+  if (r >= points.stage1) return 'amber';
+  if (r >= points.start) return 'green';
+  return 'off';
+}
+
+/**
+ * How much of the bar is lit, 0 to 1.
+ *
+ * Fills from `start` to `stage2`, so the bar is full when it turns
+ * red. It deliberately does NOT run to the redline: the bar is advice
+ * about shifting, and the redline is a limit. Conflating them is the
+ * bug this file exists to undo.
+ */
+export function shiftFill(rpm, points) {
+  const span = Math.max(1, points.stage2 - points.start);
+  return clamp(((num(rpm, 0) || 0) - points.start) / span, 0, 1);
+}

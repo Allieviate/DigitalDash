@@ -39,6 +39,8 @@ export const arcPath = (cx, cy, r, from, to) => {
  * red line: a segment's innermost corner is what reaches lowest, and
  * at 56 degrees that corner sat 22px BELOW the line.
  * ------------------------------------------------------------------ */
+import { tachFraction, redlineFraction } from './tachScale';
+
 export const CRESCENT = {
   cx: 960,
   cy: 677,
@@ -93,29 +95,43 @@ export const crescentCell = (i) => {
 };
 
 /** How many cells are lit at a given rpm. Fractional, so it can be eased. */
-export const cellsLit = (rpm) => {
-  const f = Math.max(0, Math.min(1, (rpm || 0) / CRESCENT.maxRpm));
+export const cellsLit = (rpm, maxRpm = CRESCENT.maxRpm) => {
+  const f = tachFraction(rpm, maxRpm);
   return f * CRESCENT.cells;
 };
 
-/** First cell index that belongs to the redline band. */
-export const redlineFromCell = (redlineRpm = CRESCENT.redlineRpm) => {
-  // Clamped, because the redline is a setting and the crescent's full
-  // scale is not. The shipped default redline is 8500 against a
-  // maxRpm of 8000, which without this returns cell 85 of 80 - an
-  // index past the end, so the red band would simply never appear.
-  //
-  // Clamping keeps it at the top of the dial rather than vanishing.
-  // Whether the dial itself should rescale to the redline is a design
-  // question for the owner; see the note in Hybrid.
-  const rpm = Number.isFinite(redlineRpm) ? redlineRpm : CRESCENT.redlineRpm;
-  const cell = Math.floor((CRESCENT.cells * rpm) / CRESCENT.maxRpm);
+/**
+ * First cell index that belongs to the redline band.
+ *
+ * The clamp that used to live here was load-bearing for the wrong
+ * reason: the dial's scale was a hardcoded 8000 and the redline was a
+ * setting defaulting to 8500, so this asked for cell 85 of 80 and the
+ * band had to be pinned to the top to appear at all. Every redline at
+ * or above 8000 therefore drew identically.
+ *
+ * The scale is now a setting too, and the redline is measured against
+ * it rather than against a constant, so "past the end" is no longer
+ * reachable - redlineStart keeps it inside the dial. The clamp stays
+ * as a floor and ceiling only, which is cheap insurance rather than a
+ * workaround.
+ */
+export const redlineFromCell = (redlineRpm, maxRpm = CRESCENT.maxRpm) => {
+  const frac = redlineFraction(redlineRpm, maxRpm);
+  const cell = Math.floor(CRESCENT.cells * frac);
   return Math.max(0, Math.min(CRESCENT.cells - 1, cell));
 };
 
-/** Where a scale numeral sits, outboard of the crescent. */
-export const crescentNumeral = (n) => {
-  const deg = crescentAngle(n / 8);
+/**
+ * Where a scale numeral sits, outboard of the crescent.
+ *
+ * `top` is the highest numeral on the dial, so the numerals spread
+ * across the whole arc whatever the scale counts to. It used to be a
+ * hardcoded 8 here and a hardcoded `length: 9` in the layout - two
+ * literals, in two files, both meaning "this dial counts to 8", with
+ * nothing keeping them in step.
+ */
+export const crescentNumeral = (n, top = 8) => {
+  const deg = crescentAngle(n / Math.max(1, top));
   const r = CRESCENT.r + crescentThickness(deg) / 2 + 27;
   const p = point(CRESCENT.cx, CRESCENT.cy, r, deg);
   return { ...p, deg };
