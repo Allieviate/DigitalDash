@@ -3,7 +3,8 @@ import {
   CRESCENT, SWOOP_Y, crescentCell, crescentNumeral, cellsLit, crescentThickness,
   redlineFromCell, shiftSegments, isEconomical, SHIFT, arcPath,
 } from '../geometry';
-import { COLORS, FONT_UI, FONT_NUM, cellColor } from '../theme';
+import { COLORS, SEVERITY, FONT_UI, FONT_NUM, cellColor } from '../theme';
+import { vtecIndicatorState } from '../markerState';
 import {
   Defs, LampBand, EdgeGauges, LowerZone, DataGrid, TripBlock, MediaSlot, SettingsCog,
   AndroidAutoButton,
@@ -187,6 +188,7 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
   const tpsLive = useSignalIsAvailable('throttle_pct');
   const fuelLive = useSignalIsAvailable('fuel_pct');
   const gearLive = useSignalIsAvailable('gear');
+  const vtecLive = useSignalIsAvailable('vtec_active');
 
   const mapKpa = useVehicleSignal('map_kpa');
   const coolantC = useVehicleSignal('coolant_temp_c');
@@ -195,6 +197,8 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
   const tps = useVehicleSignal('throttle_pct');
   const fuelPct = useVehicleSignal('fuel_pct');
   const gearRaw = useVehicleSignal('gear');
+  const vtecActive = useVehicleSignal('vtec_active');
+  const vtecState = vtecIndicatorState(vtecActive, vtecLive);
   const lampStates = useLampStates();
   const odoMiles = useOdometer();
   const nav = useNavigation();
@@ -503,6 +507,28 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
       </g>
       <text x="1688" y="268" fontFamily={FONT_UI} fontSize="22" fontWeight="500" letterSpacing="2"
         fill={COLORS.red}>{mode}</text>
+
+      {/* VTEC, mirroring the mode badge across the centre line.
+
+          Here rather than in the lamp band for two reasons. The band
+          has eight fixed slots and all eight are faults - a lamp there
+          is read as "something is wrong", and an engaged cam is not
+          wrong. And the band is the one region held outside the
+          brightness dim, which is a safety measure for telltales that
+          VTEC has no claim on.
+
+          Green, because SEVERITY.active is this project's colour for
+          "a system you chose is running" - the same vocabulary, used
+          honestly. Red would have put it in the warning language and
+          sat it next to the redline.
+
+          Drawn only when the ECU is actually reporting: see
+          vtecIndicatorState. */}
+      {vtecState !== 'hidden' && (
+        <text x="232" y="268" fontFamily={FONT_UI} fontSize="22" fontWeight="500" letterSpacing="2"
+          textAnchor="middle" data-testid="vtec-indicator"
+          fill={vtecState === 'on' ? SEVERITY.active : COLORS.lampOff}>VTEC</text>
+      )}
 
       <g>
         {shiftGeom.map((s, i) => (
