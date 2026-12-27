@@ -20,6 +20,7 @@ from media import media
 from navigation import navigation
 from odometer import Odometer, is_simulated
 import system_net
+from bt_agent import PairingAgent
 from signals import (
     COOLANT_WARN_C,
     LAMP_TEST_FIELDS,
