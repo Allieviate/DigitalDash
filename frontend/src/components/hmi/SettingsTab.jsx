@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { X, Activity, Sliders, Wifi, ChevronRight } from 'lucide-react';
 import DiagnosticsTab from './DiagnosticsTab';
+import EditableSlider from './EditableSlider';
 import ConnectivityTab from './ConnectivityTab';
 import { Settings2, Smartphone, LayoutGrid, Car } from 'lucide-react'; 
 import GeneralSettingsTab from './GeneralSettingsTab';
@@ -9,7 +10,7 @@ import AndroidAutoTab from './AndroidAutoTab';
 import { useSettings } from '../../contexts/SettingsContext';
 import { VTEC_COLORS, VTEC_COLOR_DEFAULT } from '../../cluster/theme';
 import {
-  TACH_MAX_CHOICES, tachMax, redlineStart, shiftPoints, MIN_GAP,
+  TACH_MIN, TACH_MAX, TACH_STEP, tachMax, redlineStart, shiftPoints, MIN_GAP,
 } from '../../cluster/tachScale';
 import { clusterById, DEFAULT_CLUSTER_ID } from '../../cluster/registry';
 import { COLORS } from '../../cluster/theme';
@@ -73,41 +74,6 @@ const VehicleParamsTab = () => {
     updateSetting('gauge_visibility', { ...gaugeVisibility, [key]: val });
 
   // A helper component for our custom sliders
-  const CustomSlider = ({ label, value, min, max, step, onChange, color, hint }) => (
-    <div style={{ marginBottom: 24 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-        <span style={{ fontFamily: 'Helvetica Neue, sans-serif', fontSize: 10, letterSpacing: '0.2em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.5)' }}>
-          {label}
-        </span>
-        <span style={{ fontFamily: 'monospace', fontSize: 14, fontWeight: 'bold', color: color }}>
-          {value} RPM
-        </span>
-      </div>
-      <input 
-        type="range" 
-        min={min} 
-        max={max} 
-        step={step} 
-        value={value} 
-        onChange={(e) => onChange(Number(e.target.value))}
-        style={{
-          width: '100%',
-          appearance: 'none',
-          height: '4px',
-          background: 'rgba(255,255,255,0.1)',
-          borderRadius: '2px',
-          outline: 'none',
-          cursor: 'pointer'
-        }}
-        className={`slider-${color.replace('#', '')}`}
-      />
-      {hint && (
-        <div style={{ fontFamily: 'Helvetica Neue, sans-serif', fontSize: 11, color: 'rgba(255,255,255,0.32)', marginTop: 6 }}>
-          {hint}
-        </div>
-      )}
-    </div>
-  );
 
   return (
     <div className="flex flex-col gap-8 h-full">
@@ -118,43 +84,20 @@ const VehicleParamsTab = () => {
           TACHOMETER
         </h3>
 
-        {/* How far the dial counts. Snapped choices rather than a free
-            number: every numeral has to land on the arc, and a maximum
-            of 8347 would print a partial numeral at the top. */}
-        <div style={{ marginBottom: 28 }}>
-          <div style={{ fontFamily: 'Helvetica Neue, sans-serif', fontSize: 10, letterSpacing: '0.2em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.5)', marginBottom: 10 }}>
-            Scale
-          </div>
-          <div style={{ display: 'flex', gap: 10 }}>
-            {TACH_MAX_CHOICES.map((rpm) => {
-              const isActive = maxRpm === rpm;
-              return (
-                <button
-                  key={rpm}
-                  onClick={() => setTachMax(rpm)}
-                  data-testid={`tach-max-${rpm}`}
-                  style={{
-                    flex: 1, padding: '12px 14px', borderRadius: 8, cursor: 'pointer',
-                    background: isActive ? 'rgba(204,0,0,0.12)' : 'rgba(255,255,255,0.03)',
-                    border: isActive ? '1px solid rgba(204,0,0,0.55)' : '1px solid rgba(255,255,255,0.08)',
-                    transition: 'all 0.18s ease',
-                  }}
-                >
-                  <div style={{ fontFamily: 'Helvetica Neue, sans-serif', fontSize: 13, color: isActive ? '#fff' : 'rgba(255,255,255,0.7)' }}>
-                    {rpm / 1000}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-          <div style={{ fontFamily: 'Helvetica Neue, sans-serif', fontSize: 11, color: 'rgba(255,255,255,0.35)', marginTop: 8 }}>
-            How far the dial counts. Numerals are drawn every 1000.
-          </div>
-        </div>
+        {/* The scale, a slider rather than four fixed buttons. 500 rpm
+            steps, because numerals are drawn every 1000 and a maximum
+            like 8347 leaves a sliver of unlabelled arc that reads as a
+            mistake rather than a setting. */}
+        <EditableSlider
+          label="Scale"
+          value={maxRpm} min={TACH_MIN} max={TACH_MAX} step={TACH_STEP}
+          onChange={setTachMax} color="#fff" unit="RPM"
+          hint="How far the dial counts. Numerals every 1000."
+        />
 
-        <CustomSlider
+        <EditableSlider
           label="Redline starts at"
-          value={redline} min={1000} max={maxRpm - MIN_GAP} step={100}
+          value={redline} unit="RPM" min={1000} max={maxRpm - MIN_GAP} step={100}
           onChange={setRedline} color="#DC2626"
           hint={`The red band runs from here to ${maxRpm / 1000}, and the numerals from here up draw red.`}
         />
@@ -202,23 +145,23 @@ const VehicleParamsTab = () => {
           </div>
         </div>
 
-        <CustomSlider
+        <EditableSlider
           label="Lamps start at"
-          value={shift.start} min={0} max={shift.stage1 - MIN_GAP} step={100}
+          value={shift.start} unit="RPM" min={0} max={shift.stage1 - MIN_GAP} step={100}
           onChange={setShiftStart} color="#22C55E"
           hint="The first lamps light here, in green."
         />
 
-        <CustomSlider
+        <EditableSlider
           label="Stage 1 — amber"
-          value={shift.stage1} min={shift.start + MIN_GAP} max={shift.stage2 - MIN_GAP} step={100}
+          value={shift.stage1} unit="RPM" min={shift.start + MIN_GAP} max={shift.stage2 - MIN_GAP} step={100}
           onChange={setShiftStage1} color="#FBBF24"
           hint="Lamps turn amber from here."
         />
 
-        <CustomSlider
+        <EditableSlider
           label="Stage 2 — red"
-          value={shift.stage2} min={shift.stage1 + MIN_GAP} max={maxRpm} step={100}
+          value={shift.stage2} unit="RPM" min={shift.stage1 + MIN_GAP} max={maxRpm} step={100}
           onChange={setShiftStage2} color="#EF4444"
           hint="Lamps turn red from here, and the bar is full. This is your shift point, not the redline."
         />

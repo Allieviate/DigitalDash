@@ -33,16 +33,28 @@
  * before it, and tying them together was the original mistake.
  */
 
-/** What the dial can count to. Numerals are drawn every 1000. */
-export const TACH_MAX_CHOICES = [8000, 9000, 10000, 11000];
+/**
+ * What the dial can count to: 7000 to 12000, in steps of 500.
+ *
+ * It was four fixed choices, snapped, on the reasoning that every
+ * numeral had to land on the arc. That reasoning was wrong, and it was
+ * wrong because the numerals were positioned by INDEX rather than by
+ * rpm - see tachNumerals. Fixing that makes a half-step scale draw
+ * correctly, so the choice can be continuous.
+ *
+ * 500 rather than 100: numerals are drawn every 1000, and a maximum
+ * like 8347 leaves a sliver of unlabelled arc that reads as a mistake
+ * rather than a setting. 8500 leaves a clean half-interval, which is
+ * what most factory tachometers do anyway - the scale running a little
+ * past the last numeral is normal.
+ */
+export const TACH_MIN = 7000;
+export const TACH_MAX = 12000;
+export const TACH_STEP = 500;
 
 export const TACH_DEFAULT_MAX = 8000;
 
-/* Declared above its only reader on purpose. tachMax would survive it
- * being below - the lookup happens at call time, not at definition -
- * but that is exactly the shape of the #138 black screen, and a
- * landmine that happens not to be stepped on is still a landmine. */
-const TACH_SET = new Set(TACH_MAX_CHOICES);
+
 
 /* A K24A2 runs out of breath around 7000, which is where the stock
  * redline sits, so these are defaults for THIS engine rather than
@@ -78,27 +90,41 @@ const num = (value, fallback) => {
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 /**
- * The dial's maximum, snapped to one of the offered choices.
+ * The dial's maximum: clamped into range and snapped to the step.
  *
- * Snapped rather than free, because every numeral has to land on the
- * arc and a maximum of 8347 would print a partial numeral at the top.
+ * Snapping here rather than trusting the control means a value typed
+ * into the editable field, or carried over from an older build, lands
+ * somewhere the dial can actually draw.
  */
 export function tachMax(stored) {
-  const n = num(stored, TACH_DEFAULT_MAX);
-  return TACH_SET.has(n) ? n : TACH_DEFAULT_MAX;
+  const n = num(stored, NaN);
+  if (!Number.isFinite(n)) return TACH_DEFAULT_MAX;
+  const snapped = Math.round(n / TACH_STEP) * TACH_STEP;
+  return clamp(snapped, TACH_MIN, TACH_MAX);
 }
 
 /**
- * The numerals on the dial: 0, 1, 2 ... max/1000.
+ * The numerals on the dial, with where each one sits.
  *
- * This replaces a hardcoded `length: 9` in the layout and a hardcoded
- * `n / 8` in crescentNumeral. Two separate literals both meaning "the
- * dial counts to 8", in different files, neither aware of the other.
+ * `floor`, not `round`. With a 500 step, round(8500 / 1000) is 9 - so
+ * the dial would print a numeral 9 on a scale that stops at 8500, and
+ * print it at the very end of the arc as though the arc meant 9000.
+ *
+ * And the position is the rpm fraction, not n/top. Those two agree
+ * only when the maximum is a whole multiple of 1000, which is exactly
+ * the assumption that made the fixed choices look necessary. At 8500
+ * the numeral 8 belongs at 94.1% of the arc, not at 100%.
+ *
+ * The unlabelled remainder past the last numeral is deliberate and is
+ * what a factory tachometer looks like.
  */
 export function tachNumerals(maxRpm) {
   const max = tachMax(maxRpm);
-  const top = Math.round(max / 1000);
-  return Array.from({ length: top + 1 }, (_, n) => n);
+  const top = Math.floor(max / 1000);
+  return Array.from({ length: top + 1 }, (_, n) => ({
+    n,
+    frac: (n * 1000) / max,
+  }));
 }
 
 /** Fraction along the dial for an rpm. 0 at rest, 1 at the top. */

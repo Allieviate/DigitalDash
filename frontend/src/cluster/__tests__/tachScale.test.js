@@ -9,7 +9,8 @@
 import fs from 'fs';
 import path from 'path';
 import {
-  TACH_MAX_CHOICES, TACH_DEFAULT_MAX, REDLINE_DEFAULT_START, SHIFT_DEFAULTS, MIN_GAP,
+  TACH_MIN, TACH_MAX, TACH_STEP, TACH_DEFAULT_MAX,
+  REDLINE_DEFAULT_START, SHIFT_DEFAULTS, MIN_GAP,
   tachMax, tachNumerals, tachFraction,
   redlineStart, redlineFraction, numeralIsRedline,
   shiftPoints, shiftTier, shiftFill,
@@ -21,12 +22,23 @@ describe('the dial scale', () => {
     expect(tachMax(11000)).toBe(11000);
   });
 
-  it('snaps anything that is not an offered choice', () => {
-    // Every numeral has to land on the arc. 8347 would print a
-    // partial numeral at the top.
-    expect(tachMax(8347)).toBe(TACH_DEFAULT_MAX);
-    expect(tachMax(0)).toBe(TACH_DEFAULT_MAX);
-    expect(tachMax(-9000)).toBe(TACH_DEFAULT_MAX);
+  it('snaps to the step and clamps to the range', () => {
+    /* The scale was four fixed choices and anything else fell back to
+     * the default. It is a slider now, so an off-step value rounds to
+     * the nearest 500 rather than being thrown away - which matters
+     * most for the editable field, where someone can type 8347. */
+    expect(tachMax(8347)).toBe(8500);
+    expect(tachMax(8740)).toBe(8500);
+    expect(tachMax(8760)).toBe(9000);
+    expect(tachMax(0)).toBe(TACH_MIN);
+    expect(tachMax(-9000)).toBe(TACH_MIN);
+    expect(tachMax(99000)).toBe(TACH_MAX);
+  });
+
+  it('accepts the half steps the slider can reach', () => {
+    for (const rpm of [7500, 8500, 9500, 10500, 11500]) {
+      expect(tachMax(rpm)).toBe(rpm);
+    }
   });
 
   it('falls back on junk, nulls included', () => {
@@ -39,8 +51,29 @@ describe('the dial scale', () => {
   });
 
   it('draws a numeral every 1000, including zero and the top', () => {
-    expect(tachNumerals(8000)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
-    expect(tachNumerals(11000)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    expect(tachNumerals(8000).map((d) => d.n)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(tachNumerals(11000).map((d) => d.n))
+      .toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+  });
+
+  it('does not invent a numeral past the end of a half-step scale', () => {
+    /* THE bug this rework exists to prevent. Math.round(8500/1000) is
+     * 9, so a rounded version prints a numeral 9 on a dial that stops
+     * at 8500 - and prints it at the very end of the arc, as though
+     * the arc meant 9000. */
+    expect(tachNumerals(8500).map((d) => d.n)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8]);
+    expect(tachNumerals(11500).map((d) => d.n))
+      .toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+  });
+
+  it('places each numeral at its own rpm, not at its index', () => {
+    // On 8500, numeral 8 belongs at 94.1% of the arc, not at 100%.
+    const half = tachNumerals(8500);
+    expect(half[8].frac).toBeCloseTo(8000 / 8500, 4);
+    expect(half[half.length - 1].frac).toBeLessThan(1);
+    // On a whole multiple the last numeral does reach the end.
+    const whole = tachNumerals(9000);
+    expect(whole[whole.length - 1].frac).toBeCloseTo(1, 6);
   });
 
   it('spreads the same rpm differently as the scale grows', () => {
@@ -197,8 +230,10 @@ describe('the three do not touch each other', () => {
     expect(p.stage2).toBeGreaterThan(redlineStart(7000, 8000));
   });
 
-  it('every offered scale can hold the default points', () => {
-    for (const max of TACH_MAX_CHOICES) {
+  it('every reachable scale can hold the default points', () => {
+    const all = [];
+    for (let m = TACH_MIN; m <= TACH_MAX; m += TACH_STEP) all.push(m);
+    for (const max of all) {
       const p = shiftPoints({}, max);
       expect(p.start).toBeLessThan(p.stage1);
       expect(p.stage1).toBeLessThan(p.stage2);
