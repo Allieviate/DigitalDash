@@ -72,6 +72,10 @@ const DEFAULT_SETTINGS = {
   // Chrome around each MIL tell-tale. Off by default: the border and
   // fill were drawn whether or not a lamp was lit, so the bottom row
   // read as seven empty boxes.
+  // Which colour VTEC lights in when the cam changes. A name, not a
+  // hex - see VTEC_COLORS in cluster/theme.js. Unlit is untouched by
+  // this and stays the same dark slot as every other telltale.
+  vtec_color: 'green',
   mil_borders: false,
 
   // display canvas

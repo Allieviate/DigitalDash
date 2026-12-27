@@ -67,6 +67,29 @@ export const cellColor = (t) => {
  * rather than to each icon, so a new lamp inherits the convention
  * instead of picking its own colour.
  */
+/**
+ * The colours VTEC may be lit in, by name.
+ *
+ * The *name* is what goes in settings, never the hex. A hex in
+ * localStorage is a copy of a palette value that stops tracking it the
+ * moment the palette moves - the duplicated-constant problem this
+ * project keeps paying for. Store 'green', resolve it here.
+ *
+ * Green and red only, which is the owner's choice. Amber is
+ * deliberately absent: it is this project's caution colour, and an
+ * engaged cam is not a caution.
+ */
+export const VTEC_COLORS = {
+  green: COLORS.green,
+  red: COLORS.red,
+};
+
+export const VTEC_COLOR_DEFAULT = 'green';
+
+/** Resolve a stored name, falling back rather than drawing nothing. */
+export const vtecLitColor = (name) =>
+  VTEC_COLORS[name] || VTEC_COLORS[VTEC_COLOR_DEFAULT];
+
 export const SEVERITY = {
   stop: COLORS.red,       // red: stop driving
   caution: COLORS.amber,  // amber: attend to it
