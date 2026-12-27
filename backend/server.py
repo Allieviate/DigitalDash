@@ -12,7 +12,6 @@ from pydantic import BaseModel
 from typing import List, Optional, Dict, Any
 from datetime import datetime, timezone
 
-from device_store import DeviceStore, default_store_path
 from androidauto import (CONNECTED_STATES as aa_connected_states,
                          act as aa_act, handoff as aa_handoff,
                          request_screen as aa_request_screen,
@@ -54,7 +53,6 @@ logger = logging.getLogger(__name__)
 # handful of key-value records. It is a JSON file now, and the Pi has
 # one less thing that has to come up before the dash works.
 
-device_store = DeviceStore(default_store_path())
 
 # ============ SIGNAL SOURCE ============
 # Which source this Pi runs is a property of how it is deployed, not a
@@ -876,36 +874,6 @@ class DHUStartRequest(BaseModel):
     height: int = 480
     borderless: bool = True
     alwaysOnTop: bool = True
-
-@api_router.post("/dhu/device-preferences")
-async def save_device_preferences(prefs: DevicePreferences):
-    """Save per-device preferences"""
-    key = device_store.save(prefs.model_dump())
-    if key is None:
-        raise HTTPException(
-            status_code=400,
-            detail="Need at least one of serial, device_model, or vendor_id + product_id",
-        )
-    return {"status": "saved", "key": key, "device_model": prefs.device_model or prefs.serial}
-
-@api_router.get("/dhu/device-preferences/{identifier}")
-async def get_device_preferences(identifier: str):
-    """Get saved preferences by serial, model name, or storage key"""
-    prefs = device_store.find(identifier)
-    if prefs:
-        return {"status": "found", "preferences": prefs}
-    return {"status": "not_found"}
-
-@api_router.get("/dhu/devices")
-async def list_known_devices():
-    """List all devices with saved preferences"""
-    return {"devices": device_store.list()}
-
-@api_router.delete("/dhu/device-preferences/{identifier}")
-async def delete_device_preferences(identifier: str):
-    """Delete saved preferences by serial, model name, or storage key"""
-    removed = device_store.delete(identifier)
-    return {"status": "deleted" if removed else "not_found"}
 
 @api_router.post("/dhu/start")
 async def start_dhu(config: DHUStartRequest):

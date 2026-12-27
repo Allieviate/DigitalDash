@@ -5,7 +5,6 @@ import ConnectivityTab from './ConnectivityTab';
 import { Settings2, Smartphone, LayoutGrid, Car } from 'lucide-react'; 
 import GeneralSettingsTab from './GeneralSettingsTab';
 import ClusterTab from './ClusterTab';
-import SavedDevicesTab from './SavedDevicesTab';
 import AndroidAutoTab from './AndroidAutoTab';
 import { useSettings } from '../../contexts/SettingsContext';
 
@@ -219,7 +218,6 @@ const NAV_ITEMS = [
   { id: 'cluster',      label: 'Cluster',             icon: LayoutGrid,  component: ClusterTab },
   { id: 'diagnostics',  label: 'Live Diagnostics',    icon: Activity,    component: DiagnosticsTab },
   { id: 'general',      label: 'General Settings',    icon: Settings2,   component: GeneralSettingsTab },
-  { id: 'devices',      label: 'Saved Devices',       icon: Smartphone,  component: SavedDevicesTab },
   { id: 'vehicle',      label: 'Vehicle Parameters',  icon: Sliders,     component: VehicleParamsTab },
   { id: 'connectivity', label: 'Connectivity',         icon: Wifi,        component: ConnectivityTab },
   { id: 'androidauto',  label: 'Android Auto Options', icon: Car,        component: AndroidAutoTab },

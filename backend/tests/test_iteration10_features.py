@@ -7,7 +7,6 @@ Iteration 10 Testing - New Features:
 Backend Tests:
 - Verify /api/vehicle-data returns all required signals for info gauges
 - Verify /api/dhu/status endpoint still works
-- Verify /api/dhu/device-event endpoint still works
 """
 
 import pytest
@@ -139,47 +138,6 @@ class TestDHUStatusEndpoint:
         print(f"✓ /api/dhu/status: status={data['status']}, phone_connected={data['phone_connected']}")
 
 
-class TestDHUDeviceEventEndpoint:
-    """Test POST /api/dhu/device-event still works"""
-    
-    def test_device_event_connected_returns_prompt_needed(self):
-        """Verify device-event with connected action returns prompt_needed for new device"""
-        # Clean up first
-        requests.delete(f"{BASE_URL}/api/dhu/device-preferences/TEST_ITER10_DEVICE")
-        
-        response = requests.post(f"{BASE_URL}/api/dhu/device-event", json={
-            "action": "connected",
-            "serial": "TEST_ITER10_DEVICE",
-            "name": "Test Phone Iter10"
-        })
-        assert response.status_code == 200
-        data = response.json()
-        
-        assert data["status"] == "prompt_needed", f"Expected prompt_needed, got {data['status']}"
-        print(f"✓ device-event connected returns: {data['status']}")
-        
-        # Consume the pending event
-        requests.get(f"{BASE_URL}/api/dhu/status")
-        # Cleanup
-        requests.delete(f"{BASE_URL}/api/dhu/device-preferences/TEST_ITER10_DEVICE")
-    
-    def test_device_event_disconnected_returns_stopped(self):
-        """Verify device-event with disconnected action returns stopped"""
-        response = requests.post(f"{BASE_URL}/api/dhu/device-event", json={
-            "action": "disconnected",
-            "serial": "TEST_ITER10_DISCONNECT",
-            "name": "Test Phone"
-        })
-        assert response.status_code == 200
-        data = response.json()
-        
-        assert data["status"] == "stopped", f"Expected stopped, got {data['status']}"
-        print(f"✓ device-event disconnected returns: {data['status']}")
-        
-        # Consume the pending event
-        requests.get(f"{BASE_URL}/api/dhu/status")
-
-
 class TestDiagnosticsEndpoint:
     """Test GET /api/diagnostics returns detailed data"""
     
@@ -259,19 +217,5 @@ class TestSettingsEndpoint:
 
 
 # Cleanup fixture
-@pytest.fixture(scope="module", autouse=True)
-def cleanup_test_data():
-    """Cleanup test data after all tests"""
-    yield
-    # Cleanup test devices
-    test_serials = ["TEST_ITER10_DEVICE", "TEST_ITER10_DISCONNECT"]
-    for serial in test_serials:
-        try:
-            requests.delete(f"{BASE_URL}/api/dhu/device-preferences/{serial}")
-        except:
-            pass
-    print("\n✓ Test data cleanup complete")
-
-
 if __name__ == "__main__":
     pytest.main([__file__, "-v", "--tb=short"])
