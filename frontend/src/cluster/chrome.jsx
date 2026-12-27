@@ -213,11 +213,22 @@ export const Lamp = ({ x, y, icon, color, size = LAMP_SIZE }) => {
   /* ISO 7000 first.
    *
    * These are painted in currentColor, so the colour is set once here
-   * as a CSS property and every shape inside inherits it. No stroke or
-   * fill is imposed on them, because an ISO symbol already knows which
-   * of its parts are filled and which are outlined - and forcing
-   * fill="none" over the top is exactly what reduced the old
-   * hand-drawn check-engine icon to a blob at panel size.
+   * as a CSS property and every shape inside inherits it.
+   *
+   * fill="currentColor" has to be set here too, and it is not
+   * decoration. Each source symbol declares it on its own root <svg>,
+   * and these components are that root's children - so extracting them
+   * dropped it, and every shape that relies on fill rather than stroke
+   * fell back to SVG's default of black. On a black band that is
+   * invisible: the oil-pressure and airbag telltales drew nothing at
+   * all, and both are stop-severity. A lamp that cannot light is worse
+   * than no lamp, because a dark band is read as "nothing is wrong".
+   *
+   * Groups inside an icon that declare fill="none" still win over this,
+   * so the outlined symbols are untouched. Nothing else is imposed:
+   * an ISO symbol already knows which of its parts are filled and which
+   * are outlined, and forcing fill="none" over the top is exactly what
+   * reduced the old hand-drawn check-engine icon to a blob.
    *
    * The fallback below is no longer `|| ICONS.mil`. Nothing was
    * relying on it - every catalogue key does resolve - but a fallback
@@ -232,6 +243,7 @@ export const Lamp = ({ x, y, icon, color, size = LAMP_SIZE }) => {
     return (
       <g
         transform={`translate(${x},${y}) scale(${k}) translate(${-ISO_VIEWBOX / 2},${-ISO_VIEWBOX / 2})`}
+        fill="currentColor"
         style={{ color }}
         data-testid={`lamp-${icon}`}
       >

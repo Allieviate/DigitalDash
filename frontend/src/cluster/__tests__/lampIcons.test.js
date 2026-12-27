@@ -54,8 +54,9 @@ describe('the lamp catalogue', () => {
   });
 
   it('resolves every icon key to a real symbol', () => {
-    // The assertion that was missing. Before, four of these keys
-    // resolved to nothing and were silently swapped for the engine.
+    // The assertion that was missing. Nothing was failing it, but
+    // nothing was checking it either, and the old `|| ICONS.mil`
+    // fallback would have hidden it if something had.
     const unresolved = LAMP_CATALOGUE
       .filter((l) => !ISO_LAMP_ICONS[l.icon])
       .map((l) => `${l.id} (icon: ${l.icon})`);
@@ -122,6 +123,61 @@ describe('Lamp', () => {
     const unmount = render(<Lamp x={0} y={0} icon="mil" color="#ff0000" />);
     const g = container.querySelector('[data-testid="lamp-mil"]');
     expect(g.style.color).toBeTruthy();
+    unmount();
+  });
+});
+
+/*
+ * No shape may fall through to SVG's default fill.
+ *
+ * This is the test for the bug that shipped in the first ISO pass.
+ * Each source symbol declares fill="currentColor" on its own root
+ * <svg>. The components are that root's children, so extracting them
+ * dropped it, and every shape drawn as a fill rather than a stroke
+ * reverted to the SVG default - black. On a black band that is not a
+ * wrong colour, it is nothing at all: the oil-pressure and airbag
+ * telltales disappeared completely, and both are stop-severity.
+ *
+ * Measured off a photograph of the real panel, the oil and airbag
+ * slots had no pixel brighter than the band behind them.
+ *
+ * So the rule is not "the wrapper happens to set a fill". It is that
+ * every drawable shape must inherit a fill from somewhere, whether
+ * that is its own attribute, a group inside the icon, or the wrapper.
+ * A new icon that relies on a root attribute fails here instead of
+ * going dark in the car.
+ */
+describe('fill inheritance', () => {
+  const SHAPES = 'path,circle,rect,ellipse,polygon,polyline,line';
+
+  test.each(LAMP_CATALOGUE.map((l) => [l.id, l.icon]))(
+    '%s has no shape left to the default fill',
+    (id, icon) => {
+      const unmount = render(<Lamp x={0} y={0} icon={icon} color="#F59E0B" />);
+      const wrapper = container.querySelector(`[data-testid="lamp-${icon}"]`);
+      expect(wrapper).toBeTruthy();
+
+      const orphans = [];
+      wrapper.querySelectorAll(SHAPES).forEach((el) => {
+        let node = el;
+        let found = false;
+        while (node) {
+          if (node.hasAttribute && node.hasAttribute('fill')) { found = true; break; }
+          if (node === wrapper) break;
+          node = node.parentNode;
+        }
+        if (!found) orphans.push(el.tagName);
+      });
+
+      expect(orphans).toEqual([]);
+      unmount();
+    },
+  );
+
+  it('is the wrapper that supplies it', () => {
+    const unmount = render(<Lamp x={0} y={0} icon="oil" color="#F59E0B" />);
+    const wrapper = container.querySelector('[data-testid="lamp-oil"]');
+    expect(wrapper.getAttribute('fill')).toBe('currentColor');
     unmount();
   });
 });
