@@ -209,11 +209,51 @@ const ICONS = {
 export const LAMP_SIZE = 56;
 const LAMP_BOX = 30;
 
+/**
+ * One ISO 7000 symbol, centred on (x,y) and drawn `size` units across.
+ *
+ * This exists so the lamp band and the edge gauges draw their symbols
+ * through the same code. They are the same library and the same
+ * problems - the fill rule below especially - and the thing this
+ * project keeps relearning is that the same constant written in two
+ * places becomes two different constants.
+ *
+ * The symbols are painted in currentColor, so the colour is set once
+ * here as a CSS property and every shape inside inherits it.
+ *
+ * fill="currentColor" has to be set here too, and it is not
+ * decoration. Each source symbol declares it on its own root <svg>,
+ * and these components are that root's children - so extracting them
+ * dropped it, and every shape that relies on fill rather than stroke
+ * fell back to SVG's default of black. On a black band that is
+ * invisible: the oil-pressure and airbag telltales drew nothing at
+ * all, and both are stop-severity. A lamp that cannot light is worse
+ * than no lamp, because a dark band is read as "nothing is wrong".
+ *
+ * Groups inside an icon that declare fill="none" still win over this,
+ * so the outlined symbols are untouched. Nothing else is imposed:
+ * an ISO symbol already knows which of its parts are filled and which
+ * are outlined, and forcing fill="none" over the top is exactly what
+ * reduced the old hand-drawn check-engine icon to a blob.
+ */
+export const IsoSymbol = ({ x, y, icon, color, size, testId }) => {
+  const Sym = ISO_LAMP_ICONS[icon];
+  if (!Sym) return null;
+  const k = size / ISO_VIEWBOX;
+  return (
+    <g
+      transform={`translate(${x},${y}) scale(${k}) translate(${-ISO_VIEWBOX / 2},${-ISO_VIEWBOX / 2})`}
+      fill="currentColor"
+      style={{ color }}
+      data-testid={testId}
+    >
+      <Sym />
+    </g>
+  );
+};
+
 export const Lamp = ({ x, y, icon, color, size = LAMP_SIZE }) => {
   /* ISO 7000 first.
-   *
-   * These are painted in currentColor, so the colour is set once here
-   * as a CSS property and every shape inside inherits it.
    *
    * fill="currentColor" has to be set here too, and it is not
    * decoration. Each source symbol declares it on its own root <svg>,
@@ -237,18 +277,12 @@ export const Lamp = ({ x, y, icon, color, size = LAMP_SIZE }) => {
    * band is visibly wrong; an engine symbol sitting where the brake
    * warning should be is not. Drawing nothing fails loudly.
    */
-  const Iso = ISO_LAMP_ICONS[icon];
-  if (Iso) {
-    const k = size / ISO_VIEWBOX;
+  if (ISO_LAMP_ICONS[icon]) {
     return (
-      <g
-        transform={`translate(${x},${y}) scale(${k}) translate(${-ISO_VIEWBOX / 2},${-ISO_VIEWBOX / 2})`}
-        fill="currentColor"
-        style={{ color }}
-        data-testid={`lamp-${icon}`}
-      >
-        <Iso />
-      </g>
+      <IsoSymbol
+        x={x} y={y} icon={icon} color={color} size={size}
+        testId={`lamp-${icon}`}
+      />
     );
   }
 
@@ -398,12 +432,26 @@ export const LampBand = ({ y = 34, states }) => {
  * the next layout to reach for it would have silently reintroduced
  * exactly the problem #137 fixed. Removed. */
 
+/* The marker at the foot of each edge gauge, in the same ISO symbols
+ * the band uses - ref 0246 for coolant, ref 0245 for fuel.
+ *
+ * The hand-drawn pair these replace were a bare thermometer and a
+ * rough pump. The thermometer was the weaker of the two: on its own it
+ * says "a temperature", which on this car could as easily be intake or
+ * oil. 0246 draws the same thermometer standing in coolant, and the
+ * waves are the whole difference between a temperature and the
+ * coolant temperature.
+ *
+ * Slightly larger than the 26 units they replace. The ISO symbols
+ * carry more detail, and 26 was tight for the waves; 32 still clears
+ * the C/E label above and the filler arrow beside it. */
+export const GAUGE_ICON_SIZE = 32;
+
 const GaugeIcon = ({ x, y, kind }) => (
-  <g transform={`translate(${x - 14},${y - 12})`} stroke={COLORS.dim} fill="none" strokeWidth="2">
-    {kind === 'temp'
-      ? <path d="M13 2a3 3 0 0 1 3 3v9a5 5 0 1 1-6 0V5a3 3 0 0 1 3-3zM1 19q3-3 6 0M19 19q3-3 6 0" />
-      : <path d="M3 3h13v18H3zM16 9h4v8a2 2 0 0 0 2 2 2 2 0 0 0 2-2V8l-3-3M6 8h7" />}
-  </g>
+  <IsoSymbol
+    x={x} y={y} icon={kind} color={COLORS.dim} size={GAUGE_ICON_SIZE}
+    testId={`gauge-icon-${kind}`}
+  />
 );
 
 /** Coolant left, fuel right, curved to follow the panel. */

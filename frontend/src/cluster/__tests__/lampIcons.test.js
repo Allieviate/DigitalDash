@@ -23,7 +23,7 @@ import React from 'react';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 
-import { LAMP_CATALOGUE, Lamp } from '../chrome';
+import { LAMP_CATALOGUE, Lamp, EdgeGauges, GAUGE_ICON_SIZE } from '../chrome';
 import { ISO_LAMP_ICONS } from '../isoIcons';
 
 let container;
@@ -178,6 +178,79 @@ describe('fill inheritance', () => {
     const unmount = render(<Lamp x={0} y={0} icon="oil" color="#F59E0B" />);
     const wrapper = container.querySelector('[data-testid="lamp-oil"]');
     expect(wrapper.getAttribute('fill')).toBe('currentColor');
+    unmount();
+  });
+});
+
+
+/*
+ * The edge gauges draw their markers from the same library.
+ *
+ * The coolant marker used to be a hand-drawn thermometer, which says
+ * "a temperature" and not which one - on this car that could be
+ * intake or oil as easily as coolant. It is ISO 0246 now, the same
+ * symbol the coolant telltale uses, and the test below is what keeps
+ * those two from drifting apart: one symbol, two places, one source.
+ *
+ * They go through IsoSymbol, so the fill rule covers them too. That
+ * matters more here than on the band - these markers are drawn dim
+ * rather than lit, so a shape reverting to black would look like a
+ * slightly sparse icon rather than an obviously missing one.
+ */
+describe('edge gauge markers', () => {
+  const SHAPES = 'path,circle,rect,ellipse,polygon,polyline,line';
+
+  function renderGauges() {
+    return render(<EdgeGauges coolantFrac={0.5} fuelFrac={0.5} />);
+  }
+
+  it('marks the coolant gauge and the fuel gauge', () => {
+    const unmount = renderGauges();
+    expect(container.querySelector('[data-testid="gauge-icon-temp"]')).toBeTruthy();
+    expect(container.querySelector('[data-testid="gauge-icon-fuel"]')).toBeTruthy();
+    unmount();
+  });
+
+  it('uses the same coolant symbol as the telltale', () => {
+    const u1 = renderGauges();
+    const onGauge = [...container.querySelectorAll('[data-testid="gauge-icon-temp"] path')]
+      .map((el) => el.getAttribute('d')).join('|');
+    u1();
+
+    const u2 = render(<Lamp x={0} y={0} icon="temp" color="#fff" />);
+    const onBand = [...container.querySelectorAll('[data-testid="lamp-temp"] path')]
+      .map((el) => el.getAttribute('d')).join('|');
+    u2();
+
+    expect(onGauge).toBe(onBand);
+    expect(onGauge.length).toBeGreaterThan(0);
+  });
+
+  it('leaves no marker shape to the default fill', () => {
+    const unmount = renderGauges();
+    ['temp', 'fuel'].forEach((kind) => {
+      const wrapper = container.querySelector(`[data-testid="gauge-icon-${kind}"]`);
+      expect(wrapper.getAttribute('fill')).toBe('currentColor');
+      wrapper.querySelectorAll(SHAPES).forEach((el) => {
+        let node = el;
+        let found = false;
+        while (node) {
+          if (node.hasAttribute && node.hasAttribute('fill')) { found = true; break; }
+          if (node === wrapper) break;
+          node = node.parentNode;
+        }
+        expect(found).toBe(true);
+      });
+    });
+    unmount();
+  });
+
+  it('sizes the markers from one named constant', () => {
+    expect(GAUGE_ICON_SIZE).toBeGreaterThan(0);
+    const unmount = renderGauges();
+    const t = container.querySelector('[data-testid="gauge-icon-temp"]');
+    // 200-unit symbol scaled to GAUGE_ICON_SIZE
+    expect(t.getAttribute('transform')).toContain(`scale(${GAUGE_ICON_SIZE / 200})`);
     unmount();
   });
 });
