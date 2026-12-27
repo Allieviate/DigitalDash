@@ -43,20 +43,13 @@
   --hmi-amber: #F59E0B;
 }
 
-[data-theme="type_r"] {
-  --hmi-accent: #DC2626;
-  --hmi-accent-glow: 0 0 20px rgba(220, 38, 38, 0.5);
-}
-
-[data-theme="retro_89"] {
-  --hmi-accent: #F59E0B;
-  --hmi-accent-glow: 0 0 15px rgba(245, 158, 11, 0.4);
-}
-
-[data-theme="clean_oem"] {
-  --hmi-accent: #ffffff;
-  --hmi-accent-glow: none;
-}
+/* The [data-theme] blocks are gone with the theme system.
+ *
+ * Nothing set the attribute except ThemeProvider, and nothing read
+ * the context it provided, so the theme could never change from
+ * type_r. The :root values above are byte-identical to what the
+ * type_r block set, which is why removing all of this changes no
+ * pixel. --hmi-accent-glow is still used further down. */
 
 * {
   margin: 0;
