@@ -27,6 +27,7 @@
  */
 const fs = require('fs');
 const path = require('path');
+const { stripComments } = require('../../lib/stripComments');
 
 const SRC = path.join(__dirname, '..', '..');
 const SETTINGS_FILE = path.join(SRC, 'contexts', 'SettingsContext.js');
@@ -64,18 +65,6 @@ const sourceFiles = () => {
   walk(SRC);
   return out;
 };
-
-/**
- * Comments argue for a key long after the code stops reading it, so a
- * mention in a comment must not count as a reader. Strings holding a
- * `//` are left alone, or a URL would eat the rest of its line.
- */
-const stripComments = (text) =>
-  text
-    .replace(/\/\*[\s\S]*?\*\//g, '')
-    .split('\n')
-    .map((line) => line.replace(/(^|[^:])\/\/.*$/, '$1'))
-    .join('\n');
 
 describe('no setting is stored without a reader', () => {
   const files = sourceFiles();

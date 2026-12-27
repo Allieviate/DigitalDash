@@ -29,6 +29,7 @@ import {
   gaugeBandR, gaugeBandW,
 } from '../analogGauge';
 import { GaugePod } from '../../components/hmi/Retro89Cluster';
+import { stripComments } from '../../lib/stripComments';
 
 let container;
 
@@ -213,10 +214,10 @@ describe('what reaches the screen', () => {
 });
 
 describe('the source', () => {
-  const src = fs.readFileSync(
+  const src = stripComments(fs.readFileSync(
     path.join(__dirname, '..', '..', 'components', 'hmi', 'Retro89Cluster.jsx'),
     'utf8'
-  );
+  ));
 
   it('no longer names a gauge PNG', () => {
     expect(src).not.toMatch(/assets\/gauges\/\w+\.png/);
@@ -235,5 +236,96 @@ describe('the source', () => {
     expect(src).not.toMatch(/<fe[A-Z]/);
     expect(src).not.toContain('backdrop-filter');
     expect(src).not.toMatch(/filter:\s*(blur|drop-shadow)/);
+  });
+});
+
+describe('a gauge with nothing feeding it', () => {
+  /* The honesty rule's central case, and the Default Layout's oldest
+   * breach: `signals.rpm || 0` drew a needle at zero on a dash with no
+   * ECU attached. A needle parked at zero is a reading - it says the
+   * engine is stopped - and with no link that is not this dash's claim
+   * to make.
+   *
+   * So the needle is not drawn at all, rather than parked. A dial with
+   * no needle cannot be misread as zero; a dial with one can. */
+  it('draws no needle', () => {
+    const unmount = draw({ live: false });
+    expect(container.querySelector('[data-testid="tach-needle"]')).toBeNull();
+    unmount();
+  });
+
+  it('draws the needle when something is feeding it', () => {
+    const unmount = draw({ live: true });
+    expect(container.querySelector('[data-testid="tach-needle"]')).not.toBeNull();
+    unmount();
+  });
+
+  it('assumes it is fed when no caller says otherwise', () => {
+    const unmount = draw({});
+    expect(container.querySelector('[data-testid="tach-needle"]')).not.toBeNull();
+    unmount();
+  });
+
+  it('dashes the digital readout rather than printing a zero', () => {
+    const unmount = draw({ live: false, showDigitalValue: true, value: undefined });
+    const el = container.querySelector('[data-testid="tach-digital-readout"]');
+    expect(el.textContent).not.toBe('0');
+    expect(el.textContent).toContain('-');
+    unmount();
+  });
+
+  it('dims the dial so the gauge reads as unfed', () => {
+    const dark = draw({ live: false });
+    const dimmed = Number(
+      container.querySelector('[data-testid="tach-face"]').getAttribute('opacity')
+    );
+    dark();
+    const lit = draw({ live: true });
+    const full = Number(
+      container.querySelector('[data-testid="tach-face"]').getAttribute('opacity')
+    );
+    lit();
+    expect(dimmed).toBeLessThan(full);
+  });
+
+  /* Still draws the dial. A gauge that vanished when its sender went
+   * quiet would be worse than one reading zero: the driver would have
+   * to notice an absence rather than read a state. */
+  it('still draws the face and the numerals', () => {
+    const unmount = draw({ live: false });
+    expect(container.querySelector('[data-testid="gauge-band-tach"]')).not.toBeNull();
+    expect([...container.querySelectorAll('text')].map((t) => t.textContent))
+      .toContain('8');
+    unmount();
+  });
+});
+
+describe('the Default Layout no longer invents readings', () => {
+  /* Comments stripped before scanning. Every one of these forbidden
+   * patterns is also quoted in the note explaining why it was
+   * removed, so an unstripped scan fires on its own documentation -
+   * which happened three times before the stripper was shared. */
+  const dash = stripComments(fs.readFileSync(
+    path.join(__dirname, '..', '..', 'components', 'hmi', 'Dashboard.jsx'), 'utf8'
+  ));
+
+  /* There were two copies of the fabricated VTEC in this one file and
+   * #177 removed only the one in the gauge. The second drove a red
+   * glow on the RPM readout off `rpm >= 3000`, so the number lit up
+   * during ordinary driving to announce a cam change that had not
+   * happened. */
+  it('keeps no rpm-derived VTEC glow on the readout', () => {
+    expect(dash).not.toMatch(/inVtec\s*=\s*rpm/);
+    expect(dash).not.toContain('vtecProgress');
+  });
+
+  it('does not fall back to zero for the gauges', () => {
+    expect(dash).not.toMatch(/signals\.rpm\s*\|\|\s*0/);
+    expect(dash).not.toMatch(/signals\.speed_mph\s*\|\|\s*0/);
+  });
+
+  it('asks whether the signal is arriving instead', () => {
+    expect(dash).toContain("useSignalIsAvailable('rpm')");
+    expect(dash).toContain("useSignalIsAvailable('speed_mph')");
   });
 });

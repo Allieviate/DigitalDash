@@ -28,9 +28,19 @@ const WARNING_KEYS = [
 /* RPM Digital Readout — standalone draggable component */
 const RpmReadout = () => {
   const { signals } = useVehicleData();
-  const rpm = Math.round(signals.rpm || 0);
-  const inVtec = rpm >= 3000 && rpm <= 8000;
-  const vtecProgress = inVtec ? Math.min(1, (rpm - 3000) / 5000) : 0;
+  /* `signals.rpm || 0` printed a confident 0 RPM on a dash with no
+   * ECU attached, which is a reading rather than a gap - the exact
+   * thing the honesty rule exists for. Dashes when nothing is
+   * arriving.
+   *
+   * The red glow went with it. It was keyed off `rpm >= 3000`, the
+   * same fabricated VTEC the gauge carried, so the readout lit up
+   * during ordinary driving to announce a cam change that had not
+   * happened. There were two copies of that invention in this file
+   * and #177 only removed the one in the gauge. */
+  const live = useSignalIsAvailable('rpm');
+  const raw = signals.rpm;
+  const rpm = live && Number.isFinite(raw) ? Math.round(raw) : null;
 
   return (
     <div
@@ -45,10 +55,9 @@ const RpmReadout = () => {
           fontVariantNumeric: 'tabular-nums',
           minWidth: 110,
           display: 'inline-block',
-          textShadow: inVtec ? `0 0 ${6 + vtecProgress * 10}px rgba(255, 0, 0, 0.55)` : 'none',
         }}
       >
-        {rpm}
+        {rpm === null ? '- - - -' : rpm}
       </span>
       <span className="font-orbitron text-[10px] text-white/50 tracking-widest mt-0.5">RPM</span>
     </div>
@@ -97,6 +106,8 @@ export const Dashboard = ({ onOpenSettings }) => {
    * one - the #137 shape, which is the thing this layout keeps
    * being caught by. */
   const tach = useShiftPoints();
+  const rpmLive = useSignalIsAvailable('rpm');
+  const speedLive = useSignalIsAvailable('speed_mph');
   const tachTicks = tachNumerals(tach.maxRpm).map((n) => n.n);
   const vtecState = vtecIndicatorState(
     useVehicleSignal('vtec_active'),
@@ -262,7 +273,8 @@ export const Dashboard = ({ onOpenSettings }) => {
             <div style={{ width: 420, height: 420 }}>
               <GaugePod
                 id="tach"
-                value={signals.rpm || 0}
+                value={signals.rpm}
+                live={rpmLive}
                 max={tach.maxRpm}
                 ticks={tachTicks}
                 unit="x1000r/min"
@@ -281,7 +293,7 @@ export const Dashboard = ({ onOpenSettings }) => {
           {/* Speedometer (PNG background + SVG overlay) */}
           <EditableWidget {...ep('speedometer', 'Speedometer')}>
             <div style={{ width: 420, height: 420 }}>
-              <GaugePod id="speedo" value={signals.speed_mph || 0} max={160} ticks={[0, 20, 40, 60, 80, 100, 120, 140, 160]} unit="mph" />
+              <GaugePod id="speedo" value={signals.speed_mph} live={speedLive} max={160} ticks={[0, 20, 40, 60, 80, 100, 120, 140, 160]} unit="mph" />
             </div>
           </EditableWidget>
 

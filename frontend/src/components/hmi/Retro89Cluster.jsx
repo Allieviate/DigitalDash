@@ -76,6 +76,12 @@ function GaugePod({
    * supposed to cover it only checked the indicator was not lit. */
   vtecState = 'hidden',
   vtecColor,
+  /* Whether anything is actually feeding this gauge.
+   *
+   * Defaults true, because every caller that has one passes it and a
+   * gauge with no opinion should read normally rather than appear
+   * broken. */
+  live = true,
 }) {
   // Needle angle
   const clamped = Math.min(Math.max(value, 0), max);
@@ -186,7 +192,15 @@ function GaugePod({
           moved and the painted face stayed put, disagreeing with
           them. A dial cannot be a photograph and a setting at the
           same time. */}
-      <GaugeFace id={id} />
+      {/* Dimmed when nothing is feeding the gauge, and the needle
+          above is not drawn at all.
+          A needle parked at zero is a reading - it says the engine is
+          stopped, which with no ECU attached is not this dash's claim
+          to make. A dial with no needle cannot be misread that way,
+          and the dim says the gauge knows it has nothing. */}
+      <g opacity={live ? 1 : 0.45} data-testid={`${id}-face`}>
+        <GaugeFace id={id} />
+      </g>
 
       {/* Minor ticks */}
       {minorTickEls}
@@ -258,7 +272,7 @@ function GaugePod({
           }}
           data-testid={`${id}-digital-readout`}
         >
-          {Math.round(value)}
+          {live ? Math.round(value) : '- - - -'}
         </text>
       )}
 
@@ -266,6 +280,7 @@ function GaugePod({
           The 100ms transition is deliberate: Hondata cycles its packets
           at 100Hz across ten IDs, so rpm lands roughly every 70ms and
           the transition interpolates between arrivals. */}
+      {live && (
       <line
         x1={CX - 5} y1={CY}
         x2={CX + 40} y2={CY}
@@ -278,7 +293,9 @@ function GaugePod({
           transition: 'transform 100ms ease-out',
           willChange: 'transform',
         }}
+        data-testid={`${id}-needle`}
       />
+      )}
 
       {/* Center hub cap */}
       <circle cx={CX} cy={CY} r={3.5} fill="#333" stroke="#555" strokeWidth="0.4" />
