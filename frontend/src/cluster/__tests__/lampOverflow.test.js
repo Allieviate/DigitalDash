@@ -1,0 +1,339 @@
+/*
+ * Lamps past the main eight.
+ *
+ * The band held exactly eight for its whole life, and both halves
+ * were sliced out of the catalogue with open-ended ends - (0,4) and
+ * (4). That is correct only while the catalogue is eight long.
+ * Appending a ninth entry would have put five lamps in the right
+ * half and drawn the fifth at x=1828, twelve pixels off a 1920 panel,
+ * with every test still green: nothing rendered the band and nothing
+ * knew where it was supposed to stop.
+ *
+ * So the first thing here is the capacity itself, and the rest is the
+ * rule that decides whether an overflow lamp is drawn at all - which
+ * is deliberately NOT the rule the main eight follow.
+ */
+
+import React from 'react';
+import { act } from 'react';
+import { createRoot } from 'react-dom/client';
+import fs from 'fs';
+import path from 'path';
+
+import {
+  LAMP_BAND, LAMP_OVERFLOW, lampOverflowSlot, lampSlotX, ecuLabelAnchor,
+} from '../geometry';
+import {
+  LampBand, LAMP_CATALOGUE, LAMP_OVERFLOW_CATALOGUE, MAIN_LAMP_COUNT,
+} from '../chrome';
+import { ISO_LAMP_ICONS } from '../isoIcons';
+import { SEVERITY, COLORS } from '../theme';
+import { SettingsProvider } from '../../contexts/SettingsContext';
+import { useSourceStatus } from '../../contexts/VehicleDataContext';
+
+jest.mock('../../contexts/VehicleDataContext', () => ({
+  ...jest.requireActual('../../contexts/VehicleDataContext'),
+  useSourceStatus: jest.fn(),
+}));
+
+const BAND_Y = 34;
+
+let container;
+
+beforeAll(() => {
+  global.IS_REACT_ACT_ENVIRONMENT = true;
+});
+
+beforeEach(() => {
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  useSourceStatus.mockReset();
+  useSourceStatus.mockReturnValue({ source: { mode: 'live' }, fresh: true });
+});
+
+afterEach(() => {
+  container.remove();
+  container = null;
+});
+
+function mountBand(states = {}) {
+  const root = createRoot(container);
+  act(() => {
+    root.render(
+      <SettingsProvider>
+        <svg>
+          <LampBand y={BAND_Y} states={states} />
+        </svg>
+      </SettingsProvider>
+    );
+  });
+  return () => act(() => { root.unmount(); });
+}
+
+const slot = (id) => container.querySelector(`[data-testid="overflow-${id}"]`);
+
+/* The colour reaches the DOM through a style property, and jsdom
+ * normalises that to rgb() - so asserting on the hex finds nothing
+ * even when the colour is right. Comparing in the form the browser
+ * actually holds is the honest check; comparing hex to hex here would
+ * have been a test that could only ever fail. */
+const rgb = (hex) => {
+  const m = hex.match(/^#(\w\w)(\w\w)(\w\w)$/);
+  const [r, g, b] = m.slice(1).map((h) => parseInt(h, 16));
+  return `rgb(${r}, ${g}, ${b})`;
+};
+
+/* Every overflow lamp reporting a state, so the band draws all of
+ * them. Used where the question is geometry rather than visibility. */
+const allOn = () => Object.fromEntries(
+  LAMP_OVERFLOW_CATALOGUE.map((l) => [l.id, 'on'])
+);
+
+describe('capacity', () => {
+  it('fills a row before starting the next', () => {
+    const { perRow, row0Dy, rowDy } = LAMP_OVERFLOW;
+    const first = lampOverflowSlot('left', 0, BAND_Y);
+    const lastOfRow = lampOverflowSlot('left', perRow - 1, BAND_Y);
+    const firstOfNext = lampOverflowSlot('left', perRow, BAND_Y);
+
+    expect(first.y).toBe(BAND_Y + row0Dy);
+    expect(lastOfRow.y).toBe(first.y);
+    expect(firstOfNext.y).toBe(first.y + rowDy);
+    expect(firstOfNext.x).toBe(first.x);
+  });
+
+  it('returns null past the last slot rather than running off the panel', () => {
+    const cap = LAMP_OVERFLOW.perRow * LAMP_OVERFLOW.rows;
+    expect(lampOverflowSlot('right', cap - 1, BAND_Y)).not.toBeNull();
+    expect(lampOverflowSlot('right', cap, BAND_Y)).toBeNull();
+    expect(lampOverflowSlot('right', -1, BAND_Y)).toBeNull();
+    expect(lampOverflowSlot('right', 1.5, BAND_Y)).toBeNull();
+  });
+
+  it('keeps every slot on the panel', () => {
+    const cap = LAMP_OVERFLOW.perRow * LAMP_OVERFLOW.rows;
+    for (const half of ['left', 'right']) {
+      for (let i = 0; i < cap; i += 1) {
+        const { x } = lampOverflowSlot(half, i, BAND_Y);
+        expect(x - LAMP_OVERFLOW.slotW / 2).toBeGreaterThanOrEqual(0);
+        expect(x + LAMP_OVERFLOW.slotW / 2).toBeLessThanOrEqual(1920);
+      }
+    }
+  });
+
+  it('sits in the same columns as the main eight', () => {
+    for (const half of ['left', 'right']) {
+      for (let i = 0; i < LAMP_OVERFLOW.perRow; i += 1) {
+        expect(lampOverflowSlot(half, i, BAND_Y).x).toBe(lampSlotX(half, i));
+      }
+    }
+  });
+
+  /* The whole reason row 0 is 66 below the band and not just clear of
+   * the 44-tall slot. The ECU link label lives at labelDy on the
+   * right-hand side, and a row that cleared only the lamp would have
+   * been drawn through the word LIVE. */
+  it('clears the ECU link label, not just the lamp slot', () => {
+    const labelY = ecuLabelAnchor(BAND_Y, 0).y;
+    const rowTop = lampOverflowSlot('right', 0, BAND_Y).y - LAMP_OVERFLOW.slotH / 2;
+    expect(rowTop).toBeGreaterThan(labelY);
+  });
+
+  it('clears the main band', () => {
+    const bandBottom = BAND_Y + LAMP_BAND.slotH / 2;
+    const rowTop = lampOverflowSlot('left', 0, BAND_Y).y - LAMP_OVERFLOW.slotH / 2;
+    expect(rowTop).toBeGreaterThan(bandBottom);
+  });
+
+  it('does not let the two rows touch', () => {
+    const a = lampOverflowSlot('left', 0, BAND_Y).y + LAMP_OVERFLOW.slotH / 2;
+    const b = lampOverflowSlot('left', LAMP_OVERFLOW.perRow, BAND_Y).y
+      - LAMP_OVERFLOW.slotH / 2;
+    expect(b).toBeGreaterThan(a);
+  });
+});
+
+describe('the main band stops at eight', () => {
+  it('splits the main eight evenly and ignores the overflow catalogue', () => {
+    expect(MAIN_LAMP_COUNT).toBe(8);
+    expect(LAMP_CATALOGUE.length).toBe(MAIN_LAMP_COUNT);
+  });
+
+  /* The guard that matters, and it has to be counted off the screen
+   * rather than off the constant. The halves were sliced (0,4) and
+   * (4) - open-ended - so a ninth main entry would have put five in
+   * the right half at x=1828, off a 1920 panel. Asserting that the
+   * constant is 8 would not have noticed; only counting what the band
+   * actually drew does. */
+  it('draws exactly eight lamps in the main band', () => {
+    const unmount = mountBand({});
+    const all = [...container.querySelectorAll('[data-testid^="lamp-"]')];
+    const main = all.filter((el) => !el.closest('[data-testid^="overflow-"]'));
+    expect(main.length).toBe(MAIN_LAMP_COUNT);
+    unmount();
+  });
+
+  it('never draws a main lamp off the end of the panel', () => {
+    const perHalf = MAIN_LAMP_COUNT / 2;
+    const lastX = lampSlotX('right', perHalf - 1);
+    expect(lastX + LAMP_BAND.slotW / 2).toBeLessThanOrEqual(1920);
+  });
+
+  it('keeps the two catalogues disjoint', () => {
+    const main = new Set(LAMP_CATALOGUE.map((l) => l.id));
+    for (const l of LAMP_OVERFLOW_CATALOGUE) {
+      expect(main.has(l.id)).toBe(false);
+    }
+  });
+});
+
+describe('what the overflow catalogue declares', () => {
+  it('has a drawable icon for every entry', () => {
+    for (const l of LAMP_OVERFLOW_CATALOGUE) {
+      expect(ISO_LAMP_ICONS[l.icon]).toBeDefined();
+    }
+  });
+
+  it('names a real side for every entry', () => {
+    for (const l of LAMP_OVERFLOW_CATALOGUE) {
+      expect(['left', 'right']).toContain(l.half);
+    }
+  });
+
+  it('fits in the slots available on its side', () => {
+    const cap = LAMP_OVERFLOW.perRow * LAMP_OVERFLOW.rows;
+    for (const half of ['left', 'right']) {
+      const n = LAMP_OVERFLOW_CATALOGUE.filter((l) => l.half === half).length;
+      expect(n).toBeLessThanOrEqual(cap);
+    }
+  });
+
+  /* The left arrow goes on the left. Obvious, and exactly the sort of
+   * thing that gets reversed in a refactor and then ships, because
+   * nothing else in the code can tell that it is wrong. */
+  it('puts the left turn arrow on the left and the right on the right', () => {
+    const by = Object.fromEntries(LAMP_OVERFLOW_CATALOGUE.map((l) => [l.id, l]));
+    expect(by.turn_left.half).toBe('left');
+    expect(by.turn_right.half).toBe('right');
+  });
+
+  it('takes high beam blue and the rest green, per ISO', () => {
+    const by = Object.fromEntries(LAMP_OVERFLOW_CATALOGUE.map((l) => [l.id, l]));
+    expect(SEVERITY[by.high_beam.severity]).toBe(SEVERITY.info);
+    expect(SEVERITY[by.turn_left.severity]).toBe(COLORS.green);
+    expect(SEVERITY[by.low_beam.severity]).toBe(COLORS.green);
+    expect(SEVERITY.info).not.toBe(COLORS.green);
+  });
+});
+
+describe('when an overflow lamp is drawn', () => {
+  /* The honesty rule, and the one place it differs from the main
+   * eight. A dark slot in the main band means "watched, and fine". A
+   * dark slot here would mean "watched" for a sender that does not
+   * exist - which is the claim #164 took out of the VTEC indicator. */
+  it('draws nothing at all when the signal is unavailable', () => {
+    const unmount = mountBand({ turn_left: 'unavailable' });
+    expect(slot('turn_left')).toBeNull();
+    unmount();
+  });
+
+  it('draws nothing when the signal is missing entirely', () => {
+    const unmount = mountBand({});
+    for (const l of LAMP_OVERFLOW_CATALOGUE) expect(slot(l.id)).toBeNull();
+    unmount();
+  });
+
+  it('draws dark when the signal exists and is off', () => {
+    const unmount = mountBand({ turn_left: 'off' });
+    const el = slot('turn_left');
+    expect(el).not.toBeNull();
+    expect(el.innerHTML).toContain(rgb(COLORS.lampOff));
+    unmount();
+  });
+
+  it('draws lit when the signal is on', () => {
+    const unmount = mountBand({ turn_left: 'on' });
+    expect(slot('turn_left').innerHTML).toContain(rgb(COLORS.green));
+    unmount();
+  });
+
+  it('draws high beam in blue, not green', () => {
+    const unmount = mountBand({ high_beam: 'on' });
+    const html = slot('high_beam').innerHTML;
+    expect(html).toContain(rgb(SEVERITY.info));
+    expect(html).not.toContain(rgb(COLORS.green));
+    unmount();
+  });
+});
+
+describe('where they land on screen', () => {
+  /* Packing from the first slot of the half, counting only what is
+   * showing. A lamp whose sender is not wired must not reserve a gap:
+   * the area fills in as hardware lands. */
+  it('packs from the first slot of its half', () => {
+    const unmount = mountBand({ turn_right: 'on' });
+    const at = lampOverflowSlot('right', 0, BAND_Y);
+    const g = slot('turn_right').querySelector('g[transform]');
+    expect(g.getAttribute('transform')).toContain(`translate(${at.x},${at.y})`);
+    unmount();
+  });
+
+  it('gives the second showing lamp of a half the next slot', () => {
+    const unmount = mountBand(allOn());
+    const first = lampOverflowSlot('left', 0, BAND_Y);
+    const second = lampOverflowSlot('left', 1, BAND_Y);
+    expect(slot('turn_left').innerHTML).toContain(`translate(${first.x},${first.y})`);
+    expect(slot('low_beam').innerHTML).toContain(`translate(${second.x},${second.y})`);
+    unmount();
+  });
+
+  it('is smaller than a main lamp', () => {
+    expect(LAMP_OVERFLOW.slotW).toBeLessThan(LAMP_BAND.slotW);
+    expect(LAMP_OVERFLOW.slotH).toBeLessThan(LAMP_BAND.slotH);
+  });
+
+  /* Measured off the rendered transform rather than read back off the
+   * constant, because the constant being small proves nothing about
+   * what reached the screen - LampSlot used to ignore size entirely
+   * and every overflow lamp would have drawn at the full 56. */
+  it('actually renders at the smaller size', () => {
+    const unmount = mountBand({ turn_left: 'on' });
+    const g = slot('turn_left').querySelector('g[transform]');
+    const scale = Number(g.getAttribute('transform').match(/scale\(([\d.]+)\)/)[1]);
+    expect(scale).toBeCloseTo(LAMP_OVERFLOW.iconSize / 200, 5);
+    expect(LAMP_OVERFLOW.iconSize).toBeLessThan(56);
+    unmount();
+  });
+});
+
+describe('the new ISO symbols', () => {
+  const src = fs.readFileSync(
+    path.join(__dirname, '..', 'isoIcons.jsx'), 'utf8'
+  );
+
+  /* One arrow mirrored, not two drawings. Two that were drawn
+   * separately could drift apart, and a pair of turn arrows that are
+   * not each other's mirror is the kind of thing nobody can unsee. */
+  it('draws one arrow and mirrors it', () => {
+    const paths = src.match(/M170 100 L110 44/g) || [];
+    expect(paths.length).toBe(1);
+    expect(src).toContain('scale(-1,1)');
+  });
+
+  /* Rays are stroked while the parent group sets fill. A ray that
+   * inherited fill and declared no stroke would draw nothing at all -
+   * the exact failure that left the oil and airbag telltales blank. */
+  it('strokes the beam rays explicitly', () => {
+    const rays = src.slice(src.indexOf('const BeamRays'));
+    const body = rays.slice(0, rays.indexOf('const Iso'));
+    expect(body).toContain('stroke="currentColor"');
+    expect(body).toContain('fill="none"');
+  });
+
+  it('separates the two beams by ray slope alone', () => {
+    expect(src).toContain('<BeamRays dy={22} />');
+    expect(src).toContain('<BeamRays dy={0} />');
+    const bodies = src.match(/const BeamBody/g) || [];
+    expect(bodies.length).toBe(1);
+  });
+});

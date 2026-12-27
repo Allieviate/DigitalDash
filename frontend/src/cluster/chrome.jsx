@@ -5,6 +5,7 @@ import { useSourceStatus } from '../contexts/VehicleDataContext';
 import {
   SHIFT, shiftSegments, edgeGaugeMarks, EDGE_GAUGES,
   LAMP_BAND, lampSlotX, ecuLabelAnchor,
+  LAMP_OVERFLOW, lampOverflowSlot,
 } from './geometry';
 import { ecuLinkLabel } from './ecuLink';
 import { ISO_LAMP_ICONS, ISO_VIEWBOX } from './isoIcons';
@@ -82,6 +83,36 @@ export const LAMP_CATALOGUE = [
   { id: 'abs_warning', icon: 'abs', severity: 'caution', source: 'abs_warning', name: 'ABS', permanent: false },
   { id: 'airbag_warning', icon: 'airbag', severity: 'stop', source: 'airbag_warning', name: 'Airbag', permanent: false },
   { id: 'ecu_link', icon: 'ecu', severity: 'caution', source: null, name: 'ECU link', permanent: true },
+];
+
+/* How many of the catalogue above live in the main band. The halves
+ * used to be sliced as (0,4) and (4), open-ended - which was correct
+ * only for as long as the catalogue was exactly eight. Appending a
+ * ninth lamp would have put five in the right half and drawn the
+ * fifth at x=1828, off the end of the panel, with nothing failing.
+ * The count is named so the two halves cannot disagree about where
+ * the band stops. */
+export const MAIN_LAMP_COUNT = 8;
+
+/* Lamps past the main eight.
+ *
+ * `half` is explicit rather than derived. These are status lamps, not
+ * faults, and which side a turn arrow belongs on is a decision about
+ * what the driver expects - left on the left - not something a rule
+ * about list order can work out. Anything derived would have put the
+ * left arrow wherever the list happened to place it.
+ *
+ * Every one of these is BODY_GPIO and none of it is wired yet, so
+ * today all four report unavailable and the band draws exactly what
+ * it drew before. That is the intended state, not a gap: the slots
+ * appear as the hardware does, one at a time, and a slot that lit
+ * before its sender existed would be the dashboard lying.
+ */
+export const LAMP_OVERFLOW_CATALOGUE = [
+  { id: 'turn_left', icon: 'turn_left', severity: 'active', source: 'turn_left', half: 'left', name: 'Turn left' },
+  { id: 'low_beam', icon: 'low_beam', severity: 'active', source: 'headlights', half: 'left', name: 'Headlights' },
+  { id: 'turn_right', icon: 'turn_right', severity: 'active', source: 'turn_right', half: 'right', name: 'Turn right' },
+  { id: 'high_beam', icon: 'high_beam', severity: 'info', source: 'high_beams', half: 'right', name: 'High beam' },
 ];
 
 /* Warning lamps, drawn to ISO 2575.
@@ -345,16 +376,34 @@ const TONE_COLOR = {
   warn: SEVERITY.caution,
 };
 
-const LampSlot = ({ x, y, icon, color, border }) => (
-  <g>
+/* Whether an overflow lamp is drawn at all.
+ *
+ * Not the same rule as the main eight, and the difference is the
+ * point. Those eight are fixed furniture: a dark slot there says "I
+ * am watching this and it is fine", which is worth the space even
+ * when nothing is wrong. An overflow lamp with no sender behind it
+ * says nothing of the kind - it would be a dark box claiming to watch
+ * something that is not connected, which is the same lie #164 took
+ * out of the VTEC indicator.
+ *
+ * So: available and off still draws, dark, because knowing where the
+ * high beam telltale lives is useful before you switch it on.
+ * Unavailable draws nothing. */
+const overflowVisible = (st) => Boolean(st) && st !== 'unavailable';
+
+const LampSlot = ({
+  x, y, icon, color, border,
+  w = LAMP_SLOT_W, h = LAMP_SLOT_H, size = LAMP_SIZE, testId,
+}) => (
+  <g data-testid={testId}>
     {border && (
       <rect
-        x={x - LAMP_SLOT_W / 2} y={y - LAMP_SLOT_H / 2}
-        width={LAMP_SLOT_W} height={LAMP_SLOT_H} rx="8"
+        x={x - w / 2} y={y - h / 2}
+        width={w} height={h} rx="8"
         fill="none" stroke={color} strokeWidth="1.5" opacity="0.28"
       />
     )}
-    <Lamp x={x} y={y} icon={icon} color={color} />
+    <Lamp x={x} y={y} icon={icon} color={color} size={size} />
   </g>
 );
 
@@ -370,8 +419,18 @@ export const LampBand = ({ y = 34, states }) => {
   // row of boxes competing with the lamps that are actually lit.
   const showBorders = useSettingsSelector((st) => Boolean(st.mil_borders));
   const ecuLabel = ecuLinkLabel(useSourceStatus());
-  const left = LAMP_CATALOGUE.slice(0, 4);
-  const right = LAMP_CATALOGUE.slice(4);
+  const perHalf = MAIN_LAMP_COUNT / 2;
+  const left = LAMP_CATALOGUE.slice(0, perHalf);
+  const right = LAMP_CATALOGUE.slice(perHalf, MAIN_LAMP_COUNT);
+  /* Overflow lamps pack from the first slot of their half, counting
+   * only the ones that are actually showing. So the area fills in as
+   * senders are wired rather than reserving gaps for hardware that
+   * does not exist, and nothing moves once a lamp is in place unless
+   * one before it in the list arrives later. */
+  const overflow = ['left', 'right'].flatMap((h) => LAMP_OVERFLOW_CATALOGUE
+    .filter((l) => l.half === h && overflowVisible(states[l.id]))
+    .map((l, i) => ({ lamp: l, at: lampOverflowSlot(h, i, y) }))
+    .filter((e) => e.at));
   /* Derived from the lamp's own position in the band, so the label
    * cannot drift away from the lamp it describes. null if the ECU
    * link lamp is not in this half, in which case nothing is drawn -
@@ -392,6 +451,15 @@ export const LampBand = ({ y = 34, states }) => {
       {right.map((l, i) => (
         <LampSlot key={l.id} x={lampSlotX('right', i)} y={y} icon={l.icon}
           color={colorFor(l)} border={showBorders} />
+      ))}
+      {overflow.map(({ lamp, at }) => (
+        <LampSlot
+          key={lamp.id} x={at.x} y={at.y} icon={lamp.icon}
+          color={colorFor(lamp)} border={showBorders}
+          w={LAMP_OVERFLOW.slotW} h={LAMP_OVERFLOW.slotH}
+          size={LAMP_OVERFLOW.iconSize}
+          testId={`overflow-${lamp.id}`}
+        />
       ))}
       {/* What the ECU link is actually doing, in words, under its own
           lamp.

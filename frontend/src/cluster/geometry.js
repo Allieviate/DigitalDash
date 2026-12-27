@@ -311,9 +311,60 @@ export const LAMP_BAND = {
   labelDy: 38,
 };
 
+/* Where lamps past the main eight go.
+ *
+ * Two rows of four under each group, in the same columns, so an
+ * overflow lamp sits directly below the group it belongs to rather
+ * than floating somewhere with no relationship to anything.
+ *
+ * Smaller than the main eight on purpose. The eight above are the
+ * ones that stop a drive; these are status. Same size would say they
+ * carry the same weight, and the band would become sixteen equal
+ * things to scan instead of eight important ones with detail beneath.
+ *
+ * row0Dy clears the ECU link label, NOT just the lamp slot. The label
+ * sits at labelDy (38) below the band on the right-hand side, so a
+ * row placed to clear only the 44-tall slot would have been drawn
+ * straight through the word LIVE. Measured rather than guessed: the
+ * label's baseline is at bandY+38, so its descenders reach about
+ * bandY+42, and row 0's slot top at bandY+49 clears it by seven.
+ *
+ * The same reasoning is why rowDy is 42 and not the main band's
+ * pitch: these rows carry no labels, so they only have to clear each
+ * other.
+ */
+export const LAMP_OVERFLOW = {
+  slotW: 48,
+  slotH: 34,
+  iconSize: 42,
+  perRow: 4,
+  rows: 2,
+  row0Dy: 66,
+  rowDy: 42,
+};
+
 /** Centre x of the i-th slot in a half of the band. */
 export const lampSlotX = (half, i) =>
   (half === 'left' ? LAMP_BAND.leftX0 : LAMP_BAND.rightX0) + i * LAMP_BAND.pitch;
+
+/* Centre of the i-th overflow slot in a half, counting across each row
+ * before moving down - so the first overflow lamp lands under the
+ * first main lamp, and a half that gains a fifth fills left to right
+ * rather than starting a new column.
+ *
+ * Returns null past the last slot instead of running off the panel.
+ * Sixteen is the honest capacity of this area; a seventeenth lamp
+ * wants a decision about what it displaces, not a quiet overlap with
+ * the gear readout. */
+export const lampOverflowSlot = (half, i, bandY = 34) => {
+  const { perRow, rows, row0Dy, rowDy } = LAMP_OVERFLOW;
+  if (!Number.isInteger(i) || i < 0 || i >= perRow * rows) return null;
+  const row = Math.floor(i / perRow);
+  return {
+    x: lampSlotX(half, i % perRow),
+    y: bandY + row0Dy + row * rowDy,
+  };
+};
 
 /** Where the ECU link label sits: centred under its own lamp. */
 export const ecuLabelAnchor = (bandY, rightIndex) => ({
