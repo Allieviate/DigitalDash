@@ -18,22 +18,20 @@ from integration import BASE_URL, require_server
 require_server()
 
 class TestDHUStatusEndpoint:
-    """Test GET /api/dhu/status returns correct phone_connected state"""
-    
-    def test_status_returns_phone_connected_false_no_adb(self):
-        """In cloud env, no ADB devices so phone_connected should be false"""
+    """GET /api/dhu/status reports a state the controller can produce.
+
+    Was asserting a `phone_connected` field that appears nowhere in
+    the backend or the frontend. See the note on the same class in
+    test_iteration10_features.py.
+    """
+
+    def test_status_is_one_of_the_known_states(self):
         response = requests.get(f"{BASE_URL}/api/dhu/status")
         assert response.status_code == 200
         data = response.json()
-        
-        # Verify phone_connected field exists and is false (no ADB in cloud)
-        assert "phone_connected" in data, "phone_connected field missing from status"
-        assert data["phone_connected"] == False, "phone_connected should be false in cloud env"
-        
-        # Verify status field exists
+
         assert "status" in data, "status field missing"
         assert data["status"] in ["running", "stopped"], f"Invalid status: {data['status']}"
-        print(f"✓ GET /api/dhu/status returns phone_connected: {data['phone_connected']}")
     
 
 class TestDHUStartStopEndpoints:
