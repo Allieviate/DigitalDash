@@ -348,15 +348,14 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
   const cellPaths = useMemo(
     () => Array.from({ length: CRESCENT.cells }, (_, i) => crescentCell(i)), [],
   );
-  const numerals = useMemo(() => {
-    const ns = tachNumerals(maxRpm);
-    const top = ns[ns.length - 1];
-    return ns.map((n) => ({
+  const numerals = useMemo(
+    () => tachNumerals(maxRpm).map(({ n, frac }) => ({
       n,
       red: numeralIsRedline(n, redlineRpm, maxRpm),
-      ...crescentNumeral(n, top),
-    }));
-  }, [maxRpm, redlineRpm]);
+      ...crescentNumeral(frac),
+    })),
+    [maxRpm, redlineRpm],
+  );
   /* The row of lamps is fixed furniture; only its colours change.
      It used to be rebuilt whenever a shift point moved, because the
      geometry call also decided which lamps were lit. */

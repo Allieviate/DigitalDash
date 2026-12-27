@@ -124,14 +124,15 @@ export const redlineFromCell = (redlineRpm, maxRpm = CRESCENT.maxRpm) => {
 /**
  * Where a scale numeral sits, outboard of the crescent.
  *
- * `top` is the highest numeral on the dial, so the numerals spread
- * across the whole arc whatever the scale counts to. It used to be a
- * hardcoded 8 here and a hardcoded `length: 9` in the layout - two
- * literals, in two files, both meaning "this dial counts to 8", with
- * nothing keeping them in step.
+ * Takes the FRACTION along the dial, not an index. It was `n / top`,
+ * which equals the rpm fraction only when the maximum is a whole
+ * multiple of 1000 - so an 8500 scale drew its numeral 8 at the end of
+ * the arc as though 8 were the top. Before that it was a hardcoded 8
+ * here and a hardcoded `length: 9` in the layout: two literals in two
+ * files both meaning "this dial counts to 8".
  */
-export const crescentNumeral = (n, top = 8) => {
-  const deg = crescentAngle(n / Math.max(1, top));
+export const crescentNumeral = (frac) => {
+  const deg = crescentAngle(Math.max(0, Math.min(1, frac || 0)));
   const r = CRESCENT.r + crescentThickness(deg) / 2 + 27;
   const p = point(CRESCENT.cx, CRESCENT.cy, r, deg);
   return { ...p, deg };

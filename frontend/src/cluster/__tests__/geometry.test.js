@@ -14,15 +14,29 @@ import {
 } from '../geometry';
 
 describe('crescent', () => {
-  test('4 sits at the crown, on the panel centre line', () => {
-    expect(crescentNumeral(4).x).toBeCloseTo(960, 1);
+  /* crescentNumeral takes a FRACTION along the dial, not an index.
+   * It was `n` against a `top` default of 8, which equals the rpm
+   * fraction only when the scale is a whole multiple of 1000 - so an
+   * 8500 dial drew its numeral 8 at the very end of the arc, as
+   * though 8 were the top.
+   *
+   * These calls used to pass 4 and 8. Passing an index now clamps to
+   * the end of the arc, which is how this change was caught: the
+   * crown assertion came back 1445 instead of 960. */
+  test('the midpoint sits at the crown, on the panel centre line', () => {
+    expect(crescentNumeral(0.5).x).toBeCloseTo(960, 1);
   });
 
-  test('0 and 8 are symmetric about the centre', () => {
+  test('the ends are symmetric about the centre', () => {
     const zero = crescentNumeral(0);
-    const eight = crescentNumeral(8);
-    expect(960 - zero.x).toBeCloseTo(eight.x - 960, 1);
-    expect(zero.y).toBeCloseTo(eight.y, 1);
+    const top = crescentNumeral(1);
+    expect(960 - zero.x).toBeCloseTo(top.x - 960, 1);
+    expect(zero.y).toBeCloseTo(top.y, 1);
+  });
+
+  test('a fraction past the ends is clamped rather than drawn off-dial', () => {
+    expect(crescentNumeral(4).x).toBeCloseTo(crescentNumeral(1).x, 1);
+    expect(crescentNumeral(-1).x).toBeCloseTo(crescentNumeral(0).x, 1);
   });
 
   // The horns clipped through the red line at 56 degrees. The lowest
