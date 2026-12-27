@@ -6,6 +6,8 @@ import {
   wifiLine, bluetoothLine, wifiIsOn, bluetoothIsOn, radioIsControllable,
 } from '../../lib/connectivityLines';
 
+import WifiNetworks from './WifiNetworks';
+
 import { API_URL } from '../../apiUrl';
 
 // ── Shared style constants ────────────────────────────────────────────────────
@@ -318,6 +320,13 @@ export default function ConnectivityTab() {
           accentColor="#2563EB"
           glowColor="rgba(37,99,235,0.5)"
         />
+        {/* The list sits under the switch rather than behind a tap,
+          * because the switch and the list answer the same question
+          * and splitting them puts a navigation step between "is
+          * Wi-Fi on" and "what is it on for". It reports its own
+          * states - the radio being off explains an empty list, so it
+          * says that instead of "no networks found". */}
+        <WifiNetworks radio={wifi} />
         <ToggleRow
           icon={Bluetooth}
           label="Bluetooth"
