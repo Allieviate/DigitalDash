@@ -1,4 +1,5 @@
 import React, { useState, useEffect, memo } from 'react';
+import { useShiftPoints } from '../../cluster/useShiftPoints';
 import { useVehicleSignal } from '../../contexts/VehicleDataContext';
 import { useSettingsSelector } from '../../contexts/SettingsContext';
 
@@ -49,9 +50,13 @@ export const ShiftLightsBar = memo(({ className = '' }) => {
   // every 1000rpm starting at 1000, which meant lamps lit at idle,
   // and flashed at a hardcoded 7600 that matched no setting.
   const style = useSettingsSelector((s) => s.shift_light_style ?? 'classic');
-  const yellowShift = useSettingsSelector((s) => Number(s.yellow_shift) || 7000);
-  const redShift = useSettingsSelector((s) => Number(s.red_shift) || 7800);
-  const redline = useSettingsSelector((s) => Number(s.redline) || 8500);
+  /* One source for both clusters. These used to be three direct
+     reads of yellow_shift, red_shift and redline - settings that have
+     since been replaced by an untangled set. The hook adapts. */
+  const shiftPoints = useShiftPoints();
+  const yellowShift = shiftPoints.yellow;
+  const redShift = shiftPoints.red;
+  const redline = shiftPoints.redline;
 
   const sequential = style === 'sequential';
 

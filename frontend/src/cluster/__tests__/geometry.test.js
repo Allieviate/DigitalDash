@@ -218,7 +218,14 @@ describe('redlineFromCell is clamped to the dial', () => {
   });
 
   it('never goes negative', () => {
-    expect(redlineFromCell(-500)).toBe(0);
+    /* Used to expect cell 0. The redline is now measured against the
+     * dial's scale rather than a constant, and redlineStart holds it
+     * inside a sane window - so a negative asks for the lowest legal
+     * redline (1000) rather than the bottom of the dial. The property
+     * this test exists for, that the index is never negative, still
+     * holds and is what is asserted. */
+    expect(redlineFromCell(-500)).toBeGreaterThanOrEqual(0);
+    expect(redlineFromCell(-99999)).toBeGreaterThanOrEqual(0);
   });
 
   it('falls back on junk', () => {

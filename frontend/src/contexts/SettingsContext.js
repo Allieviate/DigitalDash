@@ -139,13 +139,37 @@ const DEFAULT_SETTINGS = {
   // thing is worse than one.
   chime_volume: 70,
 
-  // shift lights
+  // ── The tachometer, in three independent parts ──
+  //
+  // These replace yellow_shift, red_shift and redline, which were
+  // three numbers doing four jobs between them. The full account is
+  // in cluster/tachScale.js; the short version is that `redline` was
+  // both the crescent's red band AND the shift bar's top, the dial's
+  // own scale was a hardcoded 8000 so any redline at or above that
+  // drew identically, `yellow_shift` set where the bar STARTED rather
+  // than where anything turned yellow, and `red_shift` was never read
+  // by the cluster in the car at all.
+  //
+  // No migration from the old keys. They are a tangle, and carrying a
+  // tangle forward through a mapping just hides it - the whitelist
+  // drops them on the next load and these defaults take over.
+
+  // 1. How far the dial counts. Numerals are drawn every 1000.
+  tach_max_rpm: 8000,
+
+  // 2. Where the red band begins. It runs from here to the top of the
+  //    scale above, so it cannot be "past the end" any more.
+  redline_start: 7000,
+
+  // 3. The shift lamps, which deliberately do NOT read the redline.
+  //    You often shift before it; tying them together was the bug.
+  shift_start: 5500,
+  shift_stage1: 6500,
+  shift_stage2: 7000,
+
   // 'classic'    - the original orange-red bar
   // 'sequential' - green through amber into red across the seven lamps
   shift_light_style: 'classic',
-  yellow_shift: 7000,
-  red_shift: 7800,
-  redline: 8500,
 
   // Which info gauges are drawn at all. This is your choice and is
   // separate from whether the signal exists: a gauge switched off here
