@@ -7,6 +7,7 @@ import {
 } from '../../lib/connectivityLines';
 
 import WifiNetworks from './WifiNetworks';
+import BluetoothDevices from './BluetoothDevices';
 
 import { API_URL } from '../../apiUrl';
 
@@ -339,6 +340,9 @@ export default function ConnectivityTab() {
           glowColor="rgba(124,58,237,0.5)"
           last
         />
+        {/* Same reasoning as the Wi-Fi list: the switch and the
+          * devices answer one question, so they sit together. */}
+        <BluetoothDevices radio={bt} />
       </div>
 
       {/* ── Media & Projection ── */}
