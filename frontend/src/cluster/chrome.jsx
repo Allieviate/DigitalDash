@@ -8,6 +8,7 @@ import {
   LAMP_OVERFLOW, lampOverflowSlot,
 } from './geometry';
 import { ecuLinkLabel } from './ecuLink';
+import { READOUT_CELL } from './readouts';
 import { ISO_LAMP_ICONS, ISO_VIEWBOX } from './isoIcons';
 import {
   coolantGaugeFrac, coolantMarkerState, coolantMarkerColor,
@@ -724,15 +725,24 @@ export const MediaSlot = ({ cx, cy, track }) => (
 );
 
 /** Engine data, two columns by three. Dashes where no sender exists. */
-export const DataGrid = ({ x = 760, y = 526, items }) => (
+/* The grid no longer knows how many columns it has.
+ *
+ * It used to: `i % 2` and `Math.floor(i / 2)`, with the anchor and
+ * the 260px column pitch written here. That made the number of
+ * readouts a property of the drawing code, so showing seven of them
+ * meant editing this function.
+ *
+ * Positions come from readouts.js now, which centres whatever count
+ * it is given. This draws what it is handed and nothing else. */
+export const DataGrid = ({ items, positions }) => (
   <g>
     {items.map((it, i) => {
-      const col = i % 2;
-      const row = Math.floor(i / 2);
-      const gx = x + col * 260;
-      const gy = y + row * 54;
+      const at = positions[i];
+      if (!at) return null;
+      const gx = at.x;
+      const gy = at.y;
       return (
-        <g key={it.key}>
+        <g key={it.key} data-testid={`readout-${it.key}`}>
           {/* A pill, not a circle.
             *
             * These were single letters in rings: C, I, OT, T, OP, B.
@@ -750,16 +760,18 @@ export const DataGrid = ({ x = 760, y = 526, items }) => (
             * Three letters do not fit inside an 11px ring, hence the
             * pill. */}
           <rect
-            x={gx - 58} y={gy - 18} width="46" height="22" rx="5"
+            x={gx + READOUT_CELL.badgeX} y={gy - 18}
+            width={READOUT_CELL.badgeW} height={READOUT_CELL.badgeH} rx="5"
             fill="none" stroke={COLORS.label} strokeWidth="1.4"
           />
-          <text x={gx - 35} y={gy - 2} fontFamily={FONT_UI} fontSize="12"
+          <text x={gx + READOUT_CELL.badgeTextX} y={gy - 2} fontFamily={FONT_UI} fontSize="12"
             letterSpacing="0.5" textAnchor="middle" fill={COLORS.label}>
             {it.badge}
           </text>
-          <text x={gx + 56} y={gy} fontFamily={FONT_NUM} fontSize="26" fontWeight="900"
-            textAnchor="end" fill={COLORS.value}>{it.value}</text>
-          <text x={gx + 62} y={gy} fontFamily={FONT_UI} fontSize="15" fill={COLORS.label}>{it.unit}</text>
+          <text x={gx + READOUT_CELL.valueEndX} y={gy} fontFamily={FONT_NUM} fontSize="26"
+            fontWeight="900" textAnchor="end" fill={COLORS.value}>{it.value}</text>
+          <text x={gx + READOUT_CELL.unitX} y={gy} fontFamily={FONT_UI} fontSize="15"
+            fill={COLORS.label}>{it.unit}</text>
         </g>
       );
     })}

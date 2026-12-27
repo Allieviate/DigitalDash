@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { X, Activity, Sliders, Wifi, ChevronRight } from 'lucide-react';
 import DiagnosticsTab from './DiagnosticsTab';
 import EditableSlider from './EditableSlider';
+import ReadoutPicker from './ReadoutPicker';
 import ConnectivityTab from './ConnectivityTab';
 import { Settings2, Smartphone, LayoutGrid, Car } from 'lucide-react'; 
 import GeneralSettingsTab from './GeneralSettingsTab';
@@ -227,6 +228,14 @@ const VehicleParamsTab = () => {
         </div>
 
       </div>
+
+      {/* ── Readouts Section ── */}
+      <ReadoutPicker
+        count={settings.readout_count}
+        slots={settings.readout_slots}
+        onCount={(v) => updateSetting('readout_count', v)}
+        onSlots={(v) => updateSetting('readout_slots', v)}
+      />
 
       {/* ── Gauges Section ── */}
       <div style={{ background: '#18181b', border: '1px solid rgba(255,255,255,0.07)', borderRadius: 10, padding: '24px' }}>

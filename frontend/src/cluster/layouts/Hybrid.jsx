@@ -25,6 +25,8 @@ import { useScreenHandoff } from '../useScreenHandoff';
 import { takeScreen } from '../takeScreen';
 import { NavGuidance } from '../NavGuidance';
 import { useLampStates } from '../useLampStates';
+import { readoutSlots, readoutPositions } from '../readouts';
+import { useReadoutItems } from '../useReadoutItems';
 import { useVehicleSignal, useSignalIsAvailable } from '../../contexts/VehicleDataContext';
 
 const DASH = '- - - -';
@@ -198,18 +200,12 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
   const speedLive = useSignalIsAvailable('speed_mph');
   const mapLive = useSignalIsAvailable('map_kpa');
   const coolantLive = useSignalIsAvailable('coolant_temp_c');
-  const iatLive = useSignalIsAvailable('intake_air_temp_c');
-  const oilPsiLive = useSignalIsAvailable('oil_pressure_psi');
-  const tpsLive = useSignalIsAvailable('throttle_pct');
   const fuelLive = useSignalIsAvailable('fuel_pct');
   const gearLive = useSignalIsAvailable('gear');
   const vtecLive = useSignalIsAvailable('vtec_active');
 
   const mapKpa = useVehicleSignal('map_kpa');
   const coolantC = useVehicleSignal('coolant_temp_c');
-  const iatC = useVehicleSignal('intake_air_temp_c');
-  const oilPsi = useVehicleSignal('oil_pressure_psi');
-  const tps = useVehicleSignal('throttle_pct');
   const fuelPct = useVehicleSignal('fuel_pct');
   const gearRaw = useVehicleSignal('gear');
   const vtecActive = useVehicleSignal('vtec_active');
@@ -454,23 +450,27 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
   // and the marker colour cannot end up reading two different scales.
 
   const tempUnit = useUnit('temperature');
-  const tempLabel = unitLabel('temperature', tempUnit);
 
-  const grid = [
-    { key: 'ect', badge: 'ECT',
-      value: coolantLive ? (formatValue('temperature', coolantC, tempUnit) ?? DASH) : DASH,
-      unit: tempLabel },
-    { key: 'iat', badge: 'IAT',
-      value: iatLive ? (formatValue('temperature', iatC, tempUnit) ?? DASH) : DASH,
-      unit: tempLabel },
-    // Oil temp has no sender fitted, so it is dashes by construction
-    // rather than by availability. If one is ever wired, this becomes
-    // a signal like its neighbours.
-    { key: 'oilt', badge: 'OIL T', value: DASH, unit: tempLabel },
-    { key: 'tps', badge: 'TPS', value: tpsLive && Number.isFinite(tps) ? Math.round(tps) : DASH, unit: '%' },
-    { key: 'oilp', badge: 'OIL P', value: oilPsiLive && Number.isFinite(oilPsi) ? Math.round(oilPsi) : DASH, unit: 'psi' },
-    { key: 'map', badge: 'MAP', value: mapLive && Number.isFinite(mapKpa) ? Math.round(mapKpa) : DASH, unit: 'kPa' },
-  ];
+  /* Which readouts, how many, and where - three separate decisions
+   * now, and none of them taken here. The grid used to be a literal
+   * array of six: the channels, the count and the two-column layout
+   * were one thing written once, so changing any of them meant
+   * editing the cluster.
+   *
+   * Selected as a string rather than the array itself. A selector
+   * that returns a fresh array makes useSyncExternalStore see a
+   * changed value on every render and re-render for ever; joining to
+   * a primitive cannot. */
+  const slotsCsv = useSettingsSelector(
+    (s) => (Array.isArray(s.readout_slots) ? s.readout_slots.join(',') : '')
+  );
+  const slotCount = useSettingsSelector((s) => s.readout_count);
+  const readoutIds = useMemo(
+    () => readoutSlots(slotsCsv ? slotsCsv.split(',') : [], slotCount),
+    [slotsCsv, slotCount]
+  );
+  const grid = useReadoutItems(readoutIds);
+  const gridPositions = useMemo(() => readoutPositions(grid.length), [grid.length]);
 
   return (
     <svg
@@ -632,7 +632,7 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
           : <MediaSlot cx={452} cy={532} track={media.track} />}
         <text x="452" y="634" fontFamily={FONT_NUM} fontSize="19" textAnchor="middle"
           fill={COLORS.value}>{clock}</text>
-        <DataGrid items={grid} />
+        <DataGrid items={grid} positions={gridPositions} />
         {/* Whole miles, like a factory odometer, and shown even when
             every gauge around it has dashed out - the mileage is
             history, not a reading. */}
