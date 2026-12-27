@@ -4,6 +4,7 @@ import {
   devicesFrom, pairingState, pairingLine, discoverableRemaining,
   countdownLabel, deviceStatus, deviceLabel, canTrust, findMeLine,
 } from '../../lib/bluetoothPairing';
+import { COLORS } from '../../cluster/theme';
 import { API_URL } from '../../apiUrl';
 
 /*
@@ -186,14 +187,21 @@ export default function BluetoothDevices({ radio }) {
         /* The code is the whole point. It is shown large because the
          * owner is comparing it against a phone held in the other
          * hand, and a six-digit number misread is a pairing confirmed
-         * with the wrong device. Yes and No, nothing else: the
-         * question is whether two numbers match, and "Pair" is not an
-         * answer to that. */
+         * with the wrong device.
+         *
+         * Pair and Cancel rather than Yes and No, with the line above
+         * written as an instruction rather than a question. Yes/No
+         * only reads correctly as the answer to a question, and it
+         * leaves the consequence unsaid - a tap that pairs a device
+         * should say it pairs a device. This is also what the phone
+         * being compared against puts on its own screen, and matching
+         * it means one less thing to translate while holding two
+         * devices up side by side. */
         <div
           data-testid="bt-confirm"
           style={{
             position: 'fixed', inset: 0, zIndex: 120,
-            background: 'rgba(8,8,10,0.97)',
+            background: COLORS.scrimStrong,
             display: 'flex', flexDirection: 'column',
             alignItems: 'center', justifyContent: 'center', gap: 22,
             fontFamily: 'Helvetica Neue, Helvetica, Arial, sans-serif',
@@ -203,7 +211,7 @@ export default function BluetoothDevices({ radio }) {
             {pending.name || pending.address || 'A device'}
           </div>
           <div style={{ fontSize: 15, color: 'rgba(255,255,255,0.6)' }}>
-            Does your phone show this code?
+            Make sure this code matches the one on your phone
           </div>
           <div
             data-testid="bt-passkey"
@@ -228,7 +236,7 @@ export default function BluetoothDevices({ radio }) {
                 padding: '26px 72px', color: '#fff', fontSize: 21, cursor: 'pointer',
               }}
             >
-              No
+              Cancel
             </button>
             <button
               onClick={() => answerPairing(true)}
@@ -239,7 +247,7 @@ export default function BluetoothDevices({ radio }) {
                 padding: '26px 72px', color: '#fff', fontSize: 21, cursor: 'pointer',
               }}
             >
-              Yes
+              Pair
             </button>
           </div>
         </div>

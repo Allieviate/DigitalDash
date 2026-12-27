@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Eye, EyeOff, X } from 'lucide-react';
+import { COLORS } from '../../cluster/theme';
 import {
   rowsFor, rowWidth, keyWidth, layerLabel, applyKey,
   KEY_H, KEY_GAP, LAYER, SPACE, ENTER, EXTRA_SYMBOLS,
@@ -109,7 +110,7 @@ export default function TextEntry({
       data-testid="text-entry"
       style={{
         position: 'fixed', inset: 0, zIndex: 100,
-        background: 'rgba(8,8,10,0.97)',
+        background: COLORS.scrimStrong,
         display: 'flex', flexDirection: 'column',
         alignItems: 'center', justifyContent: 'center',
         gap: 18,

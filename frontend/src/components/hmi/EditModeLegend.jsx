@@ -17,7 +17,11 @@ export default function EditModeLegend({ onSave, onReset, onCancel, gridSize, on
         alignItems: 'center',
         gap: 16,
         background: 'rgba(15,15,15,0.92)',
-        backdropFilter: 'blur(12px)',
+        /* Was backdropFilter: blur(12px). The Pi's V3D GPU is bad at
+         * filters and backdrop-filter is the worst of them - it reads
+         * back everything behind the element every frame. A flat rgba
+         * is what the stylesheet prescribes instead, and over a dark
+         * dash it looks much the same. */
         border: '1px solid rgba(255,255,255,0.1)',
         borderRadius: 14,
         padding: '12px 24px',

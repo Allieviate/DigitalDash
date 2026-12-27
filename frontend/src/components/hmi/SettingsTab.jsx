@@ -7,6 +7,7 @@ import GeneralSettingsTab from './GeneralSettingsTab';
 import ClusterTab from './ClusterTab';
 import AndroidAutoTab from './AndroidAutoTab';
 import { useSettings } from '../../contexts/SettingsContext';
+import { COLORS } from '../../cluster/theme';
 
 const SHIFT_LIGHT_STYLES = [
   { id: 'classic', label: 'Classic', hint: 'Single orange-red bar' },
@@ -242,7 +243,7 @@ export default function Settings({ onClose }) {
   return (
     <div
       className="fixed inset-0 z-50 w-full h-full flex overflow-hidden"
-      style={{ background: '#09090b', fontFamily: 'Helvetica Neue, Arial, sans-serif' }}
+      style={{ background: COLORS.scrim, fontFamily: 'Helvetica Neue, Arial, sans-serif' }}
     >
       {/* Scanline texture */}
       <div
