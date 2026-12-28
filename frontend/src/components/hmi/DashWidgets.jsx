@@ -1,6 +1,7 @@
 import React, { useState, useEffect, memo } from 'react';
 import { useShiftPoints } from '../../cluster/useShiftPoints';
 import { SHIFT_FLASH_MS, SHIFT_FLASH_DIM } from '../../cluster/tachScale';
+import { gearLabels, GEAR_COUNT_DEFAULT } from '../../cluster/gearStack';
 import { useVehicleSignal, useSignalIsAvailable } from '../../contexts/VehicleDataContext';
 import { useSettingsSelector } from '../../contexts/SettingsContext';
 import { formatValue, unitLabel } from '../../lib/units';
@@ -205,9 +206,13 @@ export const GearDisplay = memo(({ className = '' }) => {
   const [lastGear, setLastGear] = useState(gear);
   const [flashType, setFlashType] = useState(null);
 
-  const getGearText = (g) => { if (g === -1) return 'R'; if (g === 0) return 'N'; return String(g); };
-  const getPrevGearText = (g) => { if (g === -1) return ' '; if (g === 0) return 'R'; if (g === 1) return 'N'; return String(g - 1); };
-  const getNextGearText = (g) => { if (g === -1) return 'N'; if (g === 0) return '1'; if (g === 6) return ' '; return String(g + 1); };
+  /* The stack, from the transmission the owner says is in the car.
+     getNextGearText used to end with `if (g === 6) return ' '`, so a
+     five-speed standing in fifth was offered a sixth gear as the next
+     one up - and getGearText would have rendered a reported 6 as 6,
+     which on a five-speed is a gear the box does not have. */
+  const gearCount = useSettingsSelector((s) => s.gear_count) ?? GEAR_COUNT_DEFAULT;
+  const labels = gearLabels(gear, gearCount);
 
   useEffect(() => {
     if (gear !== lastGear) {
@@ -249,7 +254,7 @@ export const GearDisplay = memo(({ className = '' }) => {
     <div className={`flex flex-col items-center ${className}`} data-testid="gear-display">
       <div className="flex items-center justify-center" style={{ gap: '6px' }}>
         <span className="font-orbitron font-medium text-center" style={{ width: '40px', fontSize: '28px', color: 'white', opacity: 0.45 }}>
-          {getPrevGearText(gear)}
+          {labels.prev}
         </span>
         <span
           className={`font-orbitron font-bold text-center ${gearFlashClass} ${gearTransitionClass}`}
@@ -257,10 +262,10 @@ export const GearDisplay = memo(({ className = '' }) => {
           data-testid="current-gear"
           data-flash-type={flashType || 'idle'}
         >
-          {getGearText(gear)}
+          {labels.current}
         </span>
         <span className="font-orbitron font-medium text-center" style={{ width: '40px', fontSize: '28px', color: 'white', opacity: 0.45 }}>
-          {getNextGearText(gear)}
+          {labels.next}
         </span>
       </div>
       <div className="font-orbitron text-white/70 text-base tracking-widest mt-2">

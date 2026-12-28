@@ -179,6 +179,18 @@ export const DEFAULT_SETTINGS = {
   // 'sequential' - green through amber into red across the seven lamps
   shift_light_style: 'classic',
 
+  // How many forward gears the transmission has.
+  //
+  // Asked for directly - "some people might do six, some people might
+  // do five" - and auto-detection was considered and rejected: a
+  // gearbox is a fact about the car the owner knows and the dash does
+  // not, and a detector would be guessing from the rpm/speed ratio,
+  // which is the data already in question here. See
+  // cluster/gearStack.js for what this can and cannot catch.
+  //
+  // Six because that is what both clusters already assumed.
+  gear_count: 6,
+
   // How far the speedometer dial counts, in mph.
   //
   // Canonical, like everything else stored here, because the ECU
