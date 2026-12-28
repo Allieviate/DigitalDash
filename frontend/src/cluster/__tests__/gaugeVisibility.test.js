@@ -31,6 +31,7 @@ import {
   SettingsProvider, DEFAULT_SETTINGS, sanitizeSettings,
 } from '../../contexts/SettingsContext';
 import { stripComments } from '../../lib/stripComments';
+import { entryFor } from '../../lib/sourceEntry';
 
 const KEY = 'fran.dashboard.settings.v2';
 
@@ -162,11 +163,14 @@ describe('the settings screen tells the truth about reach', () => {
   /* The two that cannot work on Track have to say so. A switch that
    * does nothing where you are standing, with nothing on screen to
    * explain it, is the thing this whole change is about. */
+  /* Bounded at the next key rather than a fixed 460 characters. The
+     window reached past the end of its own entry and into the one
+     after, so deleting the phrase from an entry whose neighbour also
+     carries it left the test green - proved by making that break in
+     the lamp version of this test. */
   it.each(['battery', 'oil_pressure'])('says %s is Default Layout only', (key) => {
-    const i = src.indexOf(`key: '${key}'`);
-    expect(i).toBeGreaterThan(-1);
-    const entry = src.slice(i, i + 460);
-    expect(entry).toMatch(/Default Layout only/);
+    expect(src).toContain(`key: '${key}'`);
+    expect(entryFor(src, key)).toMatch(/Default Layout only/);
   });
 
   /* Hiding the fuel gauge on Track removes the only low-fuel
@@ -174,9 +178,7 @@ describe('the settings screen tells the truth about reach', () => {
    * gauge marker is it. The driver is allowed to do that; they are
    * not allowed to do it without being told. */
   it('warns that hiding fuel removes the low-fuel warning on Track', () => {
-    const i = src.indexOf("key: 'fuel'");
-    const entry = src.slice(i, i + 460);
-    expect(entry).toMatch(/low-fuel/);
+    expect(entryFor(src, 'fuel')).toMatch(/low-fuel/);
   });
 
   it('offers a toggle for each gauge the settings store knows', () => {

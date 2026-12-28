@@ -427,6 +427,31 @@ const LampSlot = ({
   </g>
 );
 
+/* Whether a lamp is currently saying something.
+ *
+ * Named once because two places need the same answer: what colour to
+ * draw a lamp, and whether a hidden lamp has to come back. Those two
+ * used to be the same expression written out twice over, which is the
+ * shape that has bitten this project three times - a constant written
+ * down twice drifts the day one copy is edited. */
+export const lampActive = (st) => Boolean(st) && st !== 'off' && st !== 'unavailable';
+
+/* Whether a main-band lamp is drawn at all.
+ *
+ * The same rule WarningPanel applies on the Default Layout, in the
+ * terms this band has: permanence comes off the catalogue entry
+ * rather than a separate set.
+ *
+ * Hiding governs the NORMAL state and never the alarm state. A lamp
+ * the driver has hidden still appears the moment it fires, which is
+ * the whole reason hiding is safe to offer - the point is a clean
+ * band when all is well, not being left uninformed when it is not. */
+export const lampBandVisible = (lamp, st, hidden = {}) => {
+  if (lamp.permanent) return true;
+  if (lampActive(st)) return true;
+  return hidden[lamp.id] !== false;
+};
+
 export const LampBand = ({ y = 34, states }) => {
   // "Show borders around tell-tales" was read only by WarningPanel,
   // which belongs to the classic cluster. This band ignored it
@@ -439,9 +464,28 @@ export const LampBand = ({ y = 34, states }) => {
   // row of boxes competing with the lamps that are actually lit.
   const showBorders = useSettingsSelector((st) => Boolean(st.mil_borders));
   const ecuLabel = ecuLinkLabel(useSourceStatus());
+  /* `lamp_visibility` was read only by WarningPanel too, so hiding a
+     telltale did nothing on the cluster that ships - the gauge
+     toggles in #183 and the borders above are the same bug, and this
+     is the third instance of it. The setting is one object shared by
+     both clusters; see LAMP_TOGGLES in SettingsTab for which of its
+     keys reach which cluster, because the two lamp sets are not
+     identical and a toggle that silently does nothing is worse than
+     no toggle. */
+  const hidden = useSettingsSelector((st) => st.lamp_visibility) || {};
   const perHalf = MAIN_LAMP_COUNT / 2;
-  const left = LAMP_CATALOGUE.slice(0, perHalf);
-  const right = LAMP_CATALOGUE.slice(perHalf, MAIN_LAMP_COUNT);
+  /* Sliced into halves BEFORE hiding, then packed within each half.
+     Filtering first would rebalance the halves, so hiding a lamp on
+     the left would pull one across from the right and a driver would
+     watch unrelated telltales change sides. Packing within the half
+     closes the gap where the lamp was and leaves every other lamp on
+     the side it has always been on.
+
+     The ECU label's anchor is derived from ecu_link's index in this
+     same array, so it follows the lamp when the packing moves it. */
+  const visible = (l) => lampBandVisible(l, states[l.id], hidden);
+  const left = LAMP_CATALOGUE.slice(0, perHalf).filter(visible);
+  const right = LAMP_CATALOGUE.slice(perHalf, MAIN_LAMP_COUNT).filter(visible);
   /* Overflow lamps pack from the first slot of their half, counting
    * only the ones that are actually showing. So the area fills in as
    * senders are wired rather than reserving gaps for hardware that
@@ -463,20 +507,25 @@ export const LampBand = ({ y = 34, states }) => {
    * a label floating under some other lamp would be worse than none. */
   const ecuIdx = right.findIndex((l) => l.id === 'ecu_link');
   const ecuAnchor = ecuIdx >= 0 ? ecuLabelAnchor(y, ecuIdx) : null;
-  const colorFor = (lamp) => {
-    const st = states[lamp.id];
-    if (!st || st === 'off' || st === 'unavailable') return COLORS.lampOff;
-    return SEVERITY[lamp.severity] || COLORS.amber;
-  };
+  const colorFor = (lamp) => (
+    lampActive(states[lamp.id])
+      ? (SEVERITY[lamp.severity] || COLORS.amber)
+      : COLORS.lampOff
+  );
   return (
     <g>
+      {/* Identified by lamp id, not by position. The turn and overflow
+          slots have carried a testid since #180 and #175; the main
+          eight never did, so the only way to ask "is the brake lamp on
+          screen" was to work backwards from an x coordinate - which
+          stops being true the moment hiding packs the band. */}
       {left.map((l, i) => (
         <LampSlot key={l.id} x={lampSlotX('left', i)} y={y} icon={l.icon}
-          color={colorFor(l)} border={showBorders} />
+          color={colorFor(l)} border={showBorders} testId={`band-lamp-${l.id}`} />
       ))}
       {right.map((l, i) => (
         <LampSlot key={l.id} x={lampSlotX('right', i)} y={y} icon={l.icon}
-          color={colorFor(l)} border={showBorders} />
+          color={colorFor(l)} border={showBorders} testId={`band-lamp-${l.id}`} />
       ))}
       {turns.map(({ lamp, at }) => (
         <LampSlot
