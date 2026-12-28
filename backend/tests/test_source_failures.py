@@ -75,21 +75,21 @@ class TestRunSourceSurvivesAStartFailure:
         source = ExplodingSource()
         snapshot = SignalSnapshot()
 
-        asyncio.run(run_source(source, snapshot))
+        asyncio.run(run_source(source, snapshot, None))
 
         assert source.started is True
 
     def test_stop_still_runs_when_start_fails(self):
         """start() outside the try meant the finally never fired."""
         source = ExplodingSource()
-        asyncio.run(run_source(source, SignalSnapshot()))
+        asyncio.run(run_source(source, SignalSnapshot(), None))
         assert source.stopped is True
 
     def test_snapshot_is_never_written(self):
         source = ExplodingSource()
         snapshot = SignalSnapshot()
 
-        asyncio.run(run_source(source, snapshot))
+        asyncio.run(run_source(source, snapshot, None))
 
         assert snapshot.sequence == 0
         assert snapshot.age_seconds is None
@@ -208,7 +208,7 @@ class TestRunSourceWithADeadCanBus:
         snapshot = SignalSnapshot()
 
         async def scenario():
-            task = asyncio.create_task(run_source(source, snapshot))
+            task = asyncio.create_task(run_source(source, snapshot, None))
             await asyncio.sleep(0.1)
             assert not task.done(), "reader died instead of retrying"
             task.cancel()
