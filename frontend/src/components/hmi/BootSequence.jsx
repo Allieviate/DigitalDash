@@ -1,5 +1,11 @@
-import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
+import React, { useMemo, useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
+import { GaugePod } from './Retro89Cluster';
+import { useShiftPoints } from '../../cluster/useShiftPoints';
+import { tachNumerals } from '../../cluster/tachScale';
+import {
+  GAUGE_START_ANGLE, GAUGE_END_ANGLE, GAUGE_SWEEP,
+} from '../../cluster/analogGauge';
 import { useBootChecks, CHECK_STATE } from '../../hooks/useBootChecks';
 
 /*
@@ -39,20 +45,16 @@ const STEP_SETTLE_MS = 400;
 const LOGO_SRC = '/assets/gauges/honda-logo.png';
 
 /*
- * The sweep art, decoded early.
+ * The sweep dial used to be four 800x800 PNGs, ~170KB, preloaded and
+ * decoded during the logo phase so the sweep did not start on a
+ * decode. That preload is gone with them: it is the same GaugePod the
+ * cluster draws, so there is nothing to fetch and nothing to decode.
  *
- * These four are 800x800 PNGs that only mount when the sweep phase
- * begins - so the browser was fetching and decoding ~170KB of image
- * at the exact instant a 1.8s animation started, and the first frames
- * went to decoding rather than drawing. The logo phase is 3.2s of
- * nothing else happening, which is plenty of time to have them ready.
+ * And the sweep now runs to the dial's real top rather than an
+ * arbitrary +/-120 degrees over painted numerals that said 8000
+ * whatever the tach was set to. A gauge sweep test that does not
+ * sweep the gauge is a animation, not a test.
  */
-const SWEEP_ASSETS = [
-  '/assets/gauges/rpm-gauge.png',
-  '/assets/gauges/rpm-numbers.png',
-  '/assets/gauges/rpm-needle.png',
-  '/assets/gauges/rpm-needle-center.png',
-];
 
 /** Simple geometric fallback. Not a brand asset, just a shape. */
 const FallbackMark = ({ size, style }) => (
@@ -249,7 +251,15 @@ export const BootSequence = ({ onComplete }) => {
    * next re-render - and the source-status poll lands every two
    * seconds, so a sweep would snap back to its start mid-stroke.
    */
-  const needleRef = useRef(null);
+  const podRef = useRef(null);
+
+  /* The same dial the cluster is about to draw. A sweep test that
+     runs to a different top than the instrument it hands over to is
+     testing someone else's gauge. */
+  const tach = useShiftPoints();
+  const tachTicks = useMemo(
+    () => tachNumerals(tach.maxRpm).map((n) => n.n), [tach.maxRpm],
+  );
   const [showK, setShowK] = useState(false);
 
   const onCompleteRef = useCallbackRef(onComplete);
@@ -258,19 +268,6 @@ export const BootSequence = ({ onComplete }) => {
   // torn down every time this component re-renders.
   const handleLogoComplete = useRef(() => setPhase('name')).current;
 
-  // Fetch and decode the sweep art during the logo phase. decode()
-  // rather than just setting src, because src alone leaves the decode
-  // to happen on the first paint that needs it - which is the frame
-  // this is trying to protect. Failures are ignored on purpose: a
-  // missing asset is the <img> tag's problem, not a reason to stop
-  // booting.
-  useEffect(() => {
-    SWEEP_ASSETS.forEach((src) => {
-      const img = new Image();
-      img.src = src;
-      if (typeof img.decode === 'function') img.decode().catch(() => {});
-    });
-  }, []);
 
   // Name phase: "Fran" fades, "K" slams in
   useEffect(() => {
@@ -313,7 +310,22 @@ export const BootSequence = ({ onComplete }) => {
   useLayoutEffect(() => {
     if (phase !== 'sweep') return undefined;
 
-    const node = needleRef.current;
+    /* The pod's needle, found after mount.
+     
+       GaugePod positions it from its `value` prop, which is the right
+       shape for a cluster reading a signal and the wrong one for a
+       1.8s sweep - driving it that way means a re-render per frame,
+       which is the mistake that had this screen at 25fps before it
+       was rewritten. The pod is rendered once at rest and its needle
+       is then moved directly.
+     
+       Its 100ms ease is removed for the same reason: a transition
+       chasing a per-frame write fights the animation rather than
+       smoothing it. */
+    const node = podRef.current
+      ? podRef.current.querySelector('[data-testid="tach-needle"]')
+      : null;
+    if (node) node.style.transition = 'none';
     const setAngle = (deg) => {
       if (node) node.style.transform = `rotate(${deg}deg)`;
     };
@@ -330,16 +342,24 @@ export const BootSequence = ({ onComplete }) => {
       if (startTime === null) startTime = now;
       const progress = Math.min((now - startTime) / duration, 1);
 
-      // Out to +120 over the first half, back to -120 over the second,
-      // eased at each end so it settles rather than stops dead.
+      /* Out to the top of the dial over the first half, back to rest
+         over the second, eased at each end so it settles rather than
+         stops dead.
+       
+         The angles are the pod's own, so the needle actually reaches
+         the last numeral. It used to run -120 to +120 against painted
+         artwork, which meant the sweep stopped somewhere short of, or
+         past, whatever the tach was set to. */
       const leg = progress < 0.5 ? progress * 2 : (progress - 0.5) * 2;
       const eased = 1 - Math.pow(1 - leg, 3);
-      setAngle(progress < 0.5 ? -120 + 240 * eased : 120 - 240 * eased);
+      setAngle(progress < 0.5
+        ? GAUGE_START_ANGLE + GAUGE_SWEEP * eased
+        : GAUGE_END_ANGLE - GAUGE_SWEEP * eased);
 
       if (progress < 1) {
         frame = requestAnimationFrame(animate);
       } else {
-        setAngle(-120);
+        setAngle(GAUGE_START_ANGLE);
         doneTimer = setTimeout(() => {
           setPhase('complete');
           onCompleteRef.current?.();
@@ -347,7 +367,7 @@ export const BootSequence = ({ onComplete }) => {
       }
     };
 
-    setAngle(-120);
+    setAngle(GAUGE_START_ANGLE);
     frame = requestAnimationFrame(animate);
 
     return () => {
@@ -465,24 +485,20 @@ export const BootSequence = ({ onComplete }) => {
 
           {phase === 'sweep' && (
             <div className="flex flex-col items-center gap-4">
-              <div className="relative w-56 h-56">
-                <img src="/assets/gauges/rpm-gauge.png" alt="RPM" className="absolute inset-0 w-full h-full object-contain opacity-70" />
-                <img src="/assets/gauges/rpm-numbers.png" alt="" className="absolute inset-0 w-full h-full object-contain opacity-70" />
-                <div className="absolute inset-0 flex items-center justify-center" style={{ paddingBottom: '23%' }}>
-                  <img
-                    ref={needleRef}
-                    src="/assets/gauges/rpm-needle.png"
-                    alt="Needle"
-                    className="w-[43%] object-contain"
-                    // No `transform` here on purpose - see needleRef.
-                    // will-change puts the needle on its own layer so
-                    // rotating it does not repaint the dial behind it.
-                    style={{ transformOrigin: '50% 76.3%', willChange: 'transform' }}
-                  />
-                </div>
-                <div className="absolute inset-0 flex items-center justify-center">
-                  <img src="/assets/gauges/rpm-needle-center.png" alt="" className="w-[15%] object-contain" />
-                </div>
+              {/* The pod renders its own needle, ticks, numerals and
+                  hub cap. The needle is still driven imperatively -
+                  see the sweep effect - by reaching for it after mount
+                  rather than by re-rendering the pod sixty times a
+                  second with a new value. */}
+              <div className="relative w-56 h-56" ref={podRef} data-testid="boot-sweep-gauge">
+                <GaugePod
+                  id="tach"
+                  value={0}
+                  max={tach.maxRpm}
+                  ticks={tachTicks}
+                  unit="x1000r/min"
+                  redlineStart={tach.redline}
+                />
               </div>
               <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-xs uppercase tracking-widest text-zinc-500 font-orbitron">
                 Gauge Sweep Test

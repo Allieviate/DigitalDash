@@ -1,39 +1,53 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Battery, ChevronLeft, ChevronRight, Droplets, Wrench } from 'lucide-react';
+import { GaugePod } from './Retro89Cluster';
+import { useShiftPoints } from '../../cluster/useShiftPoints';
+import { tachNumerals } from '../../cluster/tachScale';
+import { speedoScale } from '../../cluster/speedoScale';
+import { useSettingsSelector } from '../../contexts/SettingsContext';
+import { unitLabel } from '../../lib/units';
+import { useUnit } from '../../lib/useUnit';
 
 const SEQUENCE_MS = 3000;
 const SWEEP_UP_MS = 1200;
 const SWEEP_DOWN_MS = 900;
 const SWEEP_REST_MS = 300;
 
-const RPM_RANGE = { minAngle: -135, maxAngle: 135, maxValue: 8000 };
-const SPEED_RANGE = { minAngle: -135, maxAngle: 135, maxValue: 170 };
-
 const clamp01 = (value) => Math.min(Math.max(value, 0), 1);
 const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
 
-const valueToAngle = (value, { minAngle, maxAngle, maxValue }) => {
-  const normalized = clamp01(value / maxValue);
-  return minAngle + normalized * (maxAngle - minAngle);
-};
-
-const SequenceGauge = ({ size, faceImage, ticksImage, numbersImage, needleImage, centerImage, value, range }) => {
-  const angle = valueToAngle(value, range);
-
-  return (
-    <div className="relative" style={{ width: size, height: size }}>
-      <img src={faceImage} alt="Gauge face" className="absolute inset-0 w-full h-full object-contain" draggable={false} />
-      <img src={ticksImage} alt="Gauge ticks" className="absolute inset-0 w-full h-full object-contain" draggable={false} />
-      <img src={numbersImage} alt="Gauge numbers" className="absolute inset-0 w-full h-full object-contain" draggable={false} />
-
-      <div className="absolute inset-0" style={{ transform: `rotate(${angle}deg)` }}>
-        <img src={needleImage} alt="Gauge needle" className="absolute inset-0 w-full h-full object-contain" draggable={false} />
-      </div>
-
-      <img src={centerImage} alt="Gauge center" className="absolute inset-0 w-full h-full object-contain" draggable={false} />
-    </div>
-  );
-};
+/* The gauges on this screen were ten <img> tags - five layers each,
+ * face, ticks, numbers, needle and centre cap - loaded over HTTP at
+ * the moment the car is starting up.
+ *
+ * They are the same GaugePod the Default Layout draws, now. That is
+ * partly weight: rpm-gauge.png and spd-gauge.png are the same 129 KB
+ * file shipped twice under different names, and all ten had to be
+ * fetched and decoded before the screen looked right.
+ *
+ * But the reason that matters is the same one as #163. A picture of a
+ * dial cannot be configured. This screen had its own RPM_RANGE
+ * maxValue of 8000 and SPEED_RANGE maxValue of 170 - a THIRD hardcoded
+ * speedo top, disagreeing with both the dial's old 160 and the
+ * speedo_max setting - while the painted faces underneath claimed
+ * whatever the artwork said. So the sweep ran to numerals that were
+ * not the numerals, on a car whose tach can be set to 12000.
+ *
+ * The bulb check exists to show you the instruments work. An
+ * instrument check that sweeps a needle across the wrong scale is
+ * checking something other than the instrument. */
+const SequenceGauge = ({ size, id, value, max, ticks, unit, redlineStart }) => (
+  <div className="relative" style={{ width: size, height: size }} data-testid={`sequence-gauge-${id}`}>
+    <GaugePod
+      id={id}
+      value={value}
+      max={max}
+      ticks={ticks}
+      unit={unit}
+      redlineStart={redlineStart}
+    />
+  </div>
+);
 
 const Indicator = ({ icon: Icon, label }) => (
   <div className="flex flex-col items-center gap-2">
@@ -50,6 +64,17 @@ export const BulbCheckSequence = ({ onComplete }) => {
   const [isFadingOut, setIsFadingOut] = useState(false);
   const completedRef = useRef(false);
 
+  /* The same scales the cluster itself will draw a second later. A
+     bulb check that sweeps to a different top than the dash it is
+     about to hand over to is showing you someone else's instrument. */
+  const tach = useShiftPoints();
+  const tachTicks = useMemo(
+    () => tachNumerals(tach.maxRpm).map((n) => n.n), [tach.maxRpm],
+  );
+  const speedo = speedoScale(
+    useSettingsSelector((st) => st.speedo_max), useUnit('speed'),
+  );
+
   const indicators = useMemo(
     () => [
       { icon: Wrench, label: 'Check Engine' },
@@ -62,6 +87,12 @@ export const BulbCheckSequence = ({ onComplete }) => {
     []
   );
 
+  /* Read through a ref so changing a scale mid-sweep does not restart
+     the animation. The effect runs once; the needle targets it reads
+     are whatever the settings say at that frame. */
+  const tops = useRef({ rpm: tach.maxRpm, speed: speedo.max });
+  tops.current = { rpm: tach.maxRpm, speed: speedo.max };
+
   useEffect(() => {
     let frameId;
     const startTime = performance.now();
@@ -71,13 +102,13 @@ export const BulbCheckSequence = ({ onComplete }) => {
 
       if (elapsed <= SWEEP_UP_MS) {
         const t = easeOutCubic(clamp01(elapsed / SWEEP_UP_MS));
-        setRpmValue(RPM_RANGE.maxValue * t);
-        setSpeedValue(SPEED_RANGE.maxValue * t);
+        setRpmValue(tops.current.rpm * t);
+        setSpeedValue(tops.current.speed * t);
       } else if (elapsed <= SWEEP_UP_MS + SWEEP_DOWN_MS) {
         const downElapsed = elapsed - SWEEP_UP_MS;
         const t = easeOutCubic(clamp01(downElapsed / SWEEP_DOWN_MS));
-        setRpmValue(RPM_RANGE.maxValue * (1 - t));
-        setSpeedValue(SPEED_RANGE.maxValue * (1 - t));
+        setRpmValue(tops.current.rpm * (1 - t));
+        setSpeedValue(tops.current.speed * (1 - t));
       } else {
         setRpmValue(0);
         setSpeedValue(0);
@@ -125,13 +156,12 @@ export const BulbCheckSequence = ({ onComplete }) => {
         <div className="w-full flex items-end justify-center gap-10 px-8">
           <SequenceGauge
             size={430}
-            faceImage="/assets/gauges/rpm-gauge.png"
-            ticksImage="/assets/gauges/rpm-large-ticks.png"
-            numbersImage="/assets/gauges/rpm-numbers.png"
-            needleImage="/assets/gauges/rpm-needle.png"
-            centerImage="/assets/gauges/rpm-needle-center.png"
+            id="tach"
             value={rpmValue}
-            range={RPM_RANGE}
+            max={tach.maxRpm}
+            ticks={tachTicks}
+            unit="x1000r/min"
+            redlineStart={tach.redline}
           />
 
           <div className="w-[440px] h-[280px] border border-zinc-800 rounded-xl bg-zinc-950/75 flex items-center justify-center">
@@ -140,13 +170,11 @@ export const BulbCheckSequence = ({ onComplete }) => {
 
           <SequenceGauge
             size={430}
-            faceImage="/assets/gauges/spd-gauge.png"
-            ticksImage="/assets/gauges/spd-large-ticks.png"
-            numbersImage="/assets/gauges/spd-numbers.png"
-            needleImage="/assets/gauges/rpm-needle.png"
-            centerImage="/assets/gauges/rpm-needle-center.png"
+            id="speedo"
             value={speedValue}
-            range={SPEED_RANGE}
+            max={speedo.max}
+            ticks={speedo.ticks}
+            unit={unitLabel('speed', speedo.unit).toLowerCase()}
           />
         </div>
 
