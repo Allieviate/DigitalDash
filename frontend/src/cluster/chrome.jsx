@@ -483,7 +483,6 @@ export const LampBand = ({ y = 34, states }) => {
           key={lamp.id} x={at.x} y={at.y} icon={lamp.icon}
           color={colorFor(lamp)} border={showBorders}
           w={TURN_SIGNAL.slotW} h={TURN_SIGNAL.slotH}
-          size={TURN_SIGNAL.iconSize}
           testId={`turn-${lamp.id}`}
         />
       ))}

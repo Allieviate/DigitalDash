@@ -409,6 +409,39 @@ describe('the turn arrows have places of their own', () => {
     unmount();
   });
 
+  /* Full size, matching the main eight. They inherited the smaller
+   * overflow size because they began as overflow lamps, and "a bit
+   * smaller" was the owner's call for that row - secondary status
+   * that should not compete with the eight that stop a drive. A turn
+   * arrow in its own place is not that.
+   *
+   * Asserted against LAMP_BAND rather than against 64 and 44, so the
+   * two cannot drift apart. */
+  it('is the same box as a main lamp', () => {
+    expect(TURN_SIGNAL.slotW).toBe(LAMP_BAND.slotW);
+    expect(TURN_SIGNAL.slotH).toBe(LAMP_BAND.slotH);
+  });
+
+  it('is bigger than an overflow lamp', () => {
+    expect(TURN_SIGNAL.slotW).toBeGreaterThan(LAMP_OVERFLOW.slotW);
+    expect(TURN_SIGNAL.slotH).toBeGreaterThan(LAMP_OVERFLOW.slotH);
+  });
+
+  /* Measured off the rendered transform, not read back off a
+   * constant. TURN_SIGNAL deliberately carries no iconSize - the slot
+   * falls through to the main lamps' default - and the only way to
+   * know that actually happened is to look at what was drawn. */
+  it('draws its symbol at the main lamp size', () => {
+    const unmount = mountBand(allOn());
+    const g = container
+      .querySelector('[data-testid="turn-turn_left"]')
+      .querySelector('g[transform]');
+    const scale = Number(g.getAttribute('transform').match(/scale\(([\d.]+)\)/)[1]);
+    expect(scale).toBeCloseTo(56 / 200, 5);
+    expect(scale).toBeGreaterThan(LAMP_OVERFLOW.iconSize / 200);
+    unmount();
+  });
+
   it('keeps the left arrow on the left', () => {
     const by = Object.fromEntries(TURN_SIGNAL_CATALOGUE.map((l) => [l.id, l]));
     expect(by.turn_left.half).toBe('left');

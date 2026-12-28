@@ -375,9 +375,22 @@ export const TURN_SIGNAL = {
    * measured clear: nothing else occupies these columns between the
    * bar and the tach numerals at y=193. */
   y: 56,
-  slotW: 48,
-  slotH: 34,
-  iconSize: 42,
+  /* Full size - the same box as the main eight, taken from them
+   * rather than copied as 64 and 44.
+   *
+   * They arrived at the smaller overflow size because they started
+   * as overflow lamps, and "a bit smaller" was the owner's call for
+   * that row: those are secondary status and should not compete with
+   * the eight that stop a drive. A turn arrow in its own place in the
+   * middle of the cluster is not that, and on a real car it is one of
+   * the most prominent things on the panel.
+   *
+   * No iconSize here on purpose. LampSlot already defaults to the
+   * main lamps' size, so leaving it out is what makes "the same as
+   * the main eight" true by construction instead of by a number that
+   * has to be kept in step. */
+  slotW: LAMP_BAND.slotW,
+  slotH: LAMP_BAND.slotH,
 };
 
 export const turnSignalSlots = () => {
