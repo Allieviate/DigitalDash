@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import {
   GAUGE_START_ANGLE, GAUGE_END_ANGLE, GAUGE_FACE,
-  gaugeArcPath, gaugeBandR, gaugeBandW,
+  gaugeArcPath, gaugeBandR, gaugeBandW, gaugeBandStops,
 } from '../../cluster/analogGauge';
 
 const DEG = Math.PI / 180;
@@ -42,10 +42,32 @@ const GaugeFace = ({ id }) => {
   return (
     <g>
       <defs>
-        <linearGradient id={band} x1="0" y1="1" x2="0" y2="0">
-          <stop offset="0%" stopColor={GAUGE_FACE.tint} stopOpacity={GAUGE_FACE.tintInner} />
-          <stop offset="100%" stopColor={GAUGE_FACE.tint} stopOpacity={GAUGE_FACE.tintOuter} />
-        </linearGradient>
+        {/* Radial, centred on the dial. It was a linearGradient
+            running y1="1" to y2="0", which varies the tint by height
+            on screen - so on a 240-degree sweep the band read dark at
+            the bottom of the dial and bright at the top, rather than
+            faint inside and strengthening outward all the way round.
+
+            userSpaceOnUse so the offsets are real radii against the
+            rim, not fractions of some bounding box that changes with
+            the arc. The first stop is fully transparent: the original
+            fades in from the background rather than starting at a
+            hard edge, and that fade is what makes it read as a glow
+            instead of a painted ring. */}
+        <radialGradient
+          id={band}
+          gradientUnits="userSpaceOnUse"
+          cx={CX} cy={CY} r={GAUGE_FACE.rimR}
+        >
+          {gaugeBandStops().map((s) => (
+            <stop
+              key={s.offset}
+              offset={`${(s.offset * 100).toFixed(2)}%`}
+              stopColor={GAUGE_FACE.tint}
+              stopOpacity={s.opacity}
+            />
+          ))}
+        </radialGradient>
         <linearGradient id={rim} x1="0" y1="1" x2="0" y2="0">
           <stop offset="0%" stopColor={GAUGE_FACE.rimDark} />
           <stop offset="100%" stopColor={GAUGE_FACE.rimLight} />
@@ -223,27 +245,45 @@ function GaugePod({
         {unit}
       </text>
 
-      {/* VTEC, drawn twice: a wide translucent stroke underneath for
-          the halo, then the letters on top.
+      {/* VTEC: a radial-gradient bloom behind the letters.
 
-          It was an feGaussianBlur. This project's standing rule is no
-          blur, ever - a filter forces the element onto its own
-          compositing layer and is re-rasterised every frame, which on
-          a Pi driving 1920x720 is exactly the cost nobody budgets
-          for. A stroked copy costs one extra draw of four letters and
-          reads the same at arm's length. */}
+          It was an feGaussianBlur first, which breaks the no-blur
+          rule - a filter forces the element onto its own compositing
+          layer and is re-rasterised every frame, and on a Pi driving
+          1920x720 that is the cost nobody budgets for.
+
+          The substitute was a stroked copy of the text at
+          strokeWidth 1.6 against a 5px font, which the owner
+          reported as "some weird thick outline". He was right, and
+          the reason is structural rather than a matter of degree: a
+          stroke has a hard edge on BOTH sides, which is the one
+          thing a glow does not have. Thinning it would have made a
+          thinner outline, not a glow.
+
+          A radial gradient has no hard edge anywhere, costs one
+          ellipse, and needs no filter. It is what cl-bloom and the
+          boot logo already use - the answer was in the project twice
+          over while this was being stroked. */}
       {vtecState !== 'hidden' && (
         <g data-testid="vtec-indicator" data-state={vtecState}>
           {inVtec && (
-            <text
-              x={CX} y={CY - 8} textAnchor="middle" dominantBaseline="central"
-              fill="none" stroke={vtecColor} strokeWidth="1.6" strokeOpacity="0.35"
-              strokeLinejoin="round"
-              style={{ fontSize: '5px', fontFamily: "'Orbitron', sans-serif",
-                fontWeight: 700, letterSpacing: '0.15em' }}
-            >
-              VTEC
-            </text>
+            <>
+              <defs>
+                <radialGradient id={`vtec-bloom-${id}`}>
+                  <stop offset="0%" stopColor={vtecColor} stopOpacity="0.38" />
+                  <stop offset="55%" stopColor={vtecColor} stopOpacity="0.14" />
+                  <stop offset="100%" stopColor={vtecColor} stopOpacity="0" />
+                </radialGradient>
+              </defs>
+              {/* Wider than it is tall, because the word is. Sized off
+                  the text rather than guessed: four letters of a 5px
+                  Orbitron at 0.15em tracking run about 16 units. */}
+              <ellipse
+                cx={CX} cy={CY - 8} rx="11" ry="4.5"
+                fill={`url(#vtec-bloom-${id})`}
+                data-testid="vtec-bloom"
+              />
+            </>
           )}
           <text
             x={CX} y={CY - 8} textAnchor="middle" dominantBaseline="central"

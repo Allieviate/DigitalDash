@@ -24,7 +24,7 @@ import fs from 'fs';
 import path from 'path';
 
 import {
-  GAUGE_START_ANGLE, GAUGE_END_ANGLE, GAUGE_SWEEP, GAUGE_FACE,
+  GAUGE_START_ANGLE, GAUGE_END_ANGLE, GAUGE_SWEEP, GAUGE_FACE, gaugeBandStops,
   gaugeAngle, gaugeArcPath, gaugePolar, gaugeRedlineAngle,
   gaugeBandR, gaugeBandW,
 } from '../analogGauge';
@@ -146,9 +146,23 @@ describe('the band sits inside the rim', () => {
 
   it('is a band, not a hairline', () => {
     expect(gaugeBandW()).toBeGreaterThan(5);
+  });
+
+  /* The stroke has to span the FADE edge, not bandInner. Drawn from
+     bandInner the soft part has nothing to sit on, the gradient's
+     first stop is clipped away, and the band starts hard at 30.3 -
+     which is the look the owner reported. */
+  it('spans the soft inner edge, not just the solid part', () => {
     expect(gaugeBandR()).toBeCloseTo(
-      (GAUGE_FACE.bandInner + GAUGE_FACE.bandOuter) / 2, 6
+      (GAUGE_FACE.bandFade + GAUGE_FACE.bandOuter) / 2, 6
     );
+    expect(gaugeBandW()).toBeCloseTo(
+      GAUGE_FACE.bandOuter - GAUGE_FACE.bandFade, 6
+    );
+  });
+
+  it('fades in from inside the solid band', () => {
+    expect(GAUGE_FACE.bandFade).toBeLessThan(GAUGE_FACE.bandInner);
   });
 
   it('stays inside the viewBox', () => {
@@ -327,5 +341,46 @@ describe('the Default Layout no longer invents readings', () => {
   it('asks whether the signal is arriving instead', () => {
     expect(dash).toContain("useSignalIsAvailable('rpm')");
     expect(dash).toContain("useSignalIsAvailable('speed_mph')");
+  });
+});
+
+
+describe('the band is a glow, not a stripe', () => {
+  /* It was a linearGradient running y1="1" to y2="0", so the tint
+     varied by HEIGHT ON SCREEN. On a 240-degree sweep that means dark
+     at the bottom of the dial and bright at the top, instead of faint
+     inside and strengthening outward all the way round. Measured off
+     the owner's original artwork: rgb(227,36,43), alpha 20/255 at
+     r=30.3 climbing to 48/255 at r=44.5, fading in from nothing at
+     28.1. */
+  const stops = gaugeBandStops();
+
+  it('has three stops: transparent, faint, strong', () => {
+    expect(stops).toHaveLength(3);
+    expect(stops[0].opacity).toBe(0);
+    expect(stops[1].opacity).toBeGreaterThan(0);
+    expect(stops[2].opacity).toBeGreaterThan(stops[1].opacity);
+  });
+
+  it('runs outward, which is the whole bug it fixes', () => {
+    for (let i = 1; i < stops.length; i += 1) {
+      expect(stops[i].offset).toBeGreaterThan(stops[i - 1].offset);
+    }
+  });
+
+  it('places every stop inside the rim', () => {
+    for (const s of stops) {
+      expect(s.offset).toBeGreaterThan(0);
+      expect(s.offset).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('matches the alpha sampled off the original artwork', () => {
+    expect(stops[1].opacity).toBeCloseTo(20 / 255, 2);
+    expect(stops[2].opacity).toBeCloseTo(48 / 255, 2);
+  });
+
+  it('stays a wash rather than becoming a painted ring', () => {
+    for (const s of stops) expect(s.opacity).toBeLessThan(0.3);
   });
 });
