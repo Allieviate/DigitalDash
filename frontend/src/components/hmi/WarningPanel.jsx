@@ -2,6 +2,7 @@ import React from 'react';
 import { IsoLampGlyph } from '../../cluster/isoIcons';
 import { useSignalIsAvailable, useVehicleData } from '../../contexts/VehicleDataContext';
 import { useSettingsSelector } from '../../contexts/SettingsContext';
+import { UNMONITORED_OPACITY } from '../../cluster/theme';
 
 /* The Default Layout's telltales, as ISO 7000 symbols.
  *
@@ -180,7 +181,7 @@ export const WarningLight = ({ type, active, className = '' }) => {
         borderRadius: 8,
         background,
         border: `1px solid ${borderColor}`,
-        opacity: monitored ? 1 : 0.35,
+        opacity: monitored ? 1 : UNMONITORED_OPACITY,
       }}
       data-testid={`warning-${type}`}
       data-active={lit}

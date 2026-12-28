@@ -1,5 +1,5 @@
 import React, { useLayoutEffect, useMemo, useRef } from 'react';
-import { COLORS, FONT_UI, FONT_NUM, SEVERITY } from './theme';
+import { COLORS, FONT_UI, FONT_NUM, SEVERITY, UNMONITORED_OPACITY } from './theme';
 import { useSettingsSelector } from '../contexts/SettingsContext';
 import { useSourceStatus } from '../contexts/VehicleDataContext';
 import {
@@ -80,10 +80,10 @@ export const LAMP_CATALOGUE = [
   { id: 'check_engine', icon: 'mil', severity: 'caution', source: 'check_engine', name: 'Check engine', permanent: false },
   { id: 'oil_pressure_warning', icon: 'oil', severity: 'stop', source: 'oil_pressure_warning', name: 'Oil pressure', permanent: true },
   { id: 'high_coolant', icon: 'temp', severity: 'stop', source: 'high_coolant', name: 'Coolant temperature', permanent: true },
-  { id: 'charging', icon: 'batt', severity: 'stop', source: 'battery_voltage', name: 'Charging system', permanent: false },
+  { id: 'charging', icon: 'batt', severity: 'stop', source: 'battery_voltage', name: 'Charging system', permanent: true },
   { id: 'brake_warning', icon: 'brake', severity: 'stop', source: 'brake_warning', name: 'Brake', permanent: true },
   { id: 'abs_warning', icon: 'abs', severity: 'caution', source: 'abs_warning', name: 'ABS', permanent: false },
-  { id: 'airbag_warning', icon: 'airbag', severity: 'stop', source: 'airbag_warning', name: 'Airbag', permanent: false },
+  { id: 'airbag_warning', icon: 'airbag', severity: 'stop', source: 'airbag_warning', name: 'Airbag', permanent: true },
   { id: 'ecu_link', icon: 'ecu', severity: 'caution', source: null, name: 'ECU link', permanent: true },
 ];
 
@@ -414,8 +414,13 @@ const overflowVisible = (st) => Boolean(st) && st !== 'unavailable';
 const LampSlot = ({
   x, y, icon, color, border,
   w = LAMP_SLOT_W, h = LAMP_SLOT_H, size = LAMP_SIZE, testId,
+  monitored = true,
 }) => (
-  <g data-testid={testId}>
+  <g
+    data-testid={testId}
+    data-monitored={monitored}
+    opacity={monitored ? 1 : UNMONITORED_OPACITY}
+  >
     {border && (
       <rect
         x={x - w / 2} y={y - h / 2}
@@ -435,6 +440,22 @@ const LampSlot = ({
  * shape that has bitten this project three times - a constant written
  * down twice drifts the day one copy is edited. */
 export const lampActive = (st) => Boolean(st) && st !== 'off' && st !== 'unavailable';
+
+/* Whether anything is watching this lamp at all.
+ *
+ * `unavailable` is not `off`. Off means a source reported and is not
+ * complaining; unavailable means nothing reported, so a dark lamp
+ * would be claiming "checked, and fine" about hardware that may not
+ * exist. On this car that is not hypothetical - airbag, brake and ABS
+ * are body-electrical entries nobody has wired, and FRAN has no SRS
+ * to wire the first one to.
+ *
+ * The band drew both states in the same flat dark colour, so the two
+ * were indistinguishable on the cluster that ships. The Default
+ * Layout has drawn unmonitored lamps faint since it was written; this
+ * is Track adopting the same treatment, at the same opacity, from the
+ * same constant. */
+export const lampMonitored = (st) => Boolean(st) && st !== 'unavailable';
 
 /* Whether a main-band lamp is drawn at all.
  *
@@ -496,6 +517,11 @@ export const LampBand = ({ y = 34, states }) => {
     .map((l, i) => ({ lamp: l, at: lampOverflowSlot(h, i, y) }))
     .filter((e) => e.at));
 
+  /* The overflow and turn slots take no `monitored` prop on purpose:
+     overflowVisible() already excludes 'unavailable', so one of those
+     is only ever drawn when something is reporting it. The main eight
+     are different - they hold their slot either way, which is exactly
+     why they need the faint treatment. */
   /* Reserved places, so these never collide with the packing above. */
   const turnAt = turnSignalSlots();
   const turns = TURN_SIGNAL_CATALOGUE
@@ -521,11 +547,13 @@ export const LampBand = ({ y = 34, states }) => {
           stops being true the moment hiding packs the band. */}
       {left.map((l, i) => (
         <LampSlot key={l.id} x={lampSlotX('left', i)} y={y} icon={l.icon}
-          color={colorFor(l)} border={showBorders} testId={`band-lamp-${l.id}`} />
+          color={colorFor(l)} border={showBorders} testId={`band-lamp-${l.id}`}
+          monitored={lampMonitored(states[l.id])} />
       ))}
       {right.map((l, i) => (
         <LampSlot key={l.id} x={lampSlotX('right', i)} y={y} icon={l.icon}
-          color={colorFor(l)} border={showBorders} testId={`band-lamp-${l.id}`} />
+          color={colorFor(l)} border={showBorders} testId={`band-lamp-${l.id}`}
+          monitored={lampMonitored(states[l.id])} />
       ))}
       {turns.map(({ lamp, at }) => (
         <LampSlot

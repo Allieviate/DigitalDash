@@ -28,13 +28,16 @@ import path from 'path';
 
 import {
   LampBand, LAMP_CATALOGUE, MAIN_LAMP_COUNT, lampActive, lampBandVisible,
+  lampMonitored,
 } from '../chrome';
 import { lampSlotX } from '../geometry';
+import { UNMONITORED_OPACITY } from '../theme';
 import {
   SettingsProvider, DEFAULT_SETTINGS, sanitizeSettings,
 } from '../../contexts/SettingsContext';
-import { PERMANENT_LAMPS } from '../../components/hmi/WarningPanel';
+import { PERMANENT_LAMPS, WARNING_CONFIG } from '../../components/hmi/WarningPanel';
 import { entryFor } from '../../lib/sourceEntry';
+import { stripComments } from '../../lib/stripComments';
 import { useSourceStatus } from '../../contexts/VehicleDataContext';
 
 jest.mock('../../contexts/VehicleDataContext', () => ({
@@ -138,31 +141,28 @@ describe('switching one off', () => {
   });
 });
 
-describe('lamps with no toggle at all', () => {
-  /* Found by a failing assertion here, not by reading the code: this
-     test originally expected the hideable lamps to be exactly the
-     non-permanent ones, and two lamps stayed on the band.
+describe('every main lamp is either permanent or has a toggle', () => {
+  /* There were two that were neither. `charging` and `airbag_warning`
+     are on Track, were not marked permanent, and had no key in
+     `lamp_visibility` - so nothing could hide them and no screen said
+     why. Found by a failing assertion here rather than by reading the
+     code.
 
-     `charging` and `airbag_warning` are on Track and are NOT marked
-     permanent, so nothing in the band's rule stops them being hidden
-     - but `lamp_visibility` has no key for either, because the
-     setting was written against the Default Layout's lamp set and
-     neither of those exists there. So today they always draw, and no
-     screen offers a way to change that.
-
-     That is a real gap rather than a decided policy, and it is
-     awaiting the owner. Pinned here so it is a known state with a
-     name on it instead of something rediscovered in six months. If
-     toggles are added, this test is the one that should fail. */
-  const untoggleable = MAIN
+     The owner's call was that both stay visible rather than gaining
+     toggles, so the gap closed by making them permanent. This is the
+     invariant that replaced it, and it is the better one to hold: a
+     lamp that cannot be hidden and that nothing tells you about is
+     the actual defect, whichever side it gets resolved on. */
+  const unaccounted = MAIN
     .filter((l) => !l.permanent && !(l.id in DEFAULT_SETTINGS.lamp_visibility))
     .map((l) => l.id);
 
-  it('is currently charging and airbag, and nothing else', () => {
-    expect(untoggleable.sort()).toEqual(['airbag_warning', 'charging']);
+  it('leaves none of the main eight unaccounted for', () => {
+    expect(unaccounted).toEqual([]);
   });
 
-  it.each(untoggleable)('draws %s whatever the stored settings say', (id) => {
+  it.each(['charging', 'airbag_warning'])('keeps %s on the band permanently', (id) => {
+    expect(MAIN.find((l) => l.id === id).permanent).toBe(true);
     const unmount = mountBand({ visibility: { [id]: false } });
     expect(drawn()).toContain(id);
     unmount();
@@ -331,18 +331,31 @@ describe('lampActive', () => {
 
 describe('the two permanence tables agree', () => {
   /* Permanence is written down twice: PERMANENT_LAMPS for the Default
-     Layout, and a `permanent` flag per catalogue entry for Track. Both
-     are legitimate - the two clusters carry different lamps - but they
-     must not disagree about a lamp they share, or the same telltale
-     would be unhideable on one cluster and hideable on the other. */
+     Layout, and a `permanent` flag per catalogue entry for Track.
+     Both are legitimate, because the two clusters do not carry the
+     same lamps - but they must not disagree about a lamp they share,
+     or one telltale would be unhideable on one cluster and hideable
+     on the other.
+
+     The exemption is derived rather than hardcoded. It was a literal
+     `if (lamp.id === 'ecu_link') continue` first, which went stale the
+     moment charging and airbag became permanent on Track and stayed
+     absent from the Default Layout entirely. A skip list that has to
+     be maintained by hand is the same fossil as a constant written
+     twice. */
+  const sharedWith = (id) => id in WARNING_CONFIG;
+
   it('says the same thing about every lamp both clusters carry', () => {
-    for (const lamp of MAIN) {
-      if (!PERMANENT_LAMPS.has(lamp.id) && !lamp.permanent) continue;
-      /* ecu_link is Track's alone and has no Default Layout counterpart,
-         so it is permanent there and absent here. Not a disagreement. */
-      if (lamp.id === 'ecu_link') continue;
+    const shared = MAIN.filter((l) => sharedWith(l.id));
+    expect(shared.length).toBeGreaterThan(0);
+    for (const lamp of shared) {
       expect(lamp.permanent).toBe(PERMANENT_LAMPS.has(lamp.id));
     }
+  });
+
+  it('names the lamps only Track carries, rather than quietly skipping them', () => {
+    const trackOnly = MAIN.filter((l) => !sharedWith(l.id)).map((l) => l.id).sort();
+    expect(trackOnly).toEqual(['airbag_warning', 'charging', 'ecu_link']);
   });
 });
 
@@ -350,6 +363,24 @@ describe('the settings screen', () => {
   const src = fs.readFileSync(
     path.join(__dirname, '..', '..', 'components', 'hmi', 'SettingsTab.jsx'), 'utf8'
   );
+
+  /* Bounded at the map call rather than by a character count, for the
+     reason sourceEntry.js exists. */
+  const telltaleIntro = () => {
+    const a = src.indexOf('TELLTALES');
+    const b = src.indexOf('LAMP_TOGGLES.map');
+    return a === -1 || b === -1 ? '' : src.slice(a, b);
+  };
+
+  it.each(['charging', 'airbag'])('names %s among the lamps that cannot be hidden', (word) => {
+    expect(telltaleIntro()).toMatch(new RegExp(word, 'i'));
+  });
+
+  it('does not offer either of them a switch', () => {
+    for (const key of ['charging', 'airbag_warning']) {
+      expect(src).not.toContain(`key: '${key}'`);
+    }
+  });
 
   it('offers a toggle for every lamp the settings store knows', () => {
     for (const key of Object.keys(DEFAULT_SETTINGS.lamp_visibility)) {
@@ -373,6 +404,115 @@ describe('the settings screen', () => {
     for (const key of ['check_engine', 'abs_warning']) {
       expect(src).toContain(`key: '${key}'`);
       expect(entryFor(src, key)).not.toMatch(/Default Layout only/);
+    }
+  });
+});
+
+describe('a lamp nobody is watching', () => {
+  /* A dark telltale is a claim: checked, and fine. For a lamp with no
+     source wired that claim is false - and on this car it is not a
+     hypothetical, because airbag, brake and ABS are body-electrical
+     entries nobody has wired and FRAN has no SRS at all.
+
+     The Default Layout has drawn unmonitored lamps faint since it was
+     written. The Track band drew 'unavailable' and 'off' in the same
+     flat dark colour, so on the cluster that ships the two were
+     indistinguishable. Fifth instance of that shape. */
+  const opacityOf = (id) => {
+    const el = container.querySelector(`[data-testid="band-lamp-${id}"]`);
+    return el ? el.getAttribute('opacity') : null;
+  };
+  const monitoredAttr = (id) => {
+    const el = container.querySelector(`[data-testid="band-lamp-${id}"]`);
+    return el ? el.getAttribute('data-monitored') : null;
+  };
+  const allStates = (st) => Object.fromEntries(MAIN.map((l) => [l.id, st]));
+
+  it('is drawn faint', () => {
+    const unmount = mountBand({ states: allStates('unavailable') });
+    for (const l of MAIN) expect(Number(opacityOf(l.id))).toBe(UNMONITORED_OPACITY);
+    unmount();
+  });
+
+  it('comes up to full strength once something reports it', () => {
+    const unmount = mountBand({ states: allStates('off') });
+    for (const l of MAIN) expect(Number(opacityOf(l.id))).toBe(1);
+    unmount();
+  });
+
+  it('says so in the markup, so it is not only a visual difference', () => {
+    const unmount = mountBand({
+      states: { ...allStates('off'), airbag_warning: 'unavailable' },
+    });
+    expect(monitoredAttr('airbag_warning')).toBe('false');
+    expect(monitoredAttr('charging')).toBe('true');
+    unmount();
+  });
+
+  it('faints only the lamps that need it, not the whole band', () => {
+    const unmount = mountBand({
+      states: { ...allStates('off'), airbag_warning: 'unavailable' },
+    });
+    expect(Number(opacityOf('airbag_warning'))).toBe(UNMONITORED_OPACITY);
+    for (const l of MAIN.filter((x) => x.id !== 'airbag_warning')) {
+      expect(Number(opacityOf(l.id))).toBe(1);
+    }
+    unmount();
+  });
+
+  it('can never read as lit, however severe the lamp', () => {
+    /* colorFor goes through lampActive, which excludes 'unavailable' -
+       so an unwatched stop-severity lamp draws in the off colour and
+       not in red. Faint AND dark; either alone would be a half-truth. */
+    const unmount = mountBand({ states: allStates('unavailable') });
+    const lamps = [...container.querySelectorAll('[data-testid^="band-lamp-"] g[style]')];
+    for (const el of lamps) {
+      expect(el.getAttribute('style')).not.toMatch(/rgb\(239|#ef4444/i);
+    }
+    unmount();
+  });
+});
+
+describe('lampMonitored', () => {
+  it('counts anything that reported, and nothing that did not', () => {
+    expect(lampMonitored('off')).toBe(true);
+    expect(lampMonitored('on')).toBe(true);
+    expect(lampMonitored('sim')).toBe(true);
+    expect(lampMonitored('unavailable')).toBe(false);
+    expect(lampMonitored(undefined)).toBe(false);
+    expect(lampMonitored('')).toBe(false);
+  });
+
+  it('is a different question from lampActive', () => {
+    /* Watched and quiet is the common case, and the two helpers must
+       not collapse into one another. */
+    expect(lampMonitored('off')).toBe(true);
+    expect(lampActive('off')).toBe(false);
+  });
+});
+
+describe('the clusters do not diverge on how faint is faint', () => {
+  /* The owner's rule, stated plainly on 2026-12-28: there is no reason
+     to diverge from template to template. The number lives in theme.js
+     and both clusters read it, so neither can drift. */
+  const read = (rel) => fs.readFileSync(path.join(__dirname, '..', '..', rel), 'utf8');
+
+  /* The rendered-opacity assertions above compare against this same
+     constant, so they can only ever prove the two agree - never that
+     the number is a sensible one. Changing it to 0.9 left all 135
+     tests green. So the value itself is pinned here, by intent rather
+     than by equality: clearly faded, still legible. An exact-match
+     assertion would just be the literal written down a third time. */
+  it('is faint enough to read as absent, and not so faint it vanishes', () => {
+    expect(UNMONITORED_OPACITY).toBeGreaterThan(0.15);
+    expect(UNMONITORED_OPACITY).toBeLessThan(0.6);
+  });
+
+  it('neither cluster writes the opacity as a literal', () => {
+    for (const f of ['cluster/chrome.jsx', 'components/hmi/WarningPanel.jsx']) {
+      const src = stripComments(read(f));
+      expect(src).toContain('UNMONITORED_OPACITY');
+      expect(src).not.toMatch(/opacity[^\n]*0\.35/);
     }
   });
 });
