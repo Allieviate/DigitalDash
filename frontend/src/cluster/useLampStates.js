@@ -1,7 +1,9 @@
 import {
   useSignalAvailability, useVehicleSignal, useSourceStatus, AVAILABILITY,
 } from '../contexts/VehicleDataContext';
-import { LAMP_CATALOGUE } from './chrome';
+import {
+  LAMP_CATALOGUE, LAMP_OVERFLOW_CATALOGUE, TURN_SIGNAL_CATALOGUE,
+} from './chrome';
 import { ecuLinkState } from './ecuLink';
 
 /* Re-exported so the existing importers and tests keep their path.
@@ -38,6 +40,20 @@ export const useLampStates = () => {
   const brakeWarn = useVehicleSignal('brake_warning');
   const absWarn = useVehicleSignal('abs_warning');
   const airbagWarn = useVehicleSignal('airbag_warning');
+  /* The body-electrical lamps. None of these is wired yet - all four
+   * are BODY_GPIO "not yet wired" - but they are read here so that
+   * they light the day the loom lands rather than needing this file
+   * remembered.
+   *
+   * #175 added the slots and the ISO symbols and stopped there. This
+   * hook walked LAMP_CATALOGUE alone, so the overflow lamps had no
+   * state at all: `states[turn_left]` was undefined, the visibility
+   * check read that as "not arriving", and nothing was ever going to
+   * draw. The band was not waiting on hardware, it was unreachable. */
+  const turnLeft = useVehicleSignal('turn_left');
+  const turnRight = useVehicleSignal('turn_right');
+  const headlights = useVehicleSignal('headlights');
+  const highBeams = useVehicleSignal('high_beams');
 
   const avail = {
     check_engine: useSignalAvailability('check_engine'),
@@ -47,6 +63,10 @@ export const useLampStates = () => {
     brake_warning: useSignalAvailability('brake_warning'),
     abs_warning: useSignalAvailability('abs_warning'),
     airbag_warning: useSignalAvailability('airbag_warning'),
+    turn_left: useSignalAvailability('turn_left'),
+    turn_right: useSignalAvailability('turn_right'),
+    headlights: useSignalAvailability('headlights'),
+    high_beams: useSignalAvailability('high_beams'),
   };
 
   const raw = {
@@ -60,10 +80,19 @@ export const useLampStates = () => {
     brake_warning: !!brakeWarn,
     abs_warning: !!absWarn,
     airbag_warning: !!airbagWarn,
+    turn_left: !!turnLeft,
+    turn_right: !!turnRight,
+    headlights: !!headlights,
+    high_beams: !!highBeams,
   };
 
   const out = {};
-  LAMP_CATALOGUE.forEach((lamp) => {
+  /* Every lamp the cluster can draw, not just the main eight: the
+   * overflow rows and the turn arrows are fed from the same table by
+   * the same rule. A lamp absent from this walk is a lamp that can
+   * never light. */
+  [...LAMP_CATALOGUE, ...LAMP_OVERFLOW_CATALOGUE, ...TURN_SIGNAL_CATALOGUE]
+    .forEach((lamp) => {
     if (lamp.id === 'ecu_link') {
       out.ecu_link = ecuLinkState(status);
       return;

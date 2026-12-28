@@ -6,6 +6,7 @@ import {
   SHIFT, shiftSegments, edgeGaugeMarks, EDGE_GAUGES,
   LAMP_BAND, lampSlotX, ecuLabelAnchor,
   LAMP_OVERFLOW, lampOverflowSlot,
+  TURN_SIGNAL, turnSignalSlots,
 } from './geometry';
 import { ecuLinkLabel } from './ecuLink';
 import { READOUT_CELL } from './readouts';
@@ -110,10 +111,28 @@ export const MAIN_LAMP_COUNT = 8;
  * before its sender existed would be the dashboard lying.
  */
 export const LAMP_OVERFLOW_CATALOGUE = [
-  { id: 'turn_left', icon: 'turn_left', severity: 'active', source: 'turn_left', half: 'left', name: 'Turn left' },
   { id: 'low_beam', icon: 'low_beam', severity: 'active', source: 'headlights', half: 'left', name: 'Headlights' },
-  { id: 'turn_right', icon: 'turn_right', severity: 'active', source: 'turn_right', half: 'right', name: 'Turn right' },
   { id: 'high_beam', icon: 'high_beam', severity: 'info', source: 'high_beams', half: 'right', name: 'High beam' },
+];
+
+/* The turn arrows, which are not overflow lamps.
+ *
+ * They were, and it put them in slot 0 of each half - the outermost
+ * columns, 1432px apart, one of them tucked under the check-engine
+ * lamp. On a real cluster the arrows flank the centre and mirror each
+ * other.
+ *
+ * They have a reserved pair of places now, under the ends of the
+ * shift bar. Reserved is the operative word: left in the overflow
+ * list and merely moved, they would have been packed over by the next
+ * lamp to be wired, because packing counts the lamps that are showing
+ * and does not know that two of them were special. A separate list
+ * cannot be packed into.
+ *
+ * `half` here names which arrow, not which group of four. */
+export const TURN_SIGNAL_CATALOGUE = [
+  { id: 'turn_left', icon: 'turn_left', severity: 'active', source: 'turn_left', half: 'left', name: 'Turn left' },
+  { id: 'turn_right', icon: 'turn_right', severity: 'active', source: 'turn_right', half: 'right', name: 'Turn right' },
 ];
 
 /* Warning lamps, drawn to ISO 2575.
@@ -432,6 +451,12 @@ export const LampBand = ({ y = 34, states }) => {
     .filter((l) => l.half === h && overflowVisible(states[l.id]))
     .map((l, i) => ({ lamp: l, at: lampOverflowSlot(h, i, y) }))
     .filter((e) => e.at));
+
+  /* Reserved places, so these never collide with the packing above. */
+  const turnAt = turnSignalSlots();
+  const turns = TURN_SIGNAL_CATALOGUE
+    .filter((l) => overflowVisible(states[l.id]))
+    .map((l) => ({ lamp: l, at: turnAt[l.half] }));
   /* Derived from the lamp's own position in the band, so the label
    * cannot drift away from the lamp it describes. null if the ECU
    * link lamp is not in this half, in which case nothing is drawn -
@@ -452,6 +477,15 @@ export const LampBand = ({ y = 34, states }) => {
       {right.map((l, i) => (
         <LampSlot key={l.id} x={lampSlotX('right', i)} y={y} icon={l.icon}
           color={colorFor(l)} border={showBorders} />
+      ))}
+      {turns.map(({ lamp, at }) => (
+        <LampSlot
+          key={lamp.id} x={at.x} y={at.y} icon={lamp.icon}
+          color={colorFor(lamp)} border={showBorders}
+          w={TURN_SIGNAL.slotW} h={TURN_SIGNAL.slotH}
+          size={TURN_SIGNAL.iconSize}
+          testId={`turn-${lamp.id}`}
+        />
       ))}
       {overflow.map(({ lamp, at }) => (
         <LampSlot
