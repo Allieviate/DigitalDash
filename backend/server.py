@@ -910,9 +910,39 @@ async def get_dhu_status():
 # Include the router in the main app
 app.include_router(api_router)
 
+# CORS.
+#
+# `allow_credentials` is False, and that is the whole point of this
+# block. It used to be True alongside an origin list defaulting to
+# '*', which is the one combination that is worse than either half.
+#
+# The CORS spec forbids returning `Access-Control-Allow-Origin: *`
+# together with `Access-Control-Allow-Credentials: true`, so Starlette
+# resolves it by echoing back whatever Origin asked. The effect is
+# that ANY page the kiosk browser visits could call this API with
+# credentials attached and read the replies.
+#
+# Nothing here uses credentials. There are no cookies, no
+# Authorization header and no withCredentials anywhere in the
+# frontend - this API is unauthenticated by design, on a car. So
+# turning it off costs nothing and removes the only reason '*' was
+# dangerous.
+#
+# The origin list is deliberately left permissive, because pinning it
+# would break something that was built on purpose: apiUrl.js derives
+# the backend from window.location.hostname so that ONE build serves
+# the Pi's own kiosk on localhost AND a browser on the workbench
+# pointed at the Pi's address, and keeps working when DHCP moves it.
+# A fixed origin list has to guess all three and goes stale on the
+# next lease - which is the #161 failure mode, every API call refused
+# and the dash sitting there static.
+#
+# Narrowing it properly means an origin regex for loopback plus the
+# private ranges, which is a real change wanting a real test on the
+# bench. CORS_ORIGINS still overrides for anyone who wants it now.
 app.add_middleware(
     CORSMiddleware,
-    allow_credentials=True,
+    allow_credentials=False,
     allow_origins=os.environ.get('CORS_ORIGINS', '*').split(','),
     allow_methods=["*"],
     allow_headers=["*"],
