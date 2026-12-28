@@ -10,6 +10,7 @@ import { useSettingsSelector } from '../../contexts/SettingsContext';
 import { GaugePod } from './Retro89Cluster';
 import { ShiftLightsBar, DigitalSpeed, GearDisplay } from './DashWidgets';
 import { WarningLight, TurnArrow, CriticalWarningBanner } from './WarningPanel';
+import { dimStyle } from '../../lib/brightness';
 import { FuelGauge, CoolantGauge, BatteryGauge, OilPressureGauge } from './InfoGauges';
 import EditableWidget from './EditableWidget';
 import EditModeLegend from './EditModeLegend';
@@ -168,15 +169,51 @@ export const Dashboard = ({ onOpenSettings }) => {
     } catch { /* */ }
   }, []);
 
-  // Background gradient
-  const speed = signals.speed_mph;
-  const redIntensity = Math.min(Math.max((speed - 85) / 35, 0), 1);
-  const getBgGradient = () => {
-    if (speed <= 85) return 'radial-gradient(ellipse 90% 100% at 50% 35%, #2B2B2B 0%, #101010 25%, #000000 100%)';
-    const r1 = Math.round(43 + 18 * redIntensity), g1 = Math.round(43 - 22 * redIntensity), b1 = Math.round(43 - 22 * redIntensity);
-    const r2 = Math.round(16 + 10 * redIntensity), g2 = Math.round(16 - 8 * redIntensity), b2 = Math.round(16 - 8 * redIntensity);
-    return `radial-gradient(ellipse 90% 100% at 50% 35%, rgb(${r1},${g1},${b1}) 0%, rgb(${r2},${g2},${b2}) 25%, #000000 100%)`;
-  };
+/* The background, and it no longer watches your speed.
+ *
+ * It used to blend toward red from 85mph, reaching full red at 120.
+ * The owner's objection, and it is the right one: a calm layout
+ * should not put on a show because of how fast you are going. The
+ * instruments say the speed. The furniture does not need to agree
+ * with them.
+ *
+ * Two things came out with it.
+ *
+ * It was a per-frame cost nobody was buying anything with - a
+ * full-viewport radial gradient recomputed on every speed sample, at
+ * roughly 14Hz, on a Pi that gives up frames to cheaper things.
+ *
+ * And it was BROKEN with no ECU attached, which is the bench state
+ * and the state this car is in today. `speed` is undefined with
+ * nothing on the bus; `undefined <= 85` is false, so it took the red
+ * branch, and every channel came out `Math.round(43 + 18 * NaN)`.
+ * The element was being handed `rgb(NaN,NaN,NaN)` - invalid CSS, and
+ * invalid CSS is simply dropped. Nobody noticed because the result
+ * looks like a plain dark background, which is what it should have
+ * been all along.
+ *
+ * So: one constant. The same gradient the under-85 branch returned,
+ * which is the one that was correct the whole time. */
+const BG_GRADIENT =
+  'radial-gradient(ellipse 90% 100% at 50% 35%, #2B2B2B 0%, #101010 25%, #000000 100%)';
+
+  /* Brightness, which this cluster has never honoured.
+   *
+   * `dimStyle` has existed in lib/brightness.js the whole time and
+   * was read only by Track - the sixth instance of a setting wired to
+   * one cluster. The slider said it dimmed the dash; on the Default
+   * Layout it did nothing at all.
+   *
+   * Applied through the SAME helper rather than a second
+   * `filter: brightness()` written out here, so the two clusters
+   * cannot drift on what 40% means. It returns undefined at 100, not
+   * brightness(1), because an identity filter still promotes the
+   * element onto its own compositing layer for no benefit.
+   *
+   * The warning lights are rendered OUTSIDE this, below. A telltale
+   * that fades with the cluster is a safety regression, which is the
+   * whole reason #134 moved the dim off <html> in the first place. */
+  const dim = dimStyle(useSettingsSelector((st) => st.brightness)) || {};
 
   // Shorthand for editable props
   const ep = (id, label) => ({
@@ -187,7 +224,7 @@ export const Dashboard = ({ onOpenSettings }) => {
   return (
     <div className="relative w-full h-full overflow-hidden" data-testid="dashboard">
       {/* Background */}
-      <div className="absolute inset-0 transition-all duration-1000 ease-out" style={{ background: getBgGradient() }} />
+      <div className="absolute inset-0" style={{ background: BG_GRADIENT, ...dim }} data-testid="dashboard-bg" />
 
       <CriticalWarningBanner />
 
@@ -230,7 +267,8 @@ export const Dashboard = ({ onOpenSettings }) => {
         </div>
       )}
 
-      <div className="absolute inset-0">
+      {/* Everything except the telltales, dimmed. */}
+      <div className="absolute inset-0" style={dim} data-testid="dashboard-dimmed">
         {/* ─── TOP CENTER ─── */}
         <div className="absolute top-0 left-0 right-0 z-20 flex flex-col items-center pt-4">
           <EditableWidget {...ep('shift-lights', 'Shift Lights')}>
@@ -308,15 +346,32 @@ export const Dashboard = ({ onOpenSettings }) => {
           </div>
         </div>
 
-        {/* ─── BOTTOM: MIL Warning lights ─── */}
-        <div className="absolute bottom-3 left-0 right-0 z-20">
-          <div className="flex items-center justify-center px-10" style={{ gap: '16px' }}>
-            {WARNING_KEYS.map((warnKey) => (
-              <EditableWidget key={warnKey} {...ep(`warn-${warnKey}`, warnKey.replace(/_/g, ' '))}>
-                <WarningLight type={warnKey} active={signals[warnKey]} />
-              </EditableWidget>
-            ))}
-          </div>
+      </div>
+
+      {/* ─── BOTTOM: MIL Warning lights ───
+          OUTSIDE the dimmed container, deliberately. A warning lamp
+          that fades with the rest of the cluster is a safety
+          regression - the same reason Track holds its lamp band
+          outside its two dimmed groups, and the reason #134 took the
+          dim off <html> to begin with.
+
+          It is absolutely positioned against the same relative root,
+          so moving it out of that container changes nothing about
+          where it sits.
+
+          Still inside the dim: the turn arrows, which sit in the
+          normal flow of the centre column and cannot be hoisted
+          without moving them. They are indicators rather than fault
+          lamps, so the cost is small - and the layout pass relocates
+          the whole telltale row to the top anyway, which is when they
+          should come out properly. */}
+      <div className="absolute bottom-3 left-0 right-0 z-20" data-testid="dashboard-telltales">
+        <div className="flex items-center justify-center px-10" style={{ gap: '16px' }}>
+          {WARNING_KEYS.map((warnKey) => (
+            <EditableWidget key={warnKey} {...ep(`warn-${warnKey}`, warnKey.replace(/_/g, ' '))}>
+              <WarningLight type={warnKey} active={signals[warnKey]} />
+            </EditableWidget>
+          ))}
         </div>
       </div>
 

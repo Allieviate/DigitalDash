@@ -131,32 +131,24 @@ img {
   .cluster-bloom { animation: none; opacity: 0.93; }
 }
 
-@keyframes breathe {
-  0%, 100% {
-    opacity: 0.24;
-  }
-  50% {
-    opacity: 0.44;
-  }
-}
-
-/* PS3 Breathing Animation - High Speed (subtle red) */
-@keyframes breathe-red {
-  0%, 100% {
-    opacity: 0.16;
-  }
-  50% {
-    opacity: 0.34;
-  }
-}
-
-.animate-breathe {
-  animation: breathe 8s ease-in-out infinite;
-}
-
-.animate-breathe-red {
-  animation: breathe-red 6s ease-in-out infinite;
-}
+/* The speed-driven breathing is gone, and it was never alive.
+ *
+ * `.animate-breathe` and `.animate-breathe-red` sat here as "PS3
+ * Breathing Animation - Normal" and "- High Speed", a grey pulse that
+ * turned red when you were going fast. The owner asked for it to come
+ * out, on the grounds that a calm layout should not put on a show at
+ * 100mph. Right call - but it turned out the classes were applied
+ * nowhere at all. Defined, commented, never referenced.
+ *
+ * Which is this project's own recurring bug: #163 deleted five
+ * settings that nothing read, and these are the same shape in CSS.
+ * They were also visible enough in the stylesheet to be remembered as
+ * a feature by the person who asked for them, which is the real cost
+ * of leaving dead rules lying about.
+ *
+ * The LIVE breathing is `.cluster-bloom` above: a constant 4.5s pulse
+ * on the Track cluster's valley glow, not driven by speed and not on
+ * the Default Layout. Separate decision, left alone. */
 
 /* Gauge animations */
 @keyframes pulse-glow {

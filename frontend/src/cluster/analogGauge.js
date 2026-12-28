@@ -33,22 +33,58 @@ export const GAUGE_SWEEP = GAUGE_END_ANGLE - GAUGE_START_ANGLE;
 export const GAUGE_FACE = {
   rimR: 47.75,
   rimW: 1.5,
-  bandInner: 36.1,
-  bandOuter: 46.0,
-  /* The maroon is a low-alpha wash over black rather than a solid:
-   * sampled at rgb(227,36,43) with alpha climbing 27 to 49 from the
-   * inside of the band to the outside. Reproduced as a gradient on
-   * the stroke rather than a flat fill, because a flat one reads as
-   * a painted ring and the original reads as a glow. */
+  /* Band edges, re-measured off the original artwork after the owner
+   * reported the band no longer looked like the one he drew.
+   *
+   * The first pass put bandInner at 36.1, which was wrong twice over:
+   * too far out, and treated as a hard edge. Sampling rpm-gauge.png
+   * along nine angles, with the scale fixed by the rim at 384px =
+   * 47.75 units, the red reaches full hue at 30.3 and runs to 44.5 -
+   * and below 30.3 it does not stop, it FADES, from near-background
+   * at 28.1 up into the band.
+   *
+   * That soft inner edge is the whole character of it. With a hard
+   * start the thing reads as a painted ring; with the fade it reads
+   * as a glow coming off the dial, which is the 10th-gen Civic look
+   * the owner was after. */
+  bandFade: 28.1,
+  bandInner: 30.3,
+  bandOuter: 44.5,
+  /* Alpha measured at those radii: 20/255 inside, 48/255 outside. */
   tint: '#e3242b',
-  tintInner: 0.10,
-  tintOuter: 0.20,
+  tintInner: 0.078,
+  tintOuter: 0.188,
   rimDark: '#525252',
   rimLight: '#d8d8d8',
 };
 
-export const gaugeBandR = () => (GAUGE_FACE.bandInner + GAUGE_FACE.bandOuter) / 2;
-export const gaugeBandW = () => GAUGE_FACE.bandOuter - GAUGE_FACE.bandInner;
+/* The band's gradient stops, as fractions of the rim radius.
+ *
+ * Exported so the component and its test share one definition rather
+ * than each computing offsets from GAUGE_FACE and agreeing by luck.
+ *
+ * These are RADIAL offsets. The first version of this was a
+ * linearGradient running y1="1" to y2="0", which varies the tint by
+ * height on screen - so on a 240-degree arc the band came out dark at
+ * the bottom of the dial and bright at the top, instead of faint
+ * inside and strong outward all the way round. Measuring the geometry
+ * against the original and never looking at the result is how that
+ * shipped. */
+export const gaugeBandStops = () => {
+  const r = GAUGE_FACE.rimR;
+  return [
+    { offset: GAUGE_FACE.bandFade / r, opacity: 0 },
+    { offset: GAUGE_FACE.bandInner / r, opacity: GAUGE_FACE.tintInner },
+    { offset: GAUGE_FACE.bandOuter / r, opacity: GAUGE_FACE.tintOuter },
+  ];
+};
+
+/* The stroke spans the FADE edge to the outer edge, not bandInner to
+ * bandOuter - otherwise the soft part has nothing to be drawn on and
+ * the band starts hard again at 30.3 with the gradient's first stop
+ * clipped off. */
+export const gaugeBandR = () => (GAUGE_FACE.bandFade + GAUGE_FACE.bandOuter) / 2;
+export const gaugeBandW = () => GAUGE_FACE.bandOuter - GAUGE_FACE.bandFade;
 
 const DEG = Math.PI / 180;
 
