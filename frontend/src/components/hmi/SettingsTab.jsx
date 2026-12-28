@@ -18,6 +18,7 @@ import { COLORS } from '../../cluster/theme';
 import { LAMP_CONSEQUENCE } from './WarningPanel';
 import { speedoScale, SPEEDO_MAX_OPTIONS, SPEEDO_MAX_DEFAULT } from '../../cluster/speedoScale';
 import { useUnit } from '../../lib/useUnit';
+import { GEAR_COUNT_OPTIONS, GEAR_COUNT_DEFAULT } from '../../cluster/gearStack';
 
 const SHIFT_LIGHT_STYLES = [
   { id: 'classic', label: 'Classic', hint: 'Single orange-red bar' },
@@ -139,6 +140,7 @@ export const VehicleParamsTab = () => {
      they are a round number above the conversion, so the screen says
      which rather than letting the owner find out by looking at the
      cluster. */
+  const gearCount = settings.gear_count ?? GEAR_COUNT_DEFAULT;
   const speedoMax = settings.speedo_max ?? SPEEDO_MAX_DEFAULT;
   const speedUnit = useUnit('speed');
   const speedoDial = speedoScale(speedoMax, speedUnit);
@@ -148,6 +150,7 @@ export const VehicleParamsTab = () => {
 
   const setShiftStyle = (val) => updateSetting('shift_light_style', val);
   const setSpeedoMax = (val) => updateSetting('speedo_max', val);
+  const setGearCount = (val) => updateSetting('gear_count', val);
   const setTachMax = (val) => updateSetting('tach_max_rpm', val);
   const setRedline = (val) => updateSetting('redline_start', val);
   const setShiftStart = (val) => updateSetting('shift_start', val);
@@ -194,6 +197,60 @@ export const VehicleParamsTab = () => {
           onChange={setRedline} color="#DC2626"
           hint={`The red band runs from here to ${maxRpm / 1000}, and the numerals from here up draw red.`}
         />
+      </div>
+
+      {/* ── Transmission ── */}
+      <div style={{ background: '#18181b', border: '1px solid rgba(255,255,255,0.07)', borderRadius: 10, padding: '24px' }}>
+        <h3 style={{ fontFamily: 'Orbitron, sans-serif', fontSize: 16, color: '#fff', marginBottom: 8, letterSpacing: '0.1em' }}>
+          TRANSMISSION
+        </h3>
+        <div style={{ fontFamily: 'Helvetica Neue, sans-serif', fontSize: 11, color: 'rgba(255,255,255,0.35)', marginBottom: 18, lineHeight: 1.5 }}>
+          Forward gears. The gear strip draws this many, and a gear
+          above it is one the box does not have.
+        </div>
+
+        <div style={{ display: 'flex', gap: 8 }}>
+          {GEAR_COUNT_OPTIONS.map((n) => {
+            const isActive = gearCount === n;
+            return (
+              <button
+                key={n}
+                onClick={() => setGearCount(n)}
+                data-testid={`gear-count-${n}`}
+                aria-label={`${n} forward gears`}
+                style={{
+                  flex: 1,
+                  padding: '12px 0',
+                  borderRadius: 8,
+                  cursor: 'pointer',
+                  fontFamily: 'Orbitron, sans-serif',
+                  fontSize: 14,
+                  color: isActive ? '#fff' : 'rgba(255,255,255,0.7)',
+                  background: isActive ? 'rgba(204,0,0,0.12)' : 'rgba(255,255,255,0.03)',
+                  border: isActive ? '1px solid rgba(204,0,0,0.55)' : '1px solid rgba(255,255,255,0.08)',
+                  transition: 'all 0.18s ease',
+                }}
+              >
+                {n}-speed
+              </button>
+            );
+          })}
+        </div>
+        {/* The honest limit of what this does. KPro calculates forward
+            gears from the rpm/speed ratio rather than sensing them,
+            and FRAN's came out of an RSX - so a wrong gear within
+            range is indistinguishable from a right one, and saying
+            otherwise here would make the setting sound like it fixed
+            the readout. */}
+        <div
+          style={{ fontFamily: 'Helvetica Neue, sans-serif', fontSize: 11, color: 'rgba(255,255,255,0.35)', marginTop: 12, lineHeight: 1.5 }}
+          data-testid="gear-count-caveat"
+        >
+          Neutral and reverse are measured by switches. Forward gears
+          are calculated by the ECU from the rpm/speed ratio, so this
+          catches a gear the box cannot have — not one that is simply
+          wrong.
+        </div>
       </div>
 
       {/* ── Speedometer ── */}

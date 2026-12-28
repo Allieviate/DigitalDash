@@ -20,6 +20,7 @@ import { useOdometer } from '../useOdometer';
 import { convert, distanceUnitForSpeed, formatValue, unitLabel } from '../../lib/units';
 import { useUnit } from '../../lib/useUnit';
 import { useSettingsSelector } from '../../contexts/SettingsContext';
+import { gearSlots, GEAR_COUNT_DEFAULT } from '../gearStack';
 import { dimStyle } from '../../lib/brightness';
 import { useNavigation } from '../useNavigation';
 import { useMedia } from '../useMedia';
@@ -74,7 +75,11 @@ const SHIFT_MS = 170;
 
 /* Gears the strip can show: reverse, neutral, then forward gears.
  * A six-speed that is really a five just never reaches the last slot. */
-const GEAR_SLOTS = [-1, 0, 1, 2, 3, 4, 5, 6];
+/* Where neutral sits in the strip, which is fixed however many
+   forward gears the car has: reverse, then neutral, then 1..n. The
+   strip used to be a literal [-1, 0, 1, 2, 3, 4, 5, 6] here, so a
+   five-speed carried a phantom sixth slot nothing could reach. */
+const GEAR_NEUTRAL_SLOT = 1;
 const GEAR_LABELS = { '-1': 'R', 0: 'N' };
 
 /* Tight and faint, because there is not much room. +R sits at x=1688
@@ -98,7 +103,7 @@ const GHOST_OPACITY = 0.07;
 const GEAR_CX = 1630;
 const GEAR_CY = 283;
 
-const gearSlotX = (i) => GEAR_CX + (i - GEAR_SLOTS.indexOf(0)) * GEAR_PITCH;
+const gearSlotX = (i) => GEAR_CX + (i - GEAR_NEUTRAL_SLOT) * GEAR_PITCH;
 const gearSlotLabel = (g) => (g in GEAR_LABELS ? GEAR_LABELS[g] : String(g));
 
 /* Hard out. Most of the travel happens in the first fifth of the time
@@ -162,6 +167,13 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
    * is 'classic'. So out of the box the control was both ignored and
    * contradicted: everyone running the shipping cluster was looking at
    * sequential lights with Classic selected. */
+  /* The forward gears this car actually has. A gear above the count
+     is one the box does not have, so the strip has no slot for it and
+     the readout shows nothing - see cluster/gearStack.js for why that
+     catches only the detectable subset of a wrong gear. */
+  const gearCount = useSettingsSelector((s) => s.gear_count) ?? GEAR_COUNT_DEFAULT;
+  const slots = useMemo(() => gearSlots(gearCount), [gearCount]);
+
   const classicShiftLights =
     (useSettingsSelector((s) => s.shift_light_style) ?? 'classic') === 'classic';
   const shift = useMemo(
@@ -255,13 +267,19 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
    * slots sitting at zero do not need telling twice. */
   const slotState = useRef([]);
 
+  /* Read through a ref so paintStrip never has to be rebuilt when the
+     gearbox setting changes - it is handed to a rAF loop, and a new
+     identity mid-slam would cancel the shift animation in flight. */
+  const slotCountRef = useRef(slots.length);
+  slotCountRef.current = slots.length;
+
   const paintStrip = useCallback((pos, flash) => {
     /* 1.75 rather than 2.2: slotOpacity is already under 0.02 by
      * then, so the extra pair of slots was being painted to no
      * visible end. */
-    const dx = -(pos - GEAR_SLOTS.indexOf(0)) * GEAR_PITCH;
+    const dx = -(pos - GEAR_NEUTRAL_SLOT) * GEAR_PITCH;
 
-    for (let i = 0; i < GEAR_SLOTS.length; i += 1) {
+    for (let i = 0; i < slotCountRef.current; i += 1) {
       const el = gearSlotEls.current[i];
       if (!el) continue;
       const cache = slotState.current[i] || (slotState.current[i] = {});
@@ -298,13 +316,13 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
     const from = prevGear.current;
     prevGear.current = gearRaw;
 
-    const toIdx = GEAR_SLOTS.indexOf(gearRaw);
-    const fromIdx = GEAR_SLOTS.indexOf(from);
+    const toIdx = slots.indexOf(gearRaw);
+    const fromIdx = slots.indexOf(from);
 
     /* No signal, or a gear this strip has no slot for: park it on
      * neutral's position with everything ghosted and leave it. */
     if (!gearLive || toIdx < 0) {
-      paintStrip(GEAR_SLOTS.indexOf(0), null);
+      paintStrip(GEAR_NEUTRAL_SLOT, null);
       for (const el of gearSlotEls.current) {
         if (el) el.setAttribute('opacity', '0');
       }
@@ -347,7 +365,7 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
         paintStrip(toIdx, null);
       }
     };
-  }, [gearRaw, gearLive, paintStrip]);
+  }, [gearRaw, gearLive, paintStrip, slots]);
 
   // Refs so the animation loop sees current values without being
   // rebuilt every time one of them ticks.
@@ -574,8 +592,8 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
       {/* The gear strip. Every slot is drawn once and never
           re-rendered; the slam moves and fades them by attribute, the
           same way the crescent's cells are driven. */}
-      <g>
-        {GEAR_SLOTS.map((g, i) => (
+      <g data-testid="gear-strip">
+        {slots.map((g, i) => (
           <text
             key={g}
             ref={(el) => { gearSlotEls.current[i] = el; }}
