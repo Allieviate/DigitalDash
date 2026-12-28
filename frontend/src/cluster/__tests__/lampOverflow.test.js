@@ -22,9 +22,11 @@ import path from 'path';
 
 import {
   LAMP_BAND, LAMP_OVERFLOW, lampOverflowSlot, lampSlotX, ecuLabelAnchor,
+  TURN_SIGNAL, turnSignalSlots, shiftSegments,
 } from '../geometry';
 import {
-  LampBand, LAMP_CATALOGUE, LAMP_OVERFLOW_CATALOGUE, MAIN_LAMP_COUNT,
+  LampBand, LAMP_CATALOGUE, LAMP_OVERFLOW_CATALOGUE, TURN_SIGNAL_CATALOGUE,
+  MAIN_LAMP_COUNT,
 } from '../chrome';
 import { ISO_LAMP_ICONS } from '../isoIcons';
 import { SEVERITY, COLORS } from '../theme';
@@ -86,7 +88,7 @@ const rgb = (hex) => {
 /* Every overflow lamp reporting a state, so the band draws all of
  * them. Used where the question is geometry rather than visibility. */
 const allOn = () => Object.fromEntries(
-  LAMP_OVERFLOW_CATALOGUE.map((l) => [l.id, 'on'])
+  [...LAMP_OVERFLOW_CATALOGUE, ...TURN_SIGNAL_CATALOGUE].map((l) => [l.id, 'on'])
 );
 
 describe('capacity', () => {
@@ -208,19 +210,15 @@ describe('what the overflow catalogue declares', () => {
     }
   });
 
-  /* The left arrow goes on the left. Obvious, and exactly the sort of
-   * thing that gets reversed in a refactor and then ships, because
-   * nothing else in the code can tell that it is wrong. */
-  it('puts the left turn arrow on the left and the right on the right', () => {
-    const by = Object.fromEntries(LAMP_OVERFLOW_CATALOGUE.map((l) => [l.id, l]));
-    expect(by.turn_left.half).toBe('left');
-    expect(by.turn_right.half).toBe('right');
+  it('holds no turn arrows - those have reserved places of their own', () => {
+    const ids = LAMP_OVERFLOW_CATALOGUE.map((l) => l.id);
+    expect(ids).not.toContain('turn_left');
+    expect(ids).not.toContain('turn_right');
   });
 
-  it('takes high beam blue and the rest green, per ISO', () => {
+  it('takes high beam blue and the beams green, per ISO', () => {
     const by = Object.fromEntries(LAMP_OVERFLOW_CATALOGUE.map((l) => [l.id, l]));
     expect(SEVERITY[by.high_beam.severity]).toBe(SEVERITY.info);
-    expect(SEVERITY[by.turn_left.severity]).toBe(COLORS.green);
     expect(SEVERITY[by.low_beam.severity]).toBe(COLORS.green);
     expect(SEVERITY.info).not.toBe(COLORS.green);
   });
@@ -232,8 +230,8 @@ describe('when an overflow lamp is drawn', () => {
    * dark slot here would mean "watched" for a sender that does not
    * exist - which is the claim #164 took out of the VTEC indicator. */
   it('draws nothing at all when the signal is unavailable', () => {
-    const unmount = mountBand({ turn_left: 'unavailable' });
-    expect(slot('turn_left')).toBeNull();
+    const unmount = mountBand({ low_beam: 'unavailable' });
+    expect(slot('low_beam')).toBeNull();
     unmount();
   });
 
@@ -244,16 +242,16 @@ describe('when an overflow lamp is drawn', () => {
   });
 
   it('draws dark when the signal exists and is off', () => {
-    const unmount = mountBand({ turn_left: 'off' });
-    const el = slot('turn_left');
+    const unmount = mountBand({ low_beam: 'off' });
+    const el = slot('low_beam');
     expect(el).not.toBeNull();
     expect(el.innerHTML).toContain(rgb(COLORS.lampOff));
     unmount();
   });
 
   it('draws lit when the signal is on', () => {
-    const unmount = mountBand({ turn_left: 'on' });
-    expect(slot('turn_left').innerHTML).toContain(rgb(COLORS.green));
+    const unmount = mountBand({ low_beam: 'on' });
+    expect(slot('low_beam').innerHTML).toContain(rgb(COLORS.green));
     unmount();
   });
 
@@ -271,19 +269,17 @@ describe('where they land on screen', () => {
    * showing. A lamp whose sender is not wired must not reserve a gap:
    * the area fills in as hardware lands. */
   it('packs from the first slot of its half', () => {
-    const unmount = mountBand({ turn_right: 'on' });
+    const unmount = mountBand({ high_beam: 'on' });
     const at = lampOverflowSlot('right', 0, BAND_Y);
-    const g = slot('turn_right').querySelector('g[transform]');
+    const g = slot('high_beam').querySelector('g[transform]');
     expect(g.getAttribute('transform')).toContain(`translate(${at.x},${at.y})`);
     unmount();
   });
 
-  it('gives the second showing lamp of a half the next slot', () => {
+  it('packs a half from its first slot however many are showing', () => {
     const unmount = mountBand(allOn());
     const first = lampOverflowSlot('left', 0, BAND_Y);
-    const second = lampOverflowSlot('left', 1, BAND_Y);
-    expect(slot('turn_left').innerHTML).toContain(`translate(${first.x},${first.y})`);
-    expect(slot('low_beam').innerHTML).toContain(`translate(${second.x},${second.y})`);
+    expect(slot('low_beam').innerHTML).toContain(`translate(${first.x},${first.y})`);
     unmount();
   });
 
@@ -297,8 +293,8 @@ describe('where they land on screen', () => {
    * what reached the screen - LampSlot used to ignore size entirely
    * and every overflow lamp would have drawn at the full 56. */
   it('actually renders at the smaller size', () => {
-    const unmount = mountBand({ turn_left: 'on' });
-    const g = slot('turn_left').querySelector('g[transform]');
+    const unmount = mountBand({ low_beam: 'on' });
+    const g = slot('low_beam').querySelector('g[transform]');
     const scale = Number(g.getAttribute('transform').match(/scale\(([\d.]+)\)/)[1]);
     expect(scale).toBeCloseTo(LAMP_OVERFLOW.iconSize / 200, 5);
     expect(LAMP_OVERFLOW.iconSize).toBeLessThan(56);
@@ -335,5 +331,88 @@ describe('the new ISO symbols', () => {
     expect(src).toContain('<BeamRays dy={0} />');
     const bodies = src.match(/const BeamBody/g) || [];
     expect(bodies.length).toBe(1);
+  });
+});
+
+describe('the turn arrows have places of their own', () => {
+  /* They were slot 0 of each overflow half: x=44 and x=1476, 1432px
+   * apart, one tucked under the check-engine lamp. The owner's words
+   * were that one sat way over yonder and the other looked offset. On
+   * a real cluster the arrows flank the centre and mirror each other.
+   */
+  it('mirrors them about the centre of the panel', () => {
+    const { left, right } = turnSignalSlots();
+    expect((left.x + right.x) / 2).toBeCloseTo(957, 0);
+    expect(left.y).toBe(right.y);
+  });
+
+  it('sits them further in than the outermost lamp columns', () => {
+    const { left, right } = turnSignalSlots();
+    expect(left.x).toBeGreaterThan(lampSlotX('left', LAMP_OVERFLOW.perRow - 1));
+    expect(right.x).toBeLessThan(lampSlotX('right', 0));
+  });
+
+  /* Derived from the shift bar, not written as 558 and 1356, because
+   * that is how the position was described - under the last segment
+   * on each side. Written as literals they would drift the first time
+   * the bar was re-spanned. */
+  it('takes its x from the ends of the shift bar', () => {
+    const segs = shiftSegments(0);
+    const first = segs[0];
+    const last = segs[segs.length - 1];
+    const { left, right } = turnSignalSlots();
+    expect(left.x).toBeCloseTo(first.x + first.w / 2, 6);
+    expect(right.x).toBeCloseTo(last.x + last.w / 2, 6);
+  });
+
+  it('clears the shift bar it sits under', () => {
+    const { left } = turnSignalSlots();
+    expect(left.y - TURN_SIGNAL.slotH / 2).toBeGreaterThan(14 + 11);
+  });
+
+  it('stays clear of the tach numerals below it', () => {
+    const { left } = turnSignalSlots();
+    expect(left.y + TURN_SIGNAL.slotH / 2).toBeLessThan(193 - 20);
+  });
+
+  /* The reason they are a separate list rather than moved slots: a
+   * packed lamp would land on top of them the day it was wired. */
+  it('never shares a place with an overflow slot', () => {
+    const { left, right } = turnSignalSlots();
+    const cap = LAMP_OVERFLOW.perRow * LAMP_OVERFLOW.rows;
+    for (const half of ['left', 'right']) {
+      for (let i = 0; i < cap; i += 1) {
+        const at = lampOverflowSlot(half, i, BAND_Y);
+        for (const t of [left, right]) {
+          const overlapX = Math.abs(at.x - t.x) < (LAMP_OVERFLOW.slotW + TURN_SIGNAL.slotW) / 2;
+          const overlapY = Math.abs(at.y - t.y) < (LAMP_OVERFLOW.slotH + TURN_SIGNAL.slotH) / 2;
+          expect(overlapX && overlapY).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('draws each arrow at its own reserved place', () => {
+    const unmount = mountBand(allOn());
+    const { left, right } = turnSignalSlots();
+    const l = container.querySelector('[data-testid="turn-turn_left"]');
+    const r = container.querySelector('[data-testid="turn-turn_right"]');
+    expect(l.innerHTML).toContain(`translate(${left.x},${left.y})`);
+    expect(r.innerHTML).toContain(`translate(${right.x},${right.y})`);
+    unmount();
+  });
+
+  it('draws nothing when the arrows have no sender', () => {
+    const unmount = mountBand({});
+    expect(container.querySelector('[data-testid="turn-turn_left"]')).toBeNull();
+    expect(container.querySelector('[data-testid="turn-turn_right"]')).toBeNull();
+    unmount();
+  });
+
+  it('keeps the left arrow on the left', () => {
+    const by = Object.fromEntries(TURN_SIGNAL_CATALOGUE.map((l) => [l.id, l]));
+    expect(by.turn_left.half).toBe('left');
+    expect(by.turn_right.half).toBe('right');
+    expect(turnSignalSlots().left.x).toBeLessThan(turnSignalSlots().right.x);
   });
 });

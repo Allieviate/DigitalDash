@@ -347,6 +347,49 @@ export const LAMP_OVERFLOW = {
 export const lampSlotX = (half, i) =>
   (half === 'left' ? LAMP_BAND.leftX0 : LAMP_BAND.rightX0) + i * LAMP_BAND.pitch;
 
+/* Where the turn arrows live: their own reserved pair of places, not
+ * overflow slots.
+ *
+ * They were slot 0 of each overflow half, which put them at x=44 and
+ * x=1476 - the outermost columns, under the check-engine lamp on one
+ * side and six hundred pixels away on the other. The owner's words:
+ * one way over yonder and the other kind of offset. On a real cluster
+ * the turn arrows flank the centre and mirror each other, and the
+ * band's outer corners are the opposite of that.
+ *
+ * Reserved rather than packed, which is the part that matters. If
+ * they stayed in the overflow list and merely moved, the next lamp to
+ * be wired would pack into slot 0 and land on top of them. A fixed
+ * place cannot be taken.
+ *
+ * Derived from the shift bar rather than written as 558 and 1356,
+ * because the owner described the position in terms of the bar - the
+ * last segment on each side. If the bar is ever re-spanned the arrows
+ * follow it, instead of drifting off the end of something they were
+ * measured against once. The two readings of his description agree to
+ * within ten pixels: segment 0 centres at 557.7 and the tach's 1 sits
+ * at 568; segment 13 centres at 1356.3 and the 7 sits at 1352.
+ */
+export const TURN_SIGNAL = {
+  /* Below the bar's 11px body with room to read as its own row, and
+   * measured clear: nothing else occupies these columns between the
+   * bar and the tach numerals at y=193. */
+  y: 56,
+  slotW: 48,
+  slotH: 34,
+  iconSize: 42,
+};
+
+export const turnSignalSlots = () => {
+  const segs = shiftSegments(0);
+  const first = segs[0];
+  const last = segs[segs.length - 1];
+  return {
+    left: { x: first.x + first.w / 2, y: TURN_SIGNAL.y },
+    right: { x: last.x + last.w / 2, y: TURN_SIGNAL.y },
+  };
+};
+
 /* Centre of the i-th overflow slot in a half, counting across each row
  * before moving down - so the first overflow lamp lands under the
  * first main lamp, and a half that gains a fifth fills left to right
