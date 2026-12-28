@@ -1,55 +1,65 @@
 import React from 'react';
-import { 
-  AlertTriangle, 
-  Droplet, 
-  Thermometer, 
-  Fuel, 
-  CircleAlert,
-  ShieldAlert,
-  CircleDot
-} from 'lucide-react';
+import { IsoLampGlyph } from '../../cluster/isoIcons';
 import { useSignalIsAvailable, useVehicleData } from '../../contexts/VehicleDataContext';
 import { useSettingsSelector } from '../../contexts/SettingsContext';
 
-const WARNING_CONFIG = {
+/* The Default Layout's telltales, as ISO 7000 symbols.
+ *
+ * They were lucide icons - generic interface glyphs standing in for
+ * automotive telltales. CHECK ENGINE was a circle with an
+ * exclamation mark, OIL PRESSURE a water droplet, BRAKE a dot in a
+ * circle and ABS a shield.
+ *
+ * The last pair is the #150 complaint wearing different clothes: the
+ * owner reported then that brake and ABS looked the same, and here
+ * they were a circled dot and a shield, neither of which is the
+ * symbol on his car. A driver learns telltales once, from the
+ * handbook and from every other car they have driven, and a cluster
+ * that invents its own vocabulary makes them read the caption
+ * instead of the lamp.
+ *
+ * Track has been ISO since #149. This is the same `icon` key into
+ * the same table, so the two clusters now draw one symbol set.
+ */
+export const WARNING_CONFIG = {
   check_engine: {
-    icon: CircleAlert,
+    icon: 'mil',
     label: 'CHECK ENGINE',
     color: '#EF4444',
     critical: true
   },
   oil_pressure_warning: {
-    icon: Droplet,
+    icon: 'oil',
     label: 'OIL PRESSURE',
     color: '#EF4444',
     critical: true
   },
   high_coolant: {
-    icon: Thermometer,
+    icon: 'temp',
     label: 'TEMP HIGH',
     color: '#EF4444',
     critical: true
   },
   low_fuel: {
-    icon: Fuel,
+    icon: 'fuel',
     label: 'LOW FUEL',
     color: '#F59E0B',
     critical: false
   },
   maintenance: {
-    icon: AlertTriangle,
+    icon: 'service',
     label: 'SERVICE',
     color: '#F59E0B',
     critical: false
   },
   brake_warning: {
-    icon: CircleDot,
+    icon: 'brake',
     label: 'BRAKE',
     color: '#EF4444',
     critical: true
   },
   abs_warning: {
-    icon: ShieldAlert,
+    icon: 'abs',
     label: 'ABS',
     color: '#F59E0B',
     critical: false
@@ -146,7 +156,6 @@ export const WarningLight = ({ type, active, className = '' }) => {
   // the driver has hidden still appears the moment it fires.
   if (!isLampShown(type, active, hiddenByUser)) return null;
 
-  const Icon = config.icon;
   const lit = active && monitored;
 
   // The border stays in the box model even when hidden, just
@@ -178,17 +187,27 @@ export const WarningLight = ({ type, active, className = '' }) => {
       data-monitored={monitored}
       title={monitored ? undefined : `${config.label}: no source wired`}
     >
-      <Icon 
-        size={28} 
-        className={`
-          warning-light
-          ${lit ? (config.critical ? 'critical' : 'active animate-pulse-glow') : ''}
-        `}
-        style={{ 
+      {/* The glow is a box-shadow on a wrapper, not a drop-shadow on
+          the symbol.
+          drop-shadow is a filter: it forces the element onto its own
+          compositing layer and re-rasterises it every frame, and on a
+          Pi driving 1920x720 that is the cost nobody budgets for.
+          box-shadow paints a blurred rectangle and never reads back
+          the element's own alpha, so it is far cheaper and reads the
+          same at arm's length. The two CSS rules that did the same
+          thing through `.warning-light.active` and `.critical` went
+          with it - they were the last filter-class rules left in the
+          frontend. */}
+      <div
+        className={`warning-light ${lit && !config.critical ? 'animate-pulse-glow' : ''}`}
+        style={{
           color: lit ? config.color : '#71717a',
-          filter: lit ? `drop-shadow(0 0 10px ${config.color})` : 'none'
+          borderRadius: '50%',
+          boxShadow: lit ? `0 0 10px 2px ${config.color}55` : 'none',
         }}
-      />
+      >
+        <IsoLampGlyph icon={config.icon} size={28} title={config.label} />
+      </div>
       <span 
         className="text-[10px] uppercase tracking-wider mt-1.5 font-medium font-orbitron"
         style={{ color: lit ? config.color : '#71717a' }}
@@ -228,78 +247,62 @@ export const WarningPanel = ({ className = '' }) => {
 
 // Turn Signal Arrow — thick solid chevron, ALWAYS filled, never hollow
 // Active: bright green with soft glow | Inactive: dim dark green
+/* The Default Layout's turn arrows: ISO 7000 ref 0276, and no blur.
+ *
+ * They were a hand-drawn chevron path with two filters on them. One
+ * was an feGaussianBlur on the arrow itself, applied only while the
+ * lamp was lit - so the filter ran during exactly the thing a turn
+ * signal does, which is blink. The other was a `filter: blur(18px)`
+ * on a bloom div that was always mounted and merely faded, with
+ * `willChange: opacity` holding it on its own compositing layer for
+ * the life of the page whether or not the indicator was on.
+ *
+ * The bloom survives without the blur, because a radial gradient
+ * with soft stops already IS a soft edge - that is why the Track
+ * cluster's glow is `cl-bloom`, a gradient, and was never subject to
+ * the no-blur rule. Blurring a gradient is paying a filter pass to
+ * reproduce what the gradient was already doing.
+ *
+ * The chevron is now the same ISO arrow the Track cluster draws, from
+ * the same table, so the two clusters agree on what a turn signal
+ * looks like.
+ */
 export const TurnArrow = ({ direction, active }) => {
-  const isLeft = direction === 'left';
-  const filterId = `turn-glow-${direction}`;
+  const icon = direction === 'left' ? 'turn_left' : 'turn_right';
 
-  // Active: deep green fill with glow | Inactive: very dark green, still visible
-  const fillColor = active ? '#2D8C4E' : '#152118';
-  const strokeColor = active ? '#3DA864' : '#1e3326';
-
-  // Original arrow shape — with shaft, always solid filled
-  const chevronPath = 'M4 18 L20 4 L20 12 L44 12 L44 24 L20 24 L20 32 Z';
+  // Lit: the ISO green. Dark: still visible, so its place is learnable
+  // before it ever lights.
+  const color = active ? '#3DA864' : '#1e3326';
 
   return (
     <div
       className="relative flex items-center justify-center"
       style={{ width: 80, height: 70 }}
+      data-testid={`turn-arrow-${direction}`}
+      data-active={active ? 'true' : 'false'}
     >
-      {/* Soft bloom glow — always mounted, opacity toggled */}
+      {/* Soft bloom - a gradient, not a blurred one. Always mounted
+          and faded by opacity, which is cheap; what was expensive was
+          the filter that used to sit on top of it. */}
       <div
         style={{
           position: 'absolute',
           inset: -12,
           borderRadius: '50%',
-          background: 'radial-gradient(circle, rgba(45,140,78,0.55) 0%, rgba(45,140,78,0.12) 50%, transparent 75%)',
-          filter: 'blur(18px)',
+          background:
+            'radial-gradient(circle, rgba(45,140,78,0.42) 0%, rgba(45,140,78,0.16) 45%, transparent 72%)',
           opacity: active ? 1 : 0,
           transition: active ? 'opacity 0.02s' : 'opacity 0.12s ease-out',
-          willChange: 'opacity',
           pointerEvents: 'none',
         }}
       />
-
-      <svg
-        width="72"
-        height="52"
-        viewBox="0 0 48 36"
-        style={{
-          transform: isLeft ? 'none' : 'scaleX(-1)',
-          position: 'relative',
-          zIndex: 1,
-        }}
-      >
-        <defs>
-          <filter id={filterId} x="-60%" y="-60%" width="220%" height="220%">
-            <feGaussianBlur in="SourceGraphic" stdDeviation="2.2" result="blur" />
-            <feColorMatrix
-              in="blur"
-              type="matrix"
-              values="0 0 0 0 0.18
-                      0 0 0 0 0.55
-                      0 0 0 0 0.31
-                      0 0 0 0.7 0"
-              result="greenGlow"
-            />
-            <feMerge>
-              <feMergeNode in="greenGlow" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
-        </defs>
-
-        <path
-          d={chevronPath}
-          fill={fillColor}
-          stroke={strokeColor}
-          strokeWidth="1.2"
-          strokeLinejoin="round"
-          filter={active ? `url(#${filterId})` : 'none'}
-        />
-      </svg>
+      <div style={{ color, position: 'relative', zIndex: 1 }}>
+        <IsoLampGlyph icon={icon} size={56} title={`Turn ${direction}`} />
+      </div>
     </div>
   );
 };
+
 
 // Turn Signals Row — always visible, solid filled
 export const TurnSignalsRow = ({ className = '' }) => {

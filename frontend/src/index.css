@@ -202,13 +202,23 @@ img {
   transition: all 0.2s ease;
 }
 
-.warning-light.active {
-  filter: drop-shadow(var(--hmi-accent-glow));
-}
-
+/* No drop-shadow here any more.
+ *
+ * These two rules put a `filter` on every lit telltale, which forces
+ * the element onto its own compositing layer and re-rasterises it
+ * each frame - on a Pi driving 1920x720 that is the cost nobody
+ * budgets for, and it was paid continuously by whichever lamps
+ * happened to be on.
+ *
+ * The glow is a box-shadow on the lamp's wrapper now: it paints a
+ * blurred rectangle without ever reading back the element's own
+ * alpha, and at arm's length it reads the same. These were the last
+ * filter-class rules left in the frontend.
+ *
+ * The critical pulse survives as an animation, which costs nothing
+ * extra - it was only the filter that was expensive. */
 .warning-light.critical {
   animation: pulse-glow 0.5s ease-in-out infinite;
-  filter: drop-shadow(0 0 12px rgba(239, 68, 68, 0.8));
 }
 
 /* No .glass-card here any more.
