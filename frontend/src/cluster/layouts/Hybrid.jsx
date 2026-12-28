@@ -3,11 +3,13 @@ import {
   CRESCENT, SWOOP_Y, crescentCell, crescentNumeral, cellsLit, crescentThickness,
   redlineFromCell, shiftSegments, economyMix, SHIFT, arcPath,
 } from '../geometry';
-import { COLORS, FONT_UI, FONT_NUM, cellColor, vtecLitColor } from '../theme';
+import {
+  COLORS, FONT_UI, FONT_NUM, cellColor, vtecLitColor, SHIFT_COLORS,
+} from '../theme';
 import { vtecIndicatorState, mixHex } from '../markerState';
 import {
   tachMax, tachNumerals, numeralIsRedline, shiftPoints as resolveShiftPoints,
-  shiftTier, shiftFill,
+  shiftTier, shiftFill, shiftCellFill, shiftFlashOpacity,
 } from '../tachScale';
 import {
   Defs, LampBand, EdgeGauges, LowerZone, DataGrid, TripBlock, MediaSlot, SettingsCog,
@@ -150,6 +152,18 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
   const shiftStart = useSettingsSelector((s) => s.shift_start);
   const shiftStage1 = useSettingsSelector((s) => s.shift_stage1);
   const shiftStage2 = useSettingsSelector((s) => s.shift_stage2);
+
+  /* Seventh setting found reaching one cluster only.
+   *
+   * Settings offers a Style choice - "Classic, single orange-red bar"
+   * against "Sequential, green through amber into red" - and only the
+   * Default Layout ever read it. Track tiered its lamps by rpm stage
+   * regardless, which IS the sequential look, while the stored default
+   * is 'classic'. So out of the box the control was both ignored and
+   * contradicted: everyone running the shipping cluster was looking at
+   * sequential lights with Classic selected. */
+  const classicShiftLights =
+    (useSettingsSelector((s) => s.shift_light_style) ?? 'classic') === 'classic';
   const shift = useMemo(
     () => resolveShiftPoints(
       { start: shiftStart, stage1: shiftStage1, stage2: shiftStage2 }, maxRpm),
@@ -176,6 +190,8 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
   const cellColors = useRef([]);
   const shiftEls = useRef([]);
   const shiftColors = useRef([]);
+  const shiftGroupEl = useRef(null);
+  const shiftFlash = useRef(1);
   const speedEl = useRef(null);
   const railEl = useRef(null);
 
@@ -396,12 +412,36 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
       if (!el) continue;
       const pair = Math.min(i, shiftGeom.length - 1 - i);
       const isLit = tier !== 'off' && pair < litPairs;
-      const want = !isLit ? '#1a1a20'
-        : tier === 'green' ? COLORS.green
-          : tier === 'amber' ? COLORS.amber : COLORS.red;
+      const want = shiftCellFill(isLit, tier, classicShiftLights, SHIFT_COLORS);
       if (shiftColors.current[i] !== want) {
         el.setAttribute('fill', want);
         shiftColors.current[i] = want;
+      }
+    }
+
+    /* Flash the bar at the hard redline.
+     *
+     * The Default Layout has done this since it was written and Track
+     * never did, so the one cluster that ships had no hard-cut
+     * warning at all - the lamps simply stopped getting redder.
+     *
+     * Driven off the clock rather than an interval. useSmoothedSignal
+     * calls this every frame by design, so the phase can just be read
+     * from the time; the Default Layout's version runs setState inside
+     * a 70ms setInterval, which re-renders its whole subtree fourteen
+     * times a second to change one opacity. Same 70ms cadence, no
+     * timer, no render.
+     *
+     * Group opacity, not per-cell fill, so it cannot fight the colour
+     * writes above - and so an unlit lamp stays unlit while flashing
+     * instead of being dimmed into looking lit. */
+    const wantFlash = shiftFlashOpacity(
+      performance.now(), ok && rpm >= redlineRpm,
+    );
+    if (shiftFlash.current !== wantFlash) {
+      shiftFlash.current = wantFlash;
+      if (shiftGroupEl.current) {
+        shiftGroupEl.current.setAttribute('opacity', String(wantFlash));
       }
     }
 
@@ -428,7 +468,7 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
     // Depends on the shift points now, so changing them in settings
     // takes effect without a reload. An empty array here would have
     // frozen whatever values were in force when the cluster mounted.
-  }, [maxRpm, redlineRpm, shift, shiftGeom]);
+  }, [maxRpm, redlineRpm, shift, shiftGeom, classicShiftLights]);
 
   const applySpeed = useCallback((mph) => {
     const el = speedEl.current;
@@ -582,7 +622,7 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
           fill={vtecState === 'on' ? vtecLit : COLORS.lampOff}>VTEC</text>
       )}
 
-      <g>
+      <g ref={shiftGroupEl} data-testid="shift-bar">
         {shiftGeom.map((s, i) => (
           <rect key={i} ref={(el) => { shiftEls.current[i] = el; }}
             x={s.x} y={SHIFT.y} width={s.w} height="11" rx="3" fill="#1a1a20" />

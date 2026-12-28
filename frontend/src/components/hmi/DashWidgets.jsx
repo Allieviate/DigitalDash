@@ -1,5 +1,6 @@
 import React, { useState, useEffect, memo } from 'react';
 import { useShiftPoints } from '../../cluster/useShiftPoints';
+import { SHIFT_FLASH_MS, SHIFT_FLASH_DIM } from '../../cluster/tachScale';
 import { useVehicleSignal } from '../../contexts/VehicleDataContext';
 import { useSettingsSelector } from '../../contexts/SettingsContext';
 
@@ -83,9 +84,14 @@ export const ShiftLightsBar = memo(({ className = '' }) => {
       return;
     }
 
+    /* The cadence is shared with Track rather than written twice.
+       Track derives its phase from the clock in the frame it is
+       already painting; this one cannot - it has no animation loop to
+       hang off - so it keeps the timer. Two mechanisms, one pair of
+       numbers, which is the part that would otherwise drift. */
     const interval = setInterval(() => {
-      setFlashState(prev => prev === 1 ? 0.3 : 1);
-    }, 70);
+      setFlashState(prev => (prev === 1 ? SHIFT_FLASH_DIM : 1));
+    }, SHIFT_FLASH_MS);
 
     return () => clearInterval(interval);
   }, [isRedline]);
