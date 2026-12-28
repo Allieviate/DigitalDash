@@ -29,40 +29,16 @@ RemainAfterExit=yes
 EnvironmentFile=-/etc/default/frank-can
 ExecStart=__PROJECT_DIR__/scripts/can_up.sh
 
-# This unit runs as root and ExecStart points into a user-owned
-# checkout, so anyone who can write to that checkout could run code as
-# root. It cannot simply drop to a normal user: bringing a CAN
-# interface up is `ip link set can0 up type can ...`, which needs
-# CAP_NET_ADMIN. So it keeps that one capability and loses the rest.
-#
-# WHAT IS NOT HERE, AND WHY. The first version of this also carried
-# ProtectSystem=strict, ProtectHome=read-only, PrivateTmp,
-# ProtectKernelModules, ProtectControlGroups, RestrictSUIDSGID,
-# RestrictRealtime and LockPersonality. It failed on the owner's Pi
-# immediately:
-#
-#   can_up.sh[57951]: /bin/bash: .../scripts/can_up.sh: Permission denied
-#   frank-can.service: Main process exited, status=126/n/a
-#
-# 126 is "found but could not be executed". The script is 100755 in
-# git and nothing touched its mode, so it was one of the filesystem
-# protections - can_up.sh lives under /home, and both ProtectSystem=
-# strict and ProtectHome=read-only reach it. Which of the two is
-# unconfirmed, and guessing on a car's only CAN link is how the bus
-# stays down with the dash reporting no ECU.
-#
-# So only the capability directives remain. They are the ones that
-# actually answer the audit finding - they take away root's other
-# powers - and none of them touch the filesystem, so none of them can
-# produce this failure. The filesystem set can come back once it has
-# been bisected somewhere that is not the car.
-NoNewPrivileges=yes
-CapabilityBoundingSet=CAP_NET_ADMIN
-AmbientCapabilities=CAP_NET_ADMIN
+# Ignore failure on stop: if the interface is already gone there is
+# nothing to bring down, and that should not mark the unit failed.
+ExecStop=-/bin/sh -c 'ip link set "${CAN_INTERFACE:-can0}" down'
 
-# Still to do: give it `User=` a real account with the ambient
-# capability, which drops UID 0 entirely. That needs setup_pi.sh to
-# template a second value, and getting it wrong leaves the bus down.
+# No Restart= here on purpose. Restart= has awkward semantics with
+# Type=oneshot, and it is not needed: can_up.sh already waits up to
+# CAN_WAIT_SECONDS for the interface to appear, which covers a slow
+# mcp2515 SPI probe. A failure after that is a real fault - a missing
+# HAT, or overlays that did not load - and should stay visible in
+# `systemctl status frank-can` rather than looping.
 
 [Install]
 WantedBy=multi-user.target
