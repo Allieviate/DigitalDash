@@ -29,6 +29,35 @@ RemainAfterExit=yes
 EnvironmentFile=-/etc/default/frank-can
 ExecStart=__PROJECT_DIR__/scripts/can_up.sh
 
+# This unit runs as root and ExecStart points into a user-owned
+# checkout, so anyone who can write to that checkout could run code as
+# root. It cannot simply drop to a normal user: bringing a CAN
+# interface up is `ip link set can0 up type can ...`, which needs
+# CAP_NET_ADMIN.
+#
+# So it keeps the one capability it actually needs and loses every
+# other power root has. can_up.sh was read line by line first - it
+# waits on /sys/class/net, reads `ip link show`, and runs exactly one
+# `ip link set ... up`. No modprobe, no writes outside sysfs. Nothing
+# below takes away anything it uses.
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_NET_ADMIN
+AmbientCapabilities=CAP_NET_ADMIN
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+
+# Still to do, and deliberately not done in the same change: give it
+# `User=` a real account with the ambient capability, which drops UID
+# 0 entirely. That needs setup_pi.sh to template a second value, and
+# getting it wrong leaves the bus down with the dash reporting no ECU
+# - worth doing on its own, with the owner at the Pi.
+
 # Ignore failure on stop: if the interface is already gone there is
 # nothing to bring down, and that should not mark the unit failed.
 ExecStop=-/bin/sh -c 'ip link set "${CAN_INTERFACE:-can0}" down'
