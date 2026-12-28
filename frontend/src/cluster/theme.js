@@ -96,3 +96,19 @@ export const SEVERITY = {
   active: COLORS.green,   // green/blue: a system you chose is running
   info: '#4aa3ff',
 };
+
+/* How far down a telltale is drawn when nothing is watching it.
+ *
+ * A dark telltale is a claim: "checked, and fine". For a lamp with no
+ * source wired that claim is false, so it is drawn faint instead and
+ * reads as absent rather than as reassurance.
+ *
+ * Named here rather than written into each cluster, because the two
+ * clusters drawing the same idea at two different opacities is how
+ * this project's recurring bug gets started. The Default Layout had
+ * it first; Track adopted it, and they now share the number.
+ *
+ * It is deliberately NOT a severity or a colour. The lamp keeps its
+ * own lens colour either way - what changes is only how present it
+ * looks. */
+export const UNMONITORED_OPACITY = 0.35;

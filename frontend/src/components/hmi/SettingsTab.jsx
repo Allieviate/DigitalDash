@@ -71,9 +71,19 @@ const GAUGE_TOGGLES = [
  * nobody, because there was no screen to put it on. This is that
  * screen.
  *
- * OIL PRESSURE, TEMP HIGH and BRAKE are deliberately absent. They
- * cannot be hidden on either cluster, and a greyed-out switch for
- * them would imply the rule is a preference rather than a fixed one.
+ * The lamps that cannot be hidden are deliberately absent rather
+ * than greyed out: a disabled switch implies the rule is a preference
+ * someone could change, and it is not.
+ *
+ * On both clusters that is OIL PRESSURE, TEMP HIGH and BRAKE. Track
+ * adds CHARGING and AIRBAG - the owner's call on 2026-12-28, after
+ * they turned out to be hideable by the catalogue and absent from the
+ * setting, so nothing could hide them and no screen said why.
+ *
+ * "Cannot be hidden" means the slot keeps its place and stays dark
+ * until something fires. It does NOT mean the lamp is lit all the
+ * time, which is how the phrase was first read aloud and is nonsense
+ * - a telltale that never goes out tells you nothing.
  *
  * The two clusters do not carry the same set, so `where` says which
  * one a toggle reaches. Track has no low-fuel and no service lamp at
@@ -346,8 +356,9 @@ export const VehicleParamsTab = () => {
         <div style={{ fontFamily: 'Helvetica Neue, sans-serif', fontSize: 11, color: 'rgba(255,255,255,0.35)', marginBottom: 20, lineHeight: 1.5 }}>
           Switching one off keeps it out of the band while all is well. It
           still lights the moment it actually fires, so this tidies the
-          cluster rather than silencing anything. Oil pressure, temperature
-          and brake are not listed because they cannot be hidden.
+          cluster rather than silencing anything. Oil pressure, temperature,
+          brake, charging and airbag are not listed: those always keep their
+          place, dark until there is something to say.
         </div>
 
         {LAMP_TOGGLES.map(({ key, label, where }) => {
