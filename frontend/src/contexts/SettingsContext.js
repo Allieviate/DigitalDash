@@ -179,6 +179,20 @@ export const DEFAULT_SETTINGS = {
   // 'sequential' - green through amber into red across the seven lamps
   shift_light_style: 'classic',
 
+  // How far the speedometer dial counts, in mph.
+  //
+  // Canonical, like everything else stored here, because the ECU
+  // broadcasts speed_mph. Storing it in display units would mean the
+  // dial rescaling itself when someone switched to km/h: the setting
+  // would read 160 and mean 160km/h, which is 99mph.
+  //
+  // The factory dial stopped at 130 behind a 98hp A20. There is a
+  // K24A2 in the car now, and a dial that stops short of what the car
+  // can do reads as a governor. 160 is also what the TSX used, which
+  // is the factory cluster for this engine. See cluster/speedoScale.js
+  // for how a stored figure becomes numerals.
+  speedo_max: 160,
+
   // Which info gauges are drawn at all. This is your choice and is
   // separate from whether the signal exists: a gauge switched off here
   // is gone, while one left on with nothing behind it renders dimmed

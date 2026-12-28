@@ -16,6 +16,8 @@ import {
 import { clusterById, DEFAULT_CLUSTER_ID } from '../../cluster/registry';
 import { COLORS } from '../../cluster/theme';
 import { LAMP_CONSEQUENCE } from './WarningPanel';
+import { speedoScale, SPEEDO_MAX_OPTIONS, SPEEDO_MAX_DEFAULT } from '../../cluster/speedoScale';
+import { useUnit } from '../../lib/useUnit';
 
 const SHIFT_LIGHT_STYLES = [
   { id: 'classic', label: 'Classic', hint: 'Single orange-red bar' },
@@ -132,7 +134,20 @@ export const VehicleParamsTab = () => {
   const milBorders = settings.mil_borders ?? false;
   const gaugeVisibility = settings.gauge_visibility ?? {};
 
+  /* The dial the current choice produces, in the unit the dash is
+     actually showing. In mph the numerals are the setting; in km/h
+     they are a round number above the conversion, so the screen says
+     which rather than letting the owner find out by looking at the
+     cluster. */
+  const speedoMax = settings.speedo_max ?? SPEEDO_MAX_DEFAULT;
+  const speedUnit = useUnit('speed');
+  const speedoDial = speedoScale(speedoMax, speedUnit);
+  const speedoHint = speedUnit === 'kph'
+    ? `Shown in km/h, the dial counts to ${speedoDial.max} in ${speedoDial.step}s — the nearest round scale at or above ${speedoMax} mph.`
+    : `Numerals every ${speedoDial.step}. The factory dial stopped at 130, behind the original A20.`;
+
   const setShiftStyle = (val) => updateSetting('shift_light_style', val);
+  const setSpeedoMax = (val) => updateSetting('speedo_max', val);
   const setTachMax = (val) => updateSetting('tach_max_rpm', val);
   const setRedline = (val) => updateSetting('redline_start', val);
   const setShiftStart = (val) => updateSetting('shift_start', val);
@@ -179,6 +194,57 @@ export const VehicleParamsTab = () => {
           onChange={setRedline} color="#DC2626"
           hint={`The red band runs from here to ${maxRpm / 1000}, and the numerals from here up draw red.`}
         />
+      </div>
+
+      {/* ── Speedometer ── */}
+      <div style={{ background: '#18181b', border: '1px solid rgba(255,255,255,0.07)', borderRadius: 10, padding: '24px' }}>
+        <h3 style={{ fontFamily: 'Orbitron, sans-serif', fontSize: 16, color: '#fff', marginBottom: 8, letterSpacing: '0.1em' }}>
+          SPEEDOMETER
+        </h3>
+        <div style={{ fontFamily: 'Helvetica Neue, sans-serif', fontSize: 11, color: 'rgba(255,255,255,0.35)', marginBottom: 18, lineHeight: 1.5 }}>
+          Default Layout only — Track shows speed as a readout, with no
+          dial to scale.
+        </div>
+
+        <div style={{ fontFamily: 'Helvetica Neue, sans-serif', fontSize: 10, letterSpacing: '0.2em', textTransform: 'uppercase', color: 'rgba(255,255,255,0.5)', marginBottom: 10 }}>
+          Dial counts to
+        </div>
+        <div style={{ display: 'flex', gap: 8 }}>
+          {SPEEDO_MAX_OPTIONS.map((mph) => {
+            const isActive = speedoMax === mph;
+            return (
+              <button
+                key={mph}
+                onClick={() => setSpeedoMax(mph)}
+                data-testid={`speedo-max-${mph}`}
+                aria-label={`Speedometer dial counts to ${mph} mph`}
+                style={{
+                  flex: 1,
+                  padding: '12px 0',
+                  borderRadius: 8,
+                  cursor: 'pointer',
+                  fontFamily: 'Orbitron, sans-serif',
+                  fontSize: 14,
+                  color: isActive ? '#fff' : 'rgba(255,255,255,0.7)',
+                  background: isActive ? 'rgba(204,0,0,0.12)' : 'rgba(255,255,255,0.03)',
+                  border: isActive ? '1px solid rgba(204,0,0,0.55)' : '1px solid rgba(255,255,255,0.08)',
+                  transition: 'all 0.18s ease',
+                }}
+              >
+                {mph}
+              </button>
+            );
+          })}
+        </div>
+        {/* What the dial will actually read, which in km/h is not the
+            stored figure. Saying 160 while drawing a 270 dial is the
+            same class of lie as a control that does nothing. */}
+        <div
+          style={{ fontFamily: 'Helvetica Neue, sans-serif', fontSize: 11, color: 'rgba(255,255,255,0.35)', marginTop: 12, lineHeight: 1.5 }}
+          data-testid="speedo-max-hint"
+        >
+          {speedoHint}
+        </div>
       </div>
 
       {/* ── Shift Lights, which do not read the redline ── */}

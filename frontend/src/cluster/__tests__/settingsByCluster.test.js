@@ -112,6 +112,12 @@ const DEFAULT_LAYOUT = path.join(SRC, 'components', 'hmi', 'Dashboard.jsx');
 const ALLOWED_DIFFERENCES = {
   readout_count: 'track',
   readout_slots: 'track',
+  /* Track draws speed as a digital readout, not a dial. "How far the
+     dial counts" has nothing to scale there, so this is a real
+     one-sided setting rather than the #137 shape - and the settings
+     screen says Default Layout only beside it, which is the honest
+     version of a control that cannot act where you are standing. */
+  speedo_max: 'default',
   auto_dim: 'neither',
 };
 
