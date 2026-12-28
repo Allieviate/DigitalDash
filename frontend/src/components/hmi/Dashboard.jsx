@@ -11,6 +11,9 @@ import { GaugePod } from './Retro89Cluster';
 import { ShiftLightsBar, DigitalSpeed, GearDisplay } from './DashWidgets';
 import { WarningLight, TurnArrow, CriticalWarningBanner } from './WarningPanel';
 import { dimStyle } from '../../lib/brightness';
+import { unitLabel } from '../../lib/units';
+import { useUnit } from '../../lib/useUnit';
+import { speedoScale } from '../../cluster/speedoScale';
 import { FuelGauge, CoolantGauge, BatteryGauge, OilPressureGauge } from './InfoGauges';
 import EditableWidget from './EditableWidget';
 import EditModeLegend from './EditModeLegend';
@@ -215,6 +218,13 @@ const BG_GRADIENT =
    * whole reason #134 moved the dim off <html> in the first place. */
   const dim = dimStyle(useSettingsSelector((st) => st.brightness)) || {};
 
+  /* The speedometer's scale, from the stored mph setting and whichever
+     unit the dash is showing. See cluster/speedoScale.js for why the
+     km/h dial counts to a round number rather than to 257.5. */
+  const speedo = speedoScale(
+    useSettingsSelector((st) => st.speedo_max), useUnit('speed'),
+  );
+
   // Shorthand for editable props
   const ep = (id, label) => ({
     id, label, editing: editMode, transform: getWidgetTransform(id),
@@ -331,7 +341,20 @@ const BG_GRADIENT =
           {/* Speedometer (PNG background + SVG overlay) */}
           <EditableWidget {...ep('speedometer', 'Speedometer')}>
             <div style={{ width: 420, height: 420 }}>
-              <GaugePod id="speedo" value={signals.speed_mph} live={speedLive} max={160} ticks={[0, 20, 40, 60, 80, 100, 120, 140, 160]} unit="mph" />
+              {/* Scale, numerals, value and label all come from the
+                  one call, so they cannot disagree. Before this the
+                  dial was hardcoded to 160, ticks every 20, labelled
+                  mph - so switching the dash to km/h left the
+                  speedometer reading mph under an mph label while
+                  every other gauge changed. */}
+              <GaugePod
+                id="speedo"
+                value={speedo.toDial(signals.speed_mph)}
+                live={speedLive}
+                max={speedo.max}
+                ticks={speedo.ticks}
+                unit={unitLabel('speed', speedo.unit).toLowerCase()}
+              />
             </div>
           </EditableWidget>
 

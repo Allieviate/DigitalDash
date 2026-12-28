@@ -1,8 +1,10 @@
 import React, { useState, useEffect, memo } from 'react';
 import { useShiftPoints } from '../../cluster/useShiftPoints';
 import { SHIFT_FLASH_MS, SHIFT_FLASH_DIM } from '../../cluster/tachScale';
-import { useVehicleSignal } from '../../contexts/VehicleDataContext';
+import { useVehicleSignal, useSignalIsAvailable } from '../../contexts/VehicleDataContext';
 import { useSettingsSelector } from '../../contexts/SettingsContext';
+import { formatValue, unitLabel } from '../../lib/units';
+import { useUnit } from '../../lib/useUnit';
 
 // Each widget subscribes only to the signal it draws.
 //
@@ -147,21 +149,50 @@ export const ShiftLightsBar = memo(({ className = '' }) => {
 });
 ShiftLightsBar.displayName = 'ShiftLightsBar';
 
-// Digital Speed display - Orbitron font
+/* Digital Speed display - Orbitron font
+ *
+ * Two things were wrong here and both were visible on the bench.
+ *
+ * The label was the literal string MPH and the number was raw
+ * speed_mph, so switching the dash to km/h changed every other gauge
+ * and left this one reading miles per hour under an MPH label. The
+ * unit picker was telling the truth everywhere except the largest
+ * number on the screen.
+ *
+ * And it had no availability guard at all. With the source stale -
+ * frames that arrived once and stopped, or a CAN interface that
+ * never came up, which is this car's state today - it showed the
+ * signal store's default of 0. A zero is a reading: it says the car
+ * is stationary, which is a claim nobody is in a position to make.
+ * It shows a dash now.
+ *
+ * This comment first claimed the readout rendered "NaN" at 72px,
+ * reasoning by analogy from the background bug in #189. It does not:
+ * that bug read `signals.speed`, a key that does not exist, while
+ * this reads speed_mph, which the store defaults to 0. The test
+ * written to prove the NaN failed, which is how the claim got
+ * corrected rather than shipped. */
 export const DigitalSpeed = memo(({ className = '' }) => {
   const speedRaw = useVehicleSignal('speed_mph');
-  const speed = Math.round(speedRaw);
+  const live = useSignalIsAvailable('speed_mph');
+  const unit = useUnit('speed');
+
+  // formatValue returns null for a missing reading rather than a
+  // placeholder, so the caller chooses - and here the choice is the
+  // same dash the cluster uses.
+  const shown = formatValue('speed', speedRaw, unit);
 
   return (
     <div className={`flex flex-col items-center ${className}`} data-testid="digital-speed">
       <div
         className="font-orbitron font-medium text-white tracking-tight leading-none"
         style={{ fontSize: '72px' }}
+        data-live={live ? 'true' : 'false'}
       >
-        {speed}
+        {live && shown !== null ? shown : '--'}
       </div>
       <div className="font-orbitron text-white/70 text-xl tracking-widest -mt-1">
-        MPH
+        {unitLabel('speed', unit)}
       </div>
     </div>
   );
