@@ -600,10 +600,29 @@ const MARKER_PALETTE = {
  * through one function. Passing both separately is how they would
  * eventually disagree.
  */
+/* Which of the two edge gauges is drawn.
+ *
+ * `gauge_visibility` was read by InfoGauges alone - the Default
+ * Layout - while the settings screen offered Coolant / Battery / Fuel
+ * / Oil pressure under the words "Switch a gauge off and it is gone".
+ * Coolant and fuel ARE on this cluster, as the edge gauges, so
+ * switching one off and watching it stay put is a control that lies,
+ * on the cluster that actually ships. That is the #137 shape again,
+ * and it was left alone deliberately until the Default Layout became
+ * the work.
+ *
+ * Battery and oil pressure have no gauge here at all: battery is the
+ * charging telltale and oil pressure is one of the middle readouts,
+ * which the driver now picks for themselves. Those two toggles still
+ * mean something only on the Default Layout, and the settings screen
+ * says so rather than leaving it to be discovered.
+ */
 export const EdgeGauges = ({
   coolantC, coolantAvailable = true, fuelFrac, fuelAvailable = true,
   fillerSide = 'left',
 }) => {
+  const showCoolant = useSettingsSelector((st) => st.gauge_visibility?.coolant !== false);
+  const showFuel = useSettingsSelector((st) => st.gauge_visibility?.fuel !== false);
   const coolantFrac = coolantGaugeFrac(coolantC, coolantAvailable);
 
   const render = (which, frac) => {
@@ -657,7 +676,12 @@ export const EdgeGauges = ({
       </g>
     );
   };
-  return <g>{[render('left', coolantFrac), render('right', fuelFrac)]}</g>;
+  return (
+    <g>
+      {showCoolant && render('left', coolantFrac)}
+      {showFuel && render('right', fuelFrac)}
+    </g>
+  );
 };
 
 /* ---------------------------------------------------------------- */

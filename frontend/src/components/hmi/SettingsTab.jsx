@@ -21,21 +21,42 @@ const SHIFT_LIGHT_STYLES = [
   { id: 'sequential', label: 'Sequential', hint: 'Green through amber into red' },
 ];
 
-// The four info gauges, and which of them the car cannot feed yet.
-// Fuel and oil pressure need senders wired into KPro analog inputs;
-// nothing in the Hondata broadcast carries either.
+/* The four info gauges, what can feed them, and where each one is
+ * actually drawn.
+ *
+ * The last part was missing and it made two of these toggles silent.
+ * Every one of them claimed "switch a gauge off and it is gone", but
+ * `gauge_visibility` was read only by the Default Layout - so on
+ * Track, the cluster that ships, coolant and fuel carried on as if
+ * nothing had happened. That is fixed: the edge gauges honour the
+ * setting now.
+ *
+ * Battery and oil pressure are a different case and cannot be fixed
+ * the same way, because Track has no such gauge to hide. Battery is a
+ * telltale there, and oil pressure is one of the middle readouts,
+ * which the driver already chooses for themselves. Saying so is
+ * better than a switch that works on one cluster and does nothing on
+ * the other with no way to tell which you are on.
+ */
 const GAUGE_TOGGLES = [
   { key: 'coolant', label: 'Coolant temperature' },
-  { key: 'battery', label: 'Battery voltage' },
+  {
+    key: 'battery',
+    label: 'Battery voltage',
+    note: 'Default Layout only. Track shows this as a telltale, not a gauge.',
+  },
   {
     key: 'fuel',
     label: 'Fuel level',
-    note: 'No source until a sender is wired to a KPro analog input.',
+    note: 'No source until a sender is wired to a KPro analog input. '
+      + 'Track has no separate low-fuel lamp, so hiding this gauge removes '
+      + 'the low-fuel warning with it.',
   },
   {
     key: 'oil_pressure',
     label: 'Oil pressure',
-    note: 'No source until a sender is wired to a KPro analog input.',
+    note: 'No source until a sender is wired to a KPro analog input. '
+      + 'Default Layout only - on Track, oil pressure is one of the middle readouts.',
   },
 ];
 
@@ -245,7 +266,8 @@ const VehicleParamsTab = () => {
         <div style={{ fontFamily: 'Helvetica Neue, sans-serif', fontSize: 11, color: 'rgba(255,255,255,0.35)', marginBottom: 20, lineHeight: 1.5 }}>
           Switch a gauge off and it is gone. Leave one on with nothing
           feeding it and it sits dimmed showing dashes, then comes alive
-          on its own once the signal arrives.
+          on its own once the signal arrives. Where a gauge only exists
+          on one cluster, it says so.
         </div>
 
         {GAUGE_TOGGLES.map(({ key, label, note }) => (
