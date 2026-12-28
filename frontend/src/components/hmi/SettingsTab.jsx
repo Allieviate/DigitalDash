@@ -141,6 +141,7 @@ export const VehicleParamsTab = () => {
      which rather than letting the owner find out by looking at the
      cluster. */
   const gearCount = settings.gear_count ?? GEAR_COUNT_DEFAULT;
+  const demoNotifications = settings.demo_notifications === true;
   const speedoMax = settings.speedo_max ?? SPEEDO_MAX_DEFAULT;
   const speedUnit = useUnit('speed');
   const speedoDial = speedoScale(speedoMax, speedUnit);
@@ -151,6 +152,7 @@ export const VehicleParamsTab = () => {
   const setShiftStyle = (val) => updateSetting('shift_light_style', val);
   const setSpeedoMax = (val) => updateSetting('speedo_max', val);
   const setGearCount = (val) => updateSetting('gear_count', val);
+  const setDemoNotifications = (val) => updateSetting('demo_notifications', val);
   const setTachMax = (val) => updateSetting('tach_max_rpm', val);
   const setRedline = (val) => updateSetting('redline_start', val);
   const setShiftStart = (val) => updateSetting('shift_start', val);
@@ -197,6 +199,43 @@ export const VehicleParamsTab = () => {
           onChange={setRedline} color="#DC2626"
           hint={`The red band runs from here to ${maxRpm / 1000}, and the numerals from here up draw red.`}
         />
+      </div>
+
+      {/* ── Notifications ── */}
+      <div style={{ background: '#18181b', border: '1px solid rgba(255,255,255,0.07)', borderRadius: 10, padding: '24px' }}>
+        <h3 style={{ fontFamily: 'Orbitron, sans-serif', fontSize: 16, color: '#fff', marginBottom: 8, letterSpacing: '0.1em' }}>
+          NOTIFICATIONS
+        </h3>
+        <div style={{ fontFamily: 'Helvetica Neue, sans-serif', fontSize: 11, color: 'rgba(255,255,255,0.35)', marginBottom: 18, lineHeight: 1.5 }}>
+          Track only, for now.
+        </div>
+
+        <label style={{ display: 'flex', alignItems: 'flex-start', gap: 12, cursor: 'pointer' }}>
+          <input
+            type="checkbox"
+            checked={demoNotifications}
+            onChange={(e) => setDemoNotifications(e.target.checked)}
+            data-testid="demo-notifications-toggle"
+            aria-label="Simulated door and belt notifications"
+            style={{ marginTop: 3, width: 16, height: 16, accentColor: '#CC0000', cursor: 'pointer' }}
+          />
+          <span>
+            <span style={{ fontFamily: 'Helvetica Neue, sans-serif', fontSize: 13, color: '#fff' }}>
+              Simulated door and belt notices
+            </span>
+            {/* Spelled out rather than softened. The honesty rule has
+                no exception for a feature someone wants to look at. */}
+            <span
+              style={{ display: 'block', fontFamily: 'Helvetica Neue, sans-serif', fontSize: 11, color: 'rgba(255,255,255,0.35)', marginTop: 4, lineHeight: 1.5 }}
+              data-testid="demo-notifications-caveat"
+            >
+              Invented. FRAN has no door, hood, trunk or belt switch
+              wired to anything the dash can read, so these are made
+              up and each one is marked SIMULATED on screen. For
+              seeing how the slot behaves — not for driving on.
+            </span>
+          </span>
+        </label>
       </div>
 
       {/* ── Transmission ── */}

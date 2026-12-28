@@ -1,0 +1,101 @@
+/**
+ * Door ajar, belt unfastened, hood up - the things a cluster says
+ * rather than gauges.
+ *
+ * ## This is a simulation, and that is the whole problem with it
+ *
+ * FRAN has no door switches wired to anything FRANK can read. KPro
+ * broadcasts rpm, speed, gear, battery, coolant, intake air, MAP,
+ * throttle and the check-engine bit, and nothing else - there is no
+ * door, hood, trunk or belt anywhere in that set.
+ *
+ * So every notification this produces is invented. That is in direct
+ * tension with the rule the rest of the dash is built on: a gauge
+ * reading a default is worse than one reading nothing, and a warning
+ * nobody can substantiate is the strongest form of that mistake. A
+ * driver who sees DOOR AJAR pulls over and checks their doors.
+ *
+ * Three things keep it honest:
+ *
+ * 1. The setting is OFF by default and named for what it is.
+ * 2. Every notification carries a quiet SIMULATED tag. It costs a
+ *    little of the look, and the look is the point of the feature -
+ *    so this is the judgement call in here and the one most worth
+ *    arguing with. Shipping an unmarked fabricated warning is the one
+ *    thing this project has consistently refused to do.
+ * 3. When real switches exist, they feed this same slot and the
+ *    simulated source goes away rather than sitting alongside it.
+ *
+ * ## Why the timing is random
+ *
+ * Asked for directly: "not like every single 10 minutes or anything
+ * like that. It can queue randomly." A fixed cadence reads as a
+ * demo loop; an irregular one reads like something happening.
+ */
+
+/* What the slot can say. Kept as data rather than strings in the
+   component so the catalogue is one list to extend when real
+   switches arrive - each entry is already shaped like something a
+   signal could fill in. */
+export const NOTIFICATIONS = [
+  { id: 'door_fl', text: 'DRIVER DOOR OPEN', tone: 'warn' },
+  { id: 'door_fr', text: 'PASSENGER DOOR OPEN', tone: 'warn' },
+  { id: 'door_rl', text: 'REAR LEFT DOOR OPEN', tone: 'warn' },
+  { id: 'door_rr', text: 'REAR RIGHT DOOR OPEN', tone: 'warn' },
+  { id: 'hood', text: 'HOOD OPEN', tone: 'warn' },
+  { id: 'trunk', text: 'TRUNK OPEN', tone: 'warn' },
+  { id: 'belt', text: 'FASTEN SEAT BELT', tone: 'alert' },
+];
+
+/** How long one notification stays up. */
+export const SHOW_MS = 6000;
+
+/* The window a gap is drawn from. Twenty seconds is short enough
+   that someone evaluating the look does not sit waiting; seventy is
+   long enough that it does not feel like a carousel. */
+export const GAP_MIN_MS = 20000;
+export const GAP_MAX_MS = 70000;
+
+/**
+ * How long to wait before the next one.
+ *
+ * Takes its randomness as an argument rather than calling Math.random
+ * itself, so a test can pin the sequence instead of sampling it and
+ * hoping. `random` is expected in [0, 1).
+ */
+export function nextGapMs(random) {
+  const r = Number.isFinite(random) ? Math.min(Math.max(random, 0), 1) : 0.5;
+  return Math.round(GAP_MIN_MS + r * (GAP_MAX_MS - GAP_MIN_MS));
+}
+
+/**
+ * Which notification comes up next.
+ *
+ * Avoids repeating the one just shown. Two of the same in a row reads
+ * as the dash being stuck rather than as two events, and with seven
+ * entries a naive pick repeats about one time in seven.
+ */
+export function pickNotification(random, lastId = null) {
+  const pool = NOTIFICATIONS.filter((n) => n.id !== lastId);
+  const r = Number.isFinite(random) ? Math.min(Math.max(random, 0), 0.999999) : 0;
+  return pool[Math.floor(r * pool.length)] || NOTIFICATIONS[0];
+}
+
+/**
+ * The scrim behind a notification, as gradient stops.
+ *
+ * Darkens the middle of the lower zone and fades to nothing at the
+ * edges, so the readouts either side stay where they are rather than
+ * the whole band going flat. Not a blur: the Pi's V3D GPU is poor at
+ * filters and backdrop-filter is the worst of them, which the
+ * stylesheet already says and this follows.
+ *
+ * The owner described wanting it to "kind of blur it out, show the
+ * notification, and then when it goes away it returns back to the way
+ * it was" - this is that, done with opacity.
+ */
+export const SCRIM_STOPS = [
+  { offset: 0, opacity: 0.92 },
+  { offset: 0.55, opacity: 0.82 },
+  { offset: 1, opacity: 0 },
+];

@@ -179,6 +179,15 @@ export const DEFAULT_SETTINGS = {
   // 'sequential' - green through amber into red across the seven lamps
   shift_light_style: 'classic',
 
+  // Invented door, hood, trunk and belt notifications, for looking at
+  // the slot before there is anything real to put in it.
+  //
+  // OFF, and this default is not a matter of taste. Nothing in KPro's
+  // broadcast carries a door, hood, trunk or belt state, so every one
+  // of these is fabricated - and a driver who sees DOOR AJAR pulls
+  // over and checks their doors. See cluster/notifications.js.
+  demo_notifications: false,
+
   // How many forward gears the transmission has.
   //
   // Asked for directly - "some people might do six, some people might
