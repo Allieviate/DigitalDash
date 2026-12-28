@@ -118,6 +118,13 @@ const ALLOWED_DIFFERENCES = {
      screen says Default Layout only beside it, which is the honest
      version of a control that cannot act where you are standing. */
   speedo_max: 'default',
+  /* The notification slot is laid over Track's lower zone, which the
+     Default Layout does not have - its centre is being rebuilt as the
+     '89 cluster, and the slot goes in there as part of that rather
+     than being bolted onto a layout about to change underneath it.
+     Revisit when the rebuild lands; this is a deferral, not a
+     permanent asymmetry. */
+  demo_notifications: 'track',
   auto_dim: 'neither',
 };
 

@@ -13,6 +13,7 @@ import {
 } from '../tachScale';
 import {
   Defs, LampBand, EdgeGauges, LowerZone, DataGrid, TripBlock, MediaSlot, SettingsCog,
+  NotificationSlot,
   AndroidAutoButton,
 } from '../chrome';
 import { useSmoothedSignal } from '../useSmoothedSignal';
@@ -23,6 +24,7 @@ import { useSettingsSelector } from '../../contexts/SettingsContext';
 import { gearSlots, GEAR_COUNT_DEFAULT } from '../gearStack';
 import { dimStyle } from '../../lib/brightness';
 import { useNavigation } from '../useNavigation';
+import { useSimulatedNotifications } from '../useSimulatedNotifications';
 import { useMedia } from '../useMedia';
 import { useScreenHandoff } from '../useScreenHandoff';
 import { takeScreen } from '../takeScreen';
@@ -244,6 +246,11 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
   const lampStates = useLampStates();
   const odoMiles = useOdometer();
   const nav = useNavigation();
+
+  /* Invented until there are real switches. Off unless the owner
+     turns it on - see cluster/notifications.js for why that default
+     is not negotiable. */
+  const notice = useSimulatedNotifications();
   const media = useMedia();
   const handoff = useScreenHandoff();
 
@@ -701,6 +708,12 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
             ? `${Math.floor(convert('distance', odoMiles, distanceUnit)).toLocaleString()} ${distanceUnit}`
             : null}
         />
+
+        {/* Last in the zone, so it draws over the media slot, the
+            clock, the readouts and the trip block - all of which it
+            is deliberately covering. The band returns exactly as it
+            was when the notice clears, which is what was asked for. */}
+        <NotificationSlot note={notice} />
       </LowerZone>
       </g>
     </svg>

@@ -1,5 +1,6 @@
 import React, { useLayoutEffect, useMemo, useRef } from 'react';
 import { COLORS, FONT_UI, FONT_NUM, SEVERITY, UNMONITORED_OPACITY } from './theme';
+import { SCRIM_STOPS } from './notifications';
 import { useSettingsSelector } from '../contexts/SettingsContext';
 import { useSourceStatus } from '../contexts/VehicleDataContext';
 import {
@@ -44,6 +45,19 @@ export const Defs = () => (
     <mask id="cl-mirrormask" maskUnits="userSpaceOnUse" x="0" y="342" width="1920" height="150">
       <rect x="0" y="342" width="1920" height="150" fill="url(#cl-mirror)" />
     </mask>
+    {/* The notification scrim. Darkest in the middle, gone at the
+        edges, so a notice dims the band it sits in without flattening
+        the readouts either side - and the zone comes back exactly as
+        it was when the notice clears. Stops come from
+        notifications.js so the component and the gradient cannot
+        disagree about the shape of it. */}
+    <radialGradient id="cl-noticescrim" gradientUnits="userSpaceOnUse"
+      cx="960" cy="578" r="760" gradientTransform="translate(0 414) scale(1 0.28)">
+      {SCRIM_STOPS.map((stop) => (
+        <stop key={stop.offset} offset={stop.offset}
+          stopColor={COLORS.bg} stopOpacity={stop.opacity} />
+      ))}
+    </radialGradient>
     <pattern id="cl-dots" width="7" height="7" patternUnits="userSpaceOnUse">
       <circle cx="1.6" cy="1.6" r="0.9" fill="#141a2e" />
     </pattern>
@@ -766,7 +780,7 @@ export const EdgeGauges = ({
 const DASH = '- - - -';
 
 export const TripBlock = ({ cx, cy, w = 300, range, avg, odo }) => (
-  <g>
+  <g data-testid="trip-block">
     {[['Range', range], ['Avg. fuel', avg]].map(([k, v], i) => (
       <g key={k}>
         <text x={cx - w / 2} y={cy - 30 + i * 26} fontFamily={FONT_UI} fontSize="17" fill={COLORS.label}>{k}</text>
@@ -911,6 +925,59 @@ export const DataGrid = ({ items, positions }) => (
     })}
   </g>
 );
+
+/**
+ * A notification laid over the lower zone.
+ *
+ * The owner's description: "gradient the background, like basically
+ * how we did the settings... it basically is kind of blurs it out,
+ * shows the notification, and then when it goes away, it returns back
+ * to the way it was."
+ *
+ * Done with a gradient scrim rather than a blur. The Pi's V3D GPU is
+ * poor at filters and backdrop-filter is the worst of them - it has to
+ * read back everything behind the element every frame - which the
+ * stylesheet already says and this follows. The scrim fades to
+ * nothing at the edges so the readouts either side stay put rather
+ * than the whole band going flat.
+ *
+ * The SIMULATED tag is the honest part and the arguable one. With no
+ * door switches wired to anything FRANK can read, every one of these
+ * is invented, and an unmarked fabricated warning is the one thing
+ * this project has consistently refused to ship. It is small and dim
+ * so it costs as little of the look as it can while still being
+ * there. When real switches feed this slot the tag comes off, because
+ * then it is a measurement.
+ */
+export const NotificationSlot = ({ cx = 960, cy = 568, note, simulated = true }) => {
+  if (!note) return null;
+  const colour = note.tone === 'alert' ? COLORS.red : COLORS.amber;
+  return (
+    <g data-testid="notification-slot" data-note={note.id}>
+      <rect
+        x="250" y="470" width="1420" height="216"
+        fill="url(#cl-noticescrim)"
+        data-testid="notification-scrim"
+      />
+      <text
+        x={cx} y={cy} fontFamily={FONT_UI} fontSize="34" fontWeight="600"
+        letterSpacing="3" textAnchor="middle" fill={colour}
+        data-testid="notification-text"
+      >
+        {note.text}
+      </text>
+      {simulated && (
+        <text
+          x={cx} y={cy + 30} fontFamily={FONT_UI} fontSize="13"
+          letterSpacing="4" textAnchor="middle" fill={COLORS.dim}
+          data-testid="notification-simulated"
+        >
+          SIMULATED
+        </text>
+      )}
+    </g>
+  );
+};
 
 export const LowerZone = ({ children }) => {
   const dividers = useMemo(() => [660, 1270], []);
