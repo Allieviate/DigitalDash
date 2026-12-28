@@ -24,6 +24,7 @@ import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 
 import { LAMP_CATALOGUE, Lamp, EdgeGauges, GAUGE_ICON_SIZE, MARKER_FADE_MS } from '../chrome';
+import { SettingsProvider } from '../../contexts/SettingsContext';
 import { COOLANT_WARN_C, LOW_FUEL_FRAC } from '../markerState';
 import { COLORS } from '../theme';
 import { ISO_LAMP_ICONS } from '../isoIcons';
@@ -41,7 +42,11 @@ afterEach(() => { container.remove(); container = null; });
 
 function render(ui) {
   const root = createRoot(container);
-  act(() => { root.render(<svg>{ui}</svg>); });
+  /* Wrapped in the provider because EdgeGauges reads
+   * gauge_visibility now - the two edge gauges are the Track
+   * cluster's coolant and fuel gauges, and the settings screen has
+   * always claimed those toggles work. */
+  act(() => { root.render(<SettingsProvider><svg>{ui}</svg></SettingsProvider>); });
   return () => act(() => { root.unmount(); });
 }
 
