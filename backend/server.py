@@ -75,7 +75,17 @@ _source_task: Optional[asyncio.Task] = None
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global _source_task
-    _source_task = asyncio.create_task(run_source(signal_source, snapshot))
+    # The odometer is passed HERE, and this argument being absent was
+    # the whole bug. odometer= used to default to None, so the module
+    # loaded its reading, served it at /api/odometer, flushed it
+    # unchanged on shutdown - and was never once incremented. Twenty
+    # four tests covering the integration, the save bounds, the
+    # backup recovery and the simulator refusal, all green, on a
+    # module production never called. run_source now REQUIRES the
+    # argument, so the omission cannot be silent again.
+    _source_task = asyncio.create_task(
+        run_source(signal_source, snapshot, odometer)
+    )
     try:
         yield
     finally:

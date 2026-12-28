@@ -955,7 +955,7 @@ def create_source(name: str) -> SignalSource:
 
 
 async def run_source(source: SignalSource, snapshot: SignalSnapshot,
-                     odometer=None) -> None:
+                     odometer: Optional["Odometer"]) -> None:
     """Background loop. Owns the source for the life of the process.
 
     start() belongs inside the try. It used to sit outside it, and that
