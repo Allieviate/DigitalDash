@@ -207,6 +207,65 @@ export const IsoHighBeamIcon = () => (
   </>
 );
 
+/* An ISO symbol for an HTML layout, rather than an SVG canvas.
+ *
+ * `IsoSymbol` in chrome.jsx positions itself with a transform inside
+ * the cluster's own SVG - x, y and a scale factor against the 200-unit
+ * box. The Default Layout's warning panel is divs, so it needs a
+ * symbol that sizes itself in pixels and sits in the flow like any
+ * other element.
+ *
+ * Same symbols, same currentColor contract. The colour comes from CSS
+ * rather than a prop, so a lit lamp is one `color` change and every
+ * fill and stroke inside follows - the outlined symbols keep their
+ * own `fill="none"`, which is why forcing a fill here would flatten
+ * them to blobs.
+ */
+export const IsoLampGlyph = ({ icon, size = 28, title }) => {
+  const Sym = ISO_LAMP_ICONS[icon];
+  if (!Sym) return null;
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox={`0 0 ${ISO_VIEWBOX} ${ISO_VIEWBOX}`}
+      fill="currentColor"
+      role="img"
+      aria-label={title}
+      data-iso-icon={icon}
+      style={{ display: 'block' }}
+    >
+      <Sym />
+    </svg>
+  );
+};
+
+/* ISO 7000 ref 0632 - service / maintenance required.
+ *
+ * The fourteenth drawable symbol, and it had to be drawn rather than
+ * pulled from the cleaned library: only these components live in the
+ * repo, and the other 161 symbols exist nowhere now.
+ *
+ * Handle and jaw are both stroked arcs and lines rather than a filled
+ * outline, because a spanner drawn as a filled silhouette at 28px
+ * closes up into a blob - which is what happened to the old
+ * hand-drawn check-engine icon.
+ *
+ * The jaw's gap faces away from the handle. That sounds obvious and
+ * is the one thing that makes it read as a spanner rather than as a
+ * lollipop: a gap on the handle side looks like a break in the
+ * drawing.
+ */
+export const IsoServiceIcon = () => (
+  <g stroke="currentColor" fill="none" strokeLinecap="round" strokeLinejoin="round">
+    {/* handle, running down-left from the jaw */}
+    <path d="M58 150 L128 80" strokeWidth="26" />
+    {/* open jaw: 290 degrees of a ring, leaving a 70 degree mouth
+        centred up-right, on the axis the handle points along */}
+    <path d="M169.5 54.8 A 30 30 0 1 1 145.2 30.5" strokeWidth="22" />
+  </g>
+);
+
 /* Keyed by the catalogue's own icon names, so LAMP_CATALOGUE
  * needs no change and nothing has to stay in step by hand.
  *
@@ -227,4 +286,5 @@ export const ISO_LAMP_ICONS = {
   turn_right: IsoTurnRightIcon,
   low_beam: IsoLowBeamIcon,
   high_beam: IsoHighBeamIcon,
+  service: IsoServiceIcon,
 };

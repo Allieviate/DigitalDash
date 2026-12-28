@@ -181,16 +181,30 @@ export const GearDisplay = memo(({ className = '' }) => {
     }
   }, [gear, lastGear]);
 
+  /* The flash glow is a text-shadow, not a drop-shadow.
+   *
+   * These were Tailwind's `drop-shadow-[...]` utilities, which compile
+   * to `filter: drop-shadow(...)` - a filter, with everything that
+   * costs: the element is promoted to its own compositing layer and
+   * re-rasterised, and this one fires on every gear change at the
+   * moment the driver is least able to afford a dropped frame.
+   *
+   * text-shadow is the purpose-built thing for a glowing glyph. It
+   * never reads back the element's rendered alpha, so there is no
+   * filter pass at all, and on a 54px numeral it looks the same. */
   let gearFlashClass = "";
   let gearTransitionClass = "";
+  let gearGlow = 'none';
   if (flashType === 'up') {
-    gearFlashClass = "text-white scale-125 drop-shadow-[0_0_30px_rgba(255,255,255,1)]";
+    gearFlashClass = "text-white scale-125";
+    gearGlow = '0 0 30px rgba(255,255,255,1)';
     gearTransitionClass = "transition-none";
   } else if (flashType === 'down') {
-    gearFlashClass = "text-red-500 scale-110 drop-shadow-[0_0_30px_rgba(255,0,0,1)]";
+    gearFlashClass = "text-red-500 scale-110";
+    gearGlow = '0 0 30px rgba(255,0,0,1)';
     gearTransitionClass = "transition-none";
   } else {
-    gearFlashClass = "text-red-600 scale-100 drop-shadow-none";
+    gearFlashClass = "text-red-600 scale-100";
     gearTransitionClass = "transition-all duration-300 ease-out";
   }
 
@@ -202,7 +216,7 @@ export const GearDisplay = memo(({ className = '' }) => {
         </span>
         <span
           className={`font-orbitron font-bold text-center ${gearFlashClass} ${gearTransitionClass}`}
-          style={{ width: '60px', fontSize: '54px' }}
+          style={{ width: '60px', fontSize: '54px', textShadow: gearGlow }}
           data-testid="current-gear"
           data-flash-type={flashType || 'idle'}
         >

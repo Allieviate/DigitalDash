@@ -378,14 +378,36 @@ export const BootSequence = ({ onComplete }) => {
               animate={{ opacity: 1 }}
               transition={{ duration: 0.5 }}
             >
+              {/* The logo's glow is a gradient behind it, not a
+                  drop-shadow on it.
+                  It was `filter: drop-shadow(...)` on an element that
+                  framer-motion animates - opacity and y together - so
+                  the filter was re-rasterised on every frame of the
+                  entrance for the sake of a soft red halo that a
+                  radial gradient produces for free. Same substitution
+                  the turn arrows got, and the same reason the
+                  cluster's own bloom was always a gradient. */}
               <motion.div
                 className="mb-6"
                 initial={{ opacity: 1, y: 0 }}
                 animate={{ opacity: 0.9, y: -10 }}
                 transition={{ duration: 0.8 }}
-                style={{ filter: 'drop-shadow(0 0 40px rgba(200, 0, 0, 0.4))' }}
+                style={{ position: 'relative' }}
               >
-                <BootLogo size={224} />
+                <div
+                  aria-hidden="true"
+                  style={{
+                    position: 'absolute',
+                    inset: '-18%',
+                    borderRadius: '50%',
+                    background:
+                      'radial-gradient(circle, rgba(200,0,0,0.34) 0%, rgba(200,0,0,0.12) 45%, transparent 72%)',
+                    pointerEvents: 'none',
+                  }}
+                />
+                <div style={{ position: 'relative' }}>
+                  <BootLogo size={224} />
+                </div>
               </motion.div>
 
               <div className="flex items-center justify-center mb-4">
