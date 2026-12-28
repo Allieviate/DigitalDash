@@ -83,10 +83,19 @@ class TestCanUnitPrivilege:
     def test_cannot_gain_more(self):
         assert "NoNewPrivileges=yes" in self.unit()
 
-    def test_cannot_write_to_the_filesystem_or_home(self):
+    def test_carries_no_filesystem_protection(self):
+        """Deliberately absent. ProtectSystem=strict and
+        ProtectHome=read-only were both in the first version and the
+        unit failed on the Pi with status 126, "found but could not be
+        executed" - can_up.sh lives under /home and both directives
+        reach it. Which one did it is unconfirmed, so neither comes
+        back until it has been bisected off the car.
+
+        This test exists so the pair cannot be reintroduced by someone
+        tidying the unit without reading why they left."""
         u = self.unit()
-        assert "ProtectSystem=strict" in u
-        assert "ProtectHome=read-only" in u
+        assert "ProtectSystem=" not in u
+        assert "ProtectHome=" not in u
 
     def test_the_script_still_only_needs_net_admin(self):
         """The hardening above is only safe while this stays true. If
