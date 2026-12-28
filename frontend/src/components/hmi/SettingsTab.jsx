@@ -15,6 +15,7 @@ import {
 } from '../../cluster/tachScale';
 import { clusterById, DEFAULT_CLUSTER_ID } from '../../cluster/registry';
 import { COLORS } from '../../cluster/theme';
+import { LAMP_CONSEQUENCE } from './WarningPanel';
 
 const SHIFT_LIGHT_STYLES = [
   { id: 'classic', label: 'Classic', hint: 'Single orange-red bar' },
@@ -60,8 +61,50 @@ const GAUGE_TOGGLES = [
   },
 ];
 
+/* The telltales a driver is allowed to hide, and where each one is
+ * drawn.
+ *
+ * `lamp_visibility` has existed for a while with no control anywhere,
+ * so the only way to set it was to edit the stored settings by hand.
+ * LAMP_CONSEQUENCE was written at the same time - one plain sentence
+ * per lamp saying what hiding it actually costs - and then shown to
+ * nobody, because there was no screen to put it on. This is that
+ * screen.
+ *
+ * OIL PRESSURE, TEMP HIGH and BRAKE are deliberately absent. They
+ * cannot be hidden on either cluster, and a greyed-out switch for
+ * them would imply the rule is a preference rather than a fixed one.
+ *
+ * The two clusters do not carry the same set, so `where` says which
+ * one a toggle reaches. Track has no low-fuel and no service lamp at
+ * all, which is the same honesty problem the gauge toggles had in
+ * #183: a switch that works on one cluster and silently does nothing
+ * on the other, with no way to tell which you are looking at.
+ */
+const LAMP_TOGGLES = [
+  { key: 'check_engine', label: 'Check engine' },
+  { key: 'abs_warning', label: 'ABS' },
+  {
+    key: 'low_fuel',
+    label: 'Low fuel',
+    where: 'Default Layout only. Track has no low-fuel telltale, so there '
+      + 'the fuel gauge is the only thing warning you.',
+  },
+  {
+    key: 'maintenance',
+    label: 'Service',
+    where: 'Default Layout only. Track has no service telltale.',
+  },
+];
+
 // ── Vehicle Parameters Tab with RPM & Shift Light Controls ──
-const VehicleParamsTab = () => {
+/* Exported so the telltale and gauge sections can be rendered on
+ * their own. The consequence copy is the part that most needs it: it
+ * exists to be read by a driver at the moment they hide a lamp, and
+ * a deliberate break proved nothing noticed when it stopped being
+ * rendered at all. Copy nobody can see is the same defect as a
+ * setting nobody reads. */
+export const VehicleParamsTab = () => {
   const { settings, updateSetting } = useSettings();
 
   // Read from persisted settings, fallback to defaults
@@ -94,6 +137,9 @@ const VehicleParamsTab = () => {
   const vtecApplies = Boolean(activeCluster && activeCluster.vtecIndicator);
   const setGaugeVisible = (key, val) =>
     updateSetting('gauge_visibility', { ...gaugeVisibility, [key]: val });
+  const lampVisibility = settings.lamp_visibility ?? {};
+  const setLampVisible = (key, val) =>
+    updateSetting('lamp_visibility', { ...lampVisibility, [key]: val });
 
   // A helper component for our custom sliders
 
@@ -290,6 +336,55 @@ const VehicleParamsTab = () => {
             />
           </div>
         ))}
+      </div>
+
+      {/* ── Telltales Section ── */}
+      <div style={{ background: '#18181b', border: '1px solid rgba(255,255,255,0.07)', borderRadius: 10, padding: '24px' }}>
+        <h3 style={{ fontFamily: 'Orbitron, sans-serif', fontSize: 16, color: '#fff', marginBottom: 8, letterSpacing: '0.1em' }}>
+          TELLTALES
+        </h3>
+        <div style={{ fontFamily: 'Helvetica Neue, sans-serif', fontSize: 11, color: 'rgba(255,255,255,0.35)', marginBottom: 20, lineHeight: 1.5 }}>
+          Switching one off keeps it out of the band while all is well. It
+          still lights the moment it actually fires, so this tidies the
+          cluster rather than silencing anything. Oil pressure, temperature
+          and brake are not listed because they cannot be hidden.
+        </div>
+
+        {LAMP_TOGGLES.map(({ key, label, where }) => {
+          const shown = lampVisibility[key] !== false;
+          return (
+            <div key={key} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 }}>
+              <div style={{ paddingRight: 16 }}>
+                <div style={{ fontFamily: 'Helvetica Neue, sans-serif', fontSize: 12, color: 'rgba(255,255,255,0.7)' }}>
+                  {label}
+                </div>
+                {where && (
+                  <div style={{ fontFamily: 'Helvetica Neue, sans-serif', fontSize: 11, color: 'rgba(255,255,255,0.35)', marginTop: 4 }}>
+                    {where}
+                  </div>
+                )}
+                {/* What hiding this one costs, in plain terms, shown at the
+                    moment the choice is made rather than sitting there as
+                    permanent clutter. Informed consent, not an obstacle. */}
+                {!shown && LAMP_CONSEQUENCE[key] && (
+                  <div
+                    data-testid={`lamp-consequence-${key}`}
+                    style={{ fontFamily: 'Helvetica Neue, sans-serif', fontSize: 11, color: '#F59E0B', opacity: 0.85, marginTop: 6, lineHeight: 1.5 }}
+                  >
+                    {LAMP_CONSEQUENCE[key]}
+                  </div>
+                )}
+              </div>
+              <input
+                type="checkbox"
+                aria-label={label}
+                checked={shown}
+                onChange={(e) => setLampVisible(key, e.target.checked)}
+                style={{ transform: 'scale(1.5)', accentColor: '#0EA5E9', marginTop: 2 }}
+              />
+            </div>
+          );
+        })}
       </div>
 
     </div>
