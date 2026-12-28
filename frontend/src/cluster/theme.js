@@ -18,6 +18,16 @@ export const COLORS = {
   redDim: '#3a0d12',
   amber: '#F59E0B',
   green: '#36d07a',
+
+  /* The one colour the shift lights take when the style is "classic".
+   *
+   * Shared so both clusters mean the same thing by it. The Default
+   * Layout paints its lamps with a radial gradient, which an SVG rect
+   * cannot have without a def per cell, so this is that gradient's
+   * midpoint - the tone the bar actually reads as. Picking a second
+   * orange here is how the two clusters start disagreeing about what
+   * a setting means, which is the thing being fixed. */
+  shiftClassic: '#FF6B35',
   lampOff: '#23232a',
   coolantCold: '#4aa8ff',   // the cold-engine marker; fades out as it warms
 
@@ -44,6 +54,21 @@ export const COLORS = {
 
 /* Orbitron for labels, Eurostar Black for anything numeric. Both ship
  * in src/assets/fonts and are declared in index.css. */
+/* The shift bar's five fills, in one place.
+ *
+ * Passed to shiftCellFill rather than reached for inside it, so the
+ * decision stays a pure function of the setting and the tier and can
+ * be tested without a palette. `unlit` is the bar's own trough rather
+ * than COLORS.lampOff: the lamps sit on a dark rail and matching the
+ * telltales would make an unlit lamp read as a gap in it. */
+export const SHIFT_COLORS = {
+  unlit: '#1a1a20',
+  classic: COLORS.shiftClassic,
+  green: COLORS.green,
+  amber: COLORS.amber,
+  red: COLORS.red,
+};
+
 export const FONT_UI = "'Orbitron', sans-serif";
 export const FONT_NUM = "'Eurostar', 'Orbitron', sans-serif";
 

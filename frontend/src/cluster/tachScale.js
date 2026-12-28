@@ -206,3 +206,54 @@ export function shiftFill(rpm, points) {
   const span = Math.max(1, points.stage2 - points.start);
   return clamp(((num(rpm, 0) || 0) - points.start) / span, 0, 1);
 }
+
+/** How often the bar alternates at the redline, in milliseconds. */
+export const SHIFT_FLASH_MS = 70;
+
+/** The dim half of the flash. 1 is the lit half. */
+export const SHIFT_FLASH_DIM = 0.3;
+
+/**
+ * Opacity of the whole shift bar at a given moment.
+ *
+ * Pure, and taking the clock as an argument, for two reasons. It is
+ * the only way to test a flash without waiting for one - a test that
+ * sleeps 70ms to watch an interval is slow and flaky, and the one on
+ * the Default Layout had to fake timers to get at it. And it lets the
+ * caller drive this from the frame it is already painting instead of
+ * standing up a second timer: the Default Layout runs setState inside
+ * a 70ms setInterval, re-rendering its subtree fourteen times a
+ * second to change one number.
+ *
+ * `atRedline` is the caller's decision, not this function's, because
+ * the two clusters reach it differently - one has rpm in state, the
+ * other reads it from a ref mid-frame - and because a reading that is
+ * unavailable is not a reading below the redline. A gauge with no
+ * signal must not flash.
+ */
+export function shiftFlashOpacity(nowMs, atRedline) {
+  if (!atRedline) return 1;
+  const phase = Math.floor(num(nowMs, 0) / SHIFT_FLASH_MS);
+  return phase % 2 === 0 ? 1 : SHIFT_FLASH_DIM;
+}
+
+/**
+ * Fill colour for one shift lamp.
+ *
+ * `classic` is the Style setting from Settings > Vehicle Parameters:
+ * one orange-red for every lit lamp, against the green-amber-red
+ * progression. It governs colour only - which lamps are lit is the
+ * stage thresholds' business, and conflating the two would make the
+ * style control quietly change where the lamps come on.
+ *
+ * Shared by both clusters so neither can drift on what the setting
+ * means. Track read none of this until #190 and tiered its lamps
+ * regardless, while the stored default said classic.
+ */
+export function shiftCellFill(isLit, tier, classic, colors) {
+  if (!isLit) return colors.unlit;
+  if (classic) return colors.classic;
+  if (tier === 'green') return colors.green;
+  if (tier === 'amber') return colors.amber;
+  return colors.red;
+}
