@@ -65,49 +65,58 @@ class TestCors:
 
 
 class TestCanUnitPrivilege:
-    """The unit runs as root with ExecStart inside a user-owned
-    checkout, so write access to the checkout was write access to
-    root. It cannot simply drop to a normal user, because bringing a
-    CAN interface up needs CAP_NET_ADMIN - so it keeps that one
-    capability and loses the rest.
+    """Reverted. The unit is back to the one that worked.
+
+    #186 added CapabilityBoundingSet/AmbientCapabilities/
+    NoNewPrivileges plus a filesystem set, and the CAN link died on
+    the owner's Pi immediately with status 126, "found but could not
+    be executed". #187 removed the filesystem half on the theory that
+    ProtectHome= or ProtectSystem= was blocking it. It failed again,
+    identically, which ruled that theory out.
+
+    The remaining suspect, and it fits every symptom:
+    CapabilityBoundingSet=CAP_NET_ADMIN drops CAP_DAC_OVERRIDE and
+    CAP_DAC_READ_SEARCH. Those are what let root ignore file
+    permission bits. Raspberry Pi OS creates home directories mode
+    0700, so without them root cannot traverse /home/fran at all -
+    and the script lives three levels inside it.
+
+    That also explains why removing the filesystem protections
+    changed nothing: they were never the cause.
+
+    Unverified, because verifying it means failing the car's only CAN
+    link a third time. `ls -ld /home/fran` settles it in one command,
+    off the critical path.
+
+    Re-landing this needs the script somewhere root can reach without
+    CAP_DAC_OVERRIDE - /usr/local/lib/frank/ or similar - which is a
+    setup_pi.sh change, not a unit edit. Until then the audit finding
+    stands open and is recorded as such in project-state.
     """
 
     def unit(self):
         return _strip_comments(CAN_UNIT.read_text())
 
-    def test_keeps_only_the_capability_it_needs(self):
+    def test_carries_no_hardening_at_all(self):
+        """The whole point of the revert. Anything added back here
+        has to be tested against a real systemd on a real Pi first -
+        every assertion in #186 read this file as text, and a unit
+        that parses perfectly can still refuse to execute."""
         u = self.unit()
-        assert "CapabilityBoundingSet=CAP_NET_ADMIN" in u
-        assert "AmbientCapabilities=CAP_NET_ADMIN" in u
-
-    def test_cannot_gain_more(self):
-        assert "NoNewPrivileges=yes" in self.unit()
-
-    def test_carries_no_filesystem_protection(self):
-        """Deliberately absent. ProtectSystem=strict and
-        ProtectHome=read-only were both in the first version and the
-        unit failed on the Pi with status 126, "found but could not be
-        executed" - can_up.sh lives under /home and both directives
-        reach it. Which one did it is unconfirmed, so neither comes
-        back until it has been bisected off the car.
-
-        This test exists so the pair cannot be reintroduced by someone
-        tidying the unit without reading why they left."""
-        u = self.unit()
-        assert "ProtectSystem=" not in u
-        assert "ProtectHome=" not in u
-
-    def test_the_script_still_only_needs_net_admin(self):
-        """The hardening above is only safe while this stays true. If
-        can_up.sh grows a modprobe or writes outside sysfs, the
-        capability set has to grow with it - and this is the test that
-        should fail rather than the bus silently staying down."""
-        body = _strip_comments(CAN_SCRIPT.read_text())
-        for forbidden in ("modprobe", "insmod", "dtoverlay", "mount ", "chmod ", "chown "):
-            assert forbidden not in body, (
-                f"can_up.sh now runs {forbidden!r}; CAP_NET_ADMIN alone "
-                "may no longer be enough"
+        for directive in ("CapabilityBoundingSet=", "AmbientCapabilities=",
+                          "NoNewPrivileges=", "ProtectSystem=", "ProtectHome=",
+                          "PrivateTmp=", "ProtectKernelModules="):
+            assert directive not in u, (
+                f"{directive} is back. It took the CAN bus down twice. "
+                "Test it on hardware before this test is allowed to change."
             )
+
+    def test_the_script_is_still_executable_in_git(self):
+        """Ruled out early and worth keeping ruled out."""
+        import subprocess
+        out = subprocess.run(["git", "ls-files", "-s", "scripts/can_up.sh"],
+                             cwd=REPO, capture_output=True, text=True).stdout
+        assert out.startswith("100755"), f"can_up.sh is no longer executable: {out}"
 
     def test_privileged_work_is_still_one_ip_link_call(self):
         body = _strip_comments(CAN_SCRIPT.read_text())
@@ -115,13 +124,3 @@ class TestCanUnitPrivilege:
         assert len(setters) == 1, (
             f"expected one privileged ip-link call, found {len(setters)}"
         )
-
-    def test_dropping_root_entirely_is_recorded_as_still_open(self):
-        """Deliberately not done in the same change: `User=` needs
-        setup_pi.sh to template a second value, and getting it wrong
-        leaves the bus down with the dash reporting no ECU."""
-        raw = CAN_UNIT.read_text()
-        assert "User=" not in _strip_comments(raw), (
-            "User= was added; this test and the note above should go too"
-        )
-        assert "Still to do" in raw
