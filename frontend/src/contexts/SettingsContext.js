@@ -133,6 +133,16 @@ export const DEFAULT_SETTINGS = {
   units_pressure: 'psi',
   units_speed: 'mph',
 
+  /* 12 or 24 hour, for the one clock the cluster draws.
+   *
+   * Sits with the units because it is the same kind of thing - how a
+   * number is written, not what is measured - and that is where the
+   * owner put it: "maybe that would go under time. In the general
+   * settings." It is read in App.js, above both clusters, so there is
+   * no asymmetry to declare; one formatted string goes to whichever
+   * cluster is up. */
+  clock_24h: false,
+
   // Legacy. Kept only so a Pi that already saved 'metric' migrates to
   // the three keys above rather than silently reverting to imperial -
   // see resolveUnit in lib/units.js. Remove once the cars in service

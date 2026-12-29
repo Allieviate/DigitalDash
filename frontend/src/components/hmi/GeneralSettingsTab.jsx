@@ -3,6 +3,7 @@ import ToggleRow from './ToggleRow';
 import { Sun, Moon, RefreshCw } from 'lucide-react';
 import { useSettings } from '../../contexts/SettingsContext';
 import { UNIT_OPTIONS, resolveUnit, settingKey } from '../../lib/units';
+import { CLOCK_OPTIONS, clockIdFor, clockHour24For } from '../../lib/clockFormat';
 import { useSignalAvailability } from '../../contexts/VehicleDataContext';
 import { controlIsLit, isReceiving } from '../../lib/receiving';
 
@@ -311,6 +312,17 @@ export default function GeneralSettingsTab() {
             options={UNIT_OPTIONS.pressure}
             value={unitFor.pressure}
             onChange={(u) => setUnitFor('pressure', u)}
+          />
+          {/* With the units rather than under Display, because it is
+              the same kind of choice - how a number is written, not
+              what is measured - and it is where the owner put it:
+              "maybe that would go under time. In the general
+              settings." */}
+          <QuantityPicker
+            label="Clock"
+            options={CLOCK_OPTIONS}
+            value={clockIdFor(settings.clock_24h)}
+            onChange={(id) => updateSetting('clock_24h', clockHour24For(id))}
           />
         </div>
       </div>

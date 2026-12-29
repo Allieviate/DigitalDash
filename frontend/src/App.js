@@ -5,6 +5,7 @@ import { SettingsProvider, useSettings } from './contexts/SettingsContext';
 import { useCanvasScale } from './hooks/useCanvasScale';
 import { BootSequence } from './components/hmi/BootSequence';
 import { resolveCluster } from './cluster/registry';
+import { useClock } from './hooks/useClock';
 import { SettingsPanel } from './components/hmi/SettingsTab';
 import { Toaster } from './components/ui/sonner';
 import { ScreenHandoff } from './cluster/ScreenHandoff';
@@ -34,14 +35,7 @@ const HMIApp = () => {
 
   // One clock for the whole cluster, ticking once a minute rather than
   // once a frame.
-  const [clock, setClock] = useState(() => new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
-  useEffect(() => {
-    const id = setInterval(
-      () => setClock(new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })),
-      20000,
-    );
-    return () => clearInterval(id);
-  }, []);
+  const clock = useClock();
 
   /* The keyboard and mouse routes to the same zoom.
    *
