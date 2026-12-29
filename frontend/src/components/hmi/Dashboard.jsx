@@ -16,6 +16,7 @@ import { useUnit } from '../../lib/useUnit';
 import { speedoScale } from '../../cluster/speedoScale';
 import { FuelGauge, CoolantGauge, BatteryGauge, OilPressureGauge } from './InfoGauges';
 import EditableWidget from './EditableWidget';
+import DefaultLowerZone from './DefaultLowerZone';
 import EditModeLegend from './EditModeLegend';
 import { useLayoutStore } from '../../hooks/useLayoutStore';
 import { Settings, Activity, Pencil } from 'lucide-react';
@@ -105,7 +106,10 @@ const GridOverlay = ({ gridSize }) => {
   );
 };
 
-export const Dashboard = ({ onOpenSettings }) => {
+/* `clock` comes from App, which has passed it to every cluster all
+   along. This one simply never used it, so the Default Layout has
+   had no clock while Track has had one since it was built. */
+export const Dashboard = ({ onOpenSettings, clock = '' }) => {
   /* The same settings the Track cluster reads, rather than 8000 and
    * 7000 written into the markup. The scale, the redline and the
    * VTEC colour were all literals here, so every one of those
@@ -327,7 +331,14 @@ const BG_GRADIENT =
           </div>
         </div>
 
-        {/* ─── GAUGES + INFO (middle area) ─── */}
+        {/* The bottom strip: notifications and the lower-priority
+          apps, keeping the middle clear for navigation and the car.
+          It reuses Track's own lower zone rather than redrawing it,
+          so the two clusters agree rather than resembling each
+          other. */}
+      <DefaultLowerZone clock={clock} />
+
+      {/* ─── GAUGES + INFO (middle area) ─── */}
         <div className="absolute inset-0 flex items-center justify-between px-6">
           {/* Left info gauges */}
           <div

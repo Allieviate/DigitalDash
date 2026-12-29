@@ -1,0 +1,141 @@
+import React from 'react';
+import {
+  Defs, LowerZone, MediaSlot, TripBlock, NotificationSlot, AndroidAutoButton,
+} from '../../cluster/chrome';
+import { NavGuidance } from '../../cluster/NavGuidance';
+import { COLORS, FONT_NUM } from '../../cluster/theme';
+import { NOTICE_DIM, NOTICE_FADE_MS } from '../../cluster/notifications';
+import { useMedia } from '../../cluster/useMedia';
+import { useNavigation } from '../../cluster/useNavigation';
+import { useOdometer } from '../../cluster/useOdometer';
+import { useSimulatedNotifications } from '../../cluster/useSimulatedNotifications';
+import { useScreenHandoff } from '../../cluster/useScreenHandoff';
+import { takeScreen } from '../../cluster/takeScreen';
+import { convert, distanceUnitForSpeed } from '../../lib/units';
+import { useUnit } from '../../lib/useUnit';
+
+/**
+ * The strip along the bottom of the Default Layout.
+ *
+ * The owner's idea, in his words: "I wanted to put some information
+ * towards the bottom that really wasn't as important but still needs
+ * to be there, so like either like notifications or something of the
+ * sort", and then "if we can put things like a tracker or like a
+ * police scanner or like Android Auto and applications like that,
+ * down towards the bottom, where the notifications and stuff would
+ * be, then that wouldn't block the turn by turn in the center."
+ *
+ * So: the lower-priority things live down here, and the middle stays
+ * clear for navigation and the car.
+ *
+ * This REUSES Track's own lower zone rather than drawing something
+ * that resembles it. LowerZone, MediaSlot, TripBlock and
+ * NotificationSlot are the same components, in the same panel
+ * coordinates, with the same three columns. That is the difference
+ * between the two clusters agreeing and the two clusters looking
+ * similar until one of them is changed - which is the drift that put
+ * seven settings on one cluster and not the other, and that
+ * settingsByCluster now exists to stop.
+ *
+ * Two of the three apps the owner named do not exist. There is no
+ * tracker and no police scanner in this project, so there are no
+ * tiles for them. An empty frame labelled with a feature that was
+ * never built is a promise the dash cannot keep, and it is the same
+ * mistake as a gauge reading a default. Android Auto is real, so
+ * Android Auto is here.
+ */
+
+/* How far down the band sits relative to Track's.
+ *
+ * Track's lower zone starts at y=470. The Default Layout's dial
+ * faces end at y=494, so drawn at Track's height this band would
+ * cover the bottom arc of both dials. Dropping it to the dial line
+ * puts it in the space that was empty anyway. */
+const BAND_DROP = 26;
+
+/* Where Android Auto sits: the centre column, which Track fills with
+   its readout grid and this cluster leaves free. The band is the
+   apps strip, so the one app that exists goes in it. */
+const AA_X = 936;
+const AA_Y = 528;
+
+const DefaultLowerZone = ({ clock = '' }) => {
+  const media = useMedia();
+  const nav = useNavigation();
+  const odoMiles = useOdometer();
+  const notice = useSimulatedNotifications();
+  const handoff = useScreenHandoff();
+  const distanceUnit = distanceUnitForSpeed(useUnit('speed'));
+
+  const odo = Number.isFinite(odoMiles)
+    ? `${Math.floor(convert('distance', odoMiles, distanceUnit)).toLocaleString()} ${distanceUnit}`
+    : null;
+
+  return (
+    /* pointer-events-none, because this is a full-bleed stacked
+       overlay and those swallow everything under them - that is what
+       made the coolant and fuel gauges undraggable in edit mode. The
+       one thing in here that takes a click turns them back on. */
+    <div
+      className="absolute inset-0 z-10 pointer-events-none"
+      data-testid="default-lower-zone"
+    >
+      <svg viewBox="0 0 1920 720" width="100%" height="100%" aria-hidden="true">
+        <Defs />
+        <g transform={`translate(0, ${BAND_DROP})`}>
+          <LowerZone>
+            {/* Everything the notice covers, in one group that fades.
+                Same treatment as Track: the scrim alone cannot hide
+                bright text on a black panel, so the band's own
+                content steps back while a notice is up and comes
+                straight back when it clears. */}
+            <g
+              style={{
+                opacity: notice ? NOTICE_DIM : 1,
+                transition: `opacity ${NOTICE_FADE_MS}ms ease`,
+              }}
+              data-testid="default-lower-content"
+            >
+              {/* Navigation takes this slot while it has something to
+                  say and gives it straight back when it does not. A
+                  turn beats a track. */}
+              {nav && nav.guidance
+                ? <NavGuidance cx={452} cy={532} nav={nav} />
+                : <MediaSlot cx={452} cy={532} track={media.track} />}
+
+              <text
+                x="452" y="634" fontFamily={FONT_NUM} fontSize="19"
+                textAnchor="middle" fill={COLORS.value}
+                data-testid="default-clock"
+              >
+                {clock}
+              </text>
+
+              {/* Whole miles, like a factory odometer, and shown even
+                  when every gauge around it has dashed out - the
+                  mileage is history, not a reading. */}
+              <TripBlock cx={1480} cy={548} odo={odo} />
+
+              <g style={{ pointerEvents: 'auto' }}>
+                <AndroidAutoButton
+                  x={AA_X}
+                  y={AA_Y}
+                  visible={handoff.state === 'background'}
+                  onOpen={takeScreen}
+                />
+              </g>
+            </g>
+
+            {/* Last in the zone, so it draws over the media slot, the
+                clock and the odometer - all of which it is
+                deliberately covering. Outside the fading group, so
+                the notice itself stays at full strength. */}
+            <NotificationSlot note={notice} />
+          </LowerZone>
+        </g>
+      </svg>
+    </div>
+  );
+};
+
+export default DefaultLowerZone;
