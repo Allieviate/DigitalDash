@@ -74,6 +74,31 @@ const IDLE_RETRY_MS = 60000;
 const LIVE_WINDOW_MS = 2000;
 const LIVENESS_TICK_MS = 500;
 
+/* What the poll stores when the backend will not answer.
+ *
+ * A sentinel rather than null, so the three states stay three. It
+ * carries no `source`, which means every consumer that asks "what is
+ * feeding the dash" already treats it correctly - ecuLinkState reads
+ * a sourceless status as a fault and lights the lamp, which is what
+ * an unreachable backend is.
+ */
+export const SOURCE_UNREACHABLE = Object.freeze({ unreachable: true });
+
+/* How many polls in a row have to fail first.
+ *
+ * At SOURCE_STATUS_POLL_MS this is about six seconds. One missed
+ * poll is a blip and blanking on it would make the cluster flicker
+ * on every hiccup - the reason UNKNOWN counts as available in the
+ * first place. Three in a row is not a blip.
+ *
+ * The six seconds are not free: until the limit is reached the
+ * gauges still show their last values as though measured. That is
+ * the lesser of the two, and it is bounded, which the old behaviour
+ * was not - it lasted until someone looked at the screen and
+ * wondered why the car had been idling at 2,400 rpm for a minute.
+ */
+export const SOURCE_FAIL_LIMIT = 3;
+
 export const AVAILABILITY = {
   LIVE: 'live',
   SIMULATED: 'simulated',
@@ -93,6 +118,22 @@ export const AVAILABILITY = {
  * @param {string} signalKey  the signal being asked about
  */
 export const availabilityOf = (sourceStatus, liveFields, signalKey) => {
+  /* The backend is not answering, which is not the same as not
+   * having asked yet.
+   *
+   * Both used to be null. Null fell through to UNKNOWN below, and
+   * UNKNOWN counts as available - for a good reason, that a single
+   * missed poll should not blank the cluster. The cost was that the
+   * backend dying looked exactly like the first two seconds after
+   * boot: every gauge kept its last reading, at full brightness,
+   * with nothing to say those numbers had stopped being measured.
+   * Needle still on 2,400 rpm with nothing behind it.
+   *
+   * That is the honesty rule's central case, and the dash had it
+   * backwards in the one situation where a driver cannot tell by
+   * looking. Three states, not two: never asked, asked and
+   * answered, asked and nothing came back. */
+  if (sourceStatus?.unreachable) return AVAILABILITY.UNAVAILABLE;
   if (!sourceStatus?.source) return AVAILABILITY.UNKNOWN;
 
   const source = sourceStatus.source;
@@ -352,13 +393,25 @@ export const VehicleDataProvider = ({ children }) => {
   // ---- what is actually feeding us ----
   useEffect(() => {
     let cancelled = false;
+    let consecutiveFailures = 0;
 
     const poll = async () => {
       try {
         const response = await axios.get(`${API_URL}/api/source-status`);
-        if (!cancelled) setSourceStatus(response.data);
+        if (cancelled) return;
+        consecutiveFailures = 0;
+        setSourceStatus(response.data);
       } catch (error) {
-        if (!cancelled) setSourceStatus(null);
+        if (cancelled) return;
+        consecutiveFailures += 1;
+        /* Held, not cleared, below the limit. Clearing on the first
+         * failure is what made a blip look like a boot; leaving the
+         * last good status in place for two polls keeps the gauges
+         * steady through a hiccup, and the limit stops it becoming a
+         * standing lie. */
+        if (consecutiveFailures >= SOURCE_FAIL_LIMIT) {
+          setSourceStatus(SOURCE_UNREACHABLE);
+        }
       }
     };
 
