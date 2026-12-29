@@ -1,6 +1,24 @@
 # Runtime. These four are what the dash actually needs to serve data.
 fastapi==0.110.1
-uvicorn==0.25.0
+# [standard], and the brackets are the whole point.
+#
+# server.py has served @api_router.websocket("/ws/vehicle-data") for a
+# long time and the cluster opens it on every load. Plain uvicorn
+# carries no WebSocket protocol implementation at all, so the
+# handshake was answered 404 on every deployment this project has ever
+# had. Nothing failed loudly: the frontend treats a dead socket as a
+# reason to fall back to HTTP, and the fallback works.
+#
+# It works at FALLBACK_POLL_MS = 1000/60. Sixty HTTP round-trips a
+# second, forever, on a Raspberry Pi 5 that is also driving a 1920x720
+# panel - plus a reconnect attempt on a timer that could never
+# succeed. The dash has never once used the transport it was built
+# around.
+#
+# Found by watching the browser console while rendering the cluster
+# against a local backend, not by any test. A missing extra is
+# invisible to every test that does not actually open the socket.
+uvicorn[standard]==0.25.0
 pydantic>=2.6.4
 python-dotenv>=1.0.1
 
