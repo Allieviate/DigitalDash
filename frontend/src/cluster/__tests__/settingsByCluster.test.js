@@ -109,6 +109,11 @@ const DEFAULT_LAYOUT = path.join(SRC, 'components', 'hmi', 'Dashboard.jsx');
 
 /* The declared differences, each with the reason it is allowed.
    Anything NOT in here must reach both clusters. */
+/* demo_notifications was listed here as Track-only until the
+   Default Layout grew a car in its middle and started reading it to
+   open a panel. Both clusters read it now, so it is not a
+   difference any more - and this test caught the stale entry on the
+   same run the car went in, which is the entire point of it. */
 const ALLOWED_DIFFERENCES = {
   readout_count: 'track',
   readout_slots: 'track',
@@ -124,7 +129,6 @@ const ALLOWED_DIFFERENCES = {
      than being bolted onto a layout about to change underneath it.
      Revisit when the rebuild lands; this is a deferral, not a
      permanent asymmetry. */
-  demo_notifications: 'track',
   auto_dim: 'neither',
 };
 
