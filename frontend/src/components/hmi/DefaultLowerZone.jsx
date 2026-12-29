@@ -81,8 +81,26 @@ const CENTRE_CLOCK_Y = 590;
 /* Where Android Auto sits: the centre column, which Track fills with
    its readout grid and this cluster leaves free. The band is the
    apps strip, so the one app that exists goes in it. */
-const AA_X = 936;
-const AA_Y = 528;
+/* The Android Auto mark follows the phone, the way the clock does.
+ *
+ * It was parked at a fixed 936,528 - close enough to the centre
+ * clock to look deliberate while nothing was playing, and left
+ * hanging in empty space the moment a track started and the clock
+ * moved over to the media column. An indicator floating above
+ * nothing is worse than one slightly off-centre.
+ *
+ * The owner asked for both halves of this separately: "that can sit
+ * right above the time in the middle slot", and then, of the mark
+ * while music is up, "it needs to be within that section".
+ *
+ * So there are two homes and the same test chooses between them as
+ * chooses the clock's. Above the big centre clock with nothing
+ * playing; above the track title, over the media column, when there
+ * is. Centred on whichever column it is in, which 936 never was. */
+const AA_CENTRE_X = CENTRE_CX;
+const AA_CENTRE_Y = CENTRE_CLOCK_Y - 58;
+const AA_MEDIA_X = MEDIA_CX;
+const AA_MEDIA_Y = MEDIA_CY - 28;
 
 const DefaultLowerZone = ({ clock = '' }) => {
   const media = useMedia();
@@ -196,8 +214,8 @@ const DefaultLowerZone = ({ clock = '' }) => {
 
               <g style={{ pointerEvents: 'auto' }}>
                 <AndroidAutoButton
-                  x={AA_X}
-                  y={AA_Y}
+                  x={hasTrack ? AA_MEDIA_X : AA_CENTRE_X}
+                  y={hasTrack ? AA_MEDIA_Y : AA_CENTRE_Y}
                   visible={handoff.state === 'background'}
                   onOpen={takeScreen}
                 />
