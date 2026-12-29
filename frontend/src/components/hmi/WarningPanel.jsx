@@ -402,32 +402,4 @@ export const TurnSignalsRow = ({ className = '' }) => {
   );
 };
 
-export const CriticalWarningBanner = ({ className = '' }) => {
-  const { criticalWarnings } = useVehicleData();
-  
-  if (!criticalWarnings.hasWarning) return null;
-  
-  const primaryWarning = criticalWarnings.warnings[0];
-  
-  return (
-    <div 
-      className={`
-        absolute top-0 left-0 right-0 z-50
-        py-3 px-6 flex items-center justify-center gap-3
-        bg-red-950/90 border-b border-red-500/50
-        animate-pulse-glow
-        ${className}
-      `}
-      style={{ boxShadow: '0 0 30px rgba(239, 68, 68, 0.3)' }}
-      data-testid="critical-warning-banner"
-    >
-      <AlertTriangle className="text-red-500" size={24} />
-      <span className="text-red-500 font-bold text-lg uppercase tracking-widest font-orbitron">
-        {primaryWarning}
-      </span>
-      <AlertTriangle className="text-red-500" size={24} />
-    </div>
-  );
-};
-
 export default WarningPanel;
