@@ -23,6 +23,31 @@ import { UNMONITORED_OPACITY } from '../../cluster/theme';
  * the same table, so the two clusters now draw one symbol set.
  */
 export const WARNING_CONFIG = {
+  /* The overflow pair, from Track's LAMP_OVERFLOW_CATALOGUE.
+   *
+   * Both are body electrical and neither is wired, so neither draws
+   * today - see overflowVisible: an overflow slot with no sender
+   * behind it would be a dark box claiming to watch something that
+   * is not connected, which is the same lie that came out of the
+   * VTEC indicator. They appear as the wiring does, one at a time.
+   *
+   * They are here so the two clusters cannot disagree about which
+   * lamps exist. The owner asked for "about four more on both
+   * sides" in the gap beside the shift lights; this is the first
+   * two of that, and the row takes the rest as they are defined
+   * rather than needing a second decision about where they go. */
+  low_beam: {
+    icon: 'low_beam',
+    label: 'HEADLIGHTS',
+    color: '#4ADE80',
+    critical: false,
+  },
+  high_beam: {
+    icon: 'high_beam',
+    label: 'HIGH BEAM',
+    color: '#60A5FA',
+    critical: false,
+  },
   /* Same lamp Track carries, in the same catalogue position - the
      owner asked for the two clusters to say this the same way
      rather than one having a green LIVE tag in the corner and the
