@@ -2,7 +2,14 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <!-- No pinch-zoom and no double-tap zoom. This is a dashboard
+         bolted to a panel, not a page to read: a stray two-finger
+         touch should never leave the driver looking at a zoomed
+         corner of their own instruments with no obvious way back. -->
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, minimum-scale=1, user-scalable=no"
+    />
     <meta name="theme-color" content="#000000" />
     <meta name="description" content="FRANK Digital Instrument Cluster" />
     <title>FRANK Digital Dash</title>
