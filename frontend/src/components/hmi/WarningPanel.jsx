@@ -200,6 +200,33 @@ export function isLampShown(type, active, hiddenByUser) {
  * painted once. */
 const GLOW_BOX = 46;
 
+/* The lamp's own vertical padding, and the gap under it.
+ *
+ * Both were buried - 8px inside a style object, 6px inside an
+ * `mt-1.5` class - and both are load-bearing for how the row reads,
+ * so they are named and measured here instead.
+ *
+ * LAMP_PAD_Y is what lifts the icons. It exists for the chip drawn
+ * around a lamp when mil_borders is on; with borders off, which is
+ * the default, most of it was dead space above the glyph.
+ *
+ * LAMP_WORD_GAP puts the word on the GLOW'S PERIMETER rather than
+ * below the box that contains it. The owner's reasoning, and it is
+ * the right one: "the perimeter of the glow actually is a good spot
+ * to sit it. Just to show that they actually belong together."
+ *
+ * The arithmetic that makes 2 the right number: glowFor() fades to
+ * transparent at 72% of the radius, so on a 46px box the visible
+ * bloom stops about 6.5px inside the bottom edge. A word 2px below
+ * the box therefore lands roughly 8px past where the glow actually
+ * disappears - against the perimeter, touching nothing. The glyph is
+ * 28px centred, so its bottom is 11px clear of the word, which is
+ * the "don't intersect" the owner asked for twice. */
+const LAMP_PAD_Y = 4;
+const LAMP_WORD_GAP = 2;
+
+export { LAMP_PAD_Y, LAMP_WORD_GAP };
+
 export function glowFor(hex) {
   return `radial-gradient(circle, ${hex}3d 0%, ${hex}24 38%, ${hex}0f 58%, transparent 72%)`;
 }
@@ -246,7 +273,7 @@ export const WarningLight = ({ type, active, className = '' }) => {
         ${className}
       `}
       style={{
-        padding: '8px 12px',
+        padding: `${LAMP_PAD_Y}px 12px`,
         borderRadius: 8,
         background,
         border: `1px solid ${borderColor}`,
@@ -295,8 +322,9 @@ export const WarningLight = ({ type, active, className = '' }) => {
         <IsoLampGlyph icon={config.icon} size={28} title={config.label} />
       </div>
       <span 
-        className="text-[10px] uppercase tracking-wider mt-1.5 font-medium font-orbitron"
-        style={{ color: lit ? config.color : '#71717a' }}
+        className="text-[10px] uppercase tracking-wider font-medium font-orbitron"
+        style={{ color: lit ? config.color : '#71717a', marginTop: LAMP_WORD_GAP }}
+        data-testid={`warning-word-${type}`}
       >
         {config.label}
       </span>
