@@ -364,6 +364,23 @@ async def get_system_about():
     )
 
 
+@api_router.get("/system/update-check")
+async def get_system_update_check(commit: str = ""):
+    """Whether a newer build exists on the branch this dash runs.
+
+    Read-only: it asks GitHub for the head commit and compares. It
+    does not pull, build or restart anything. A dashboard that can
+    rewrite itself unattended on a car is not a feature anybody asked
+    for, and the owner's own rule - that anything which turns off or
+    resets the dash is parked-only - points the same way.
+
+    The commit comes from the caller because only the frontend knows
+    which build it is: the version is baked into the bundle at build
+    time, and the backend process has no way to see it.
+    """
+    return system_about.check_for_update(commit or None)
+
+
 @api_router.get("/system/wifi")
 async def get_system_wifi():
     """What the Pi's Wi-Fi is doing, or why we cannot say.

@@ -33,11 +33,31 @@ function parse(raw) {
   }
 }
 
-export const BUILD_INFO = parse(
-  typeof process !== 'undefined' && process.env
-    ? process.env.REACT_APP_BUILD_INFO
-    : '',
-);
+/* Read as one bare expression, on purpose.
+ *
+ * DefinePlugin does a TEXTUAL substitution of
+ * `process.env.REACT_APP_BUILD_INFO`, so this line becomes a string
+ * literal in the bundle and no `process` object is ever touched at
+ * runtime.
+ *
+ * The first version guarded it with `typeof process !== 'undefined'
+ * && process.env ? ... : ''`, which looks safer and is strictly
+ * worse: the guard mentions bare `process`, which the define does
+ * not replace and which does not exist in a browser bundle, so the
+ * condition was false and the whole thing short-circuited to '' -
+ * every time. The data was sitting in the bundle, correct, and the
+ * About page said "not known".
+ *
+ * Found by opening the page, not by the build, which was green, and
+ * not by a test, which runs under Node where `process` does exist
+ * and the guard therefore passes. That last part is why there is a
+ * bundle assertion in the tests as well as a unit one.
+ *
+ * Under Jest the define is absent and this is simply undefined,
+ * which parse() turns into UNKNOWN - the intended fallback. */
+const RAW = process.env.REACT_APP_BUILD_INFO;
+
+export const BUILD_INFO = parse(RAW);
 
 /**
  * A build date a person can read, in their own timezone.
