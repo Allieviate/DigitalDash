@@ -94,6 +94,21 @@ export function pickNotification(random, lastId = null) {
  * notification, and then when it goes away it returns back to the way
  * it was" - this is that, done with opacity.
  */
+/* How far the band's own content steps back while a notice is up,
+ * and how long it takes to get there and back.
+ *
+ * 0.12 rather than 0: at zero the band would blink empty and the
+ * notice would look like it was floating on nothing. A faint ghost
+ * keeps the zone's shape, which is what makes it read as the same
+ * band saying something else rather than a panel being replaced.
+ *
+ * Measured, not guessed. The scrim is already 85% black over the
+ * readout chips and they still read straight through it; at 0.12
+ * under that scrim a chip lands near 2% of its drawn brightness,
+ * which is gone. */
+export const NOTICE_DIM = 0.12;
+export const NOTICE_FADE_MS = 260;
+
 export const SCRIM_STOPS = [
   { offset: 0, opacity: 0.92 },
   { offset: 0.55, opacity: 0.82 },
