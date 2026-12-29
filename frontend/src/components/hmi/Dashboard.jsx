@@ -33,16 +33,6 @@ const WARNING_KEYS = [
    places they sit on Track, so the two clusters agree. */
 const LAMP_SPLIT = 3;
 
-/* The turn arrows, in panel pixels on the 1920x720 panel.
- *
- * Inboard of each dial and hugging it - nearer the dial than the
- * speed and gear readout is, which is how the owner described
- * wanting them. That keeps them out of the dial faces, where they
- * ended up when the dials were pushed apart and these were still
- * measured from the old positions, and leaves the true centre clear
- * for the turn-by-turn. */
-const TURN_Y = 180;
-const TURN_X = 680;
 
 const AALogoIndicator = ({ visible, onStop }) => {
   if (!visible) return null;
@@ -275,25 +265,6 @@ const BG_GRADIENT =
           </EditableWidget>
         </div>
 
-        {/* The turn arrows, out at the shoulders.
-         *
-         * They were stacked under the gear readout, in the middle.
-         * That is the one part of the panel the centre feature needs
-         * whole, and it is also the worst place for them - a turn
-         * indicator belongs in peripheral vision, out towards the
-         * side the car is about to move. Placed level with the top of
-         * each dial, just inboard of it. */}
-        <div className="absolute z-20" style={{ top: TURN_Y, left: TURN_X }}>
-          <EditableWidget {...ep('turn-left', 'Left Arrow')}>
-            <TurnArrow direction="left" active={signals.turn_left} />
-          </EditableWidget>
-        </div>
-        <div className="absolute z-20" style={{ top: TURN_Y, right: TURN_X }}>
-          <EditableWidget {...ep('turn-right', 'Right Arrow')}>
-            <TurnArrow direction="right" active={signals.turn_right} />
-          </EditableWidget>
-        </div>
-
         {/* ─── GAUGES + INFO (middle area) ─── */}
         <div className="absolute inset-0 flex items-center justify-between px-6">
           {/* Left info gauges */}
@@ -344,6 +315,23 @@ const BG_GRADIENT =
            * close up until the tach's 7 and 8 were drawn through the
            * gear numerals. 200px is the gear display at its widest
            * plus room either side. */}
+          {/* The turn arrows, as flex items rather than fixed pixels.
+           *
+           * They were positioned absolutely, in panel coordinates
+           * measured from the panel edge - and twice now the dials
+           * have moved and left the arrows drawn across a dial face.
+           * First when the dials were pushed to the shoulders, then
+           * again when the side gauges changed width.
+           *
+           * Sitting them in the row removes the number entirely.
+           * They are inboard of each dial and hug it because that is
+           * where the row puts them, whatever the dials do next. */}
+          <div className="shrink-0 pl-3">
+            <EditableWidget {...ep('turn-left', 'Left Arrow')}>
+              <TurnArrow direction="left" active={signals.turn_left} />
+            </EditableWidget>
+          </div>
+
           {/* The centre, and it takes whatever is left.
            *
            * It was a fixed 200px, which is what the two dials happened
@@ -358,6 +346,12 @@ const BG_GRADIENT =
            * that the dials make room, but that moving them apart
            * does. */}
           <div className="flex-1" aria-hidden="true" />
+
+          <div className="shrink-0 pr-3">
+            <EditableWidget {...ep('turn-right', 'Right Arrow')}>
+              <TurnArrow direction="right" active={signals.turn_right} />
+            </EditableWidget>
+          </div>
 
           {/* Speedometer */}
           <EditableWidget {...ep('speedometer', 'Speedometer')}>
