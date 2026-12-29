@@ -32,6 +32,7 @@ import axios from 'axios';
 
 import {
   CoolantGauge, FuelGauge, BatteryGauge, OilPressureGauge,
+  SIDE_GAUGE_STYLE,
 } from '../InfoGauges';
 import { SettingsProvider } from '../../../contexts/SettingsContext';
 import { VehicleDataProvider } from '../../../contexts/VehicleDataContext';
@@ -81,10 +82,29 @@ const mount = (ui) => {
   return () => act(() => { root.unmount(); });
 };
 
+/* The cluster can draw these two ways and the choice is one
+   constant, so the tests follow it rather than pinning one shape.
+   The properties below hold either way; only where to look for them
+   changes. Writing them against the mark columns alone meant that
+   switching style broke eleven tests that were not about the
+   switch. */
+const ROUND = SIDE_GAUGE_STYLE === 'round';
+
 const marks = (label) => {
-  const svg = container.querySelector(`[data-testid="info-gauge-marks-${label}"]`);
+  const id = ROUND ? `info-gauge-round-${label}` : `info-gauge-marks-${label}`;
+  const svg = container.querySelector(`[data-testid="${id}"]`);
   return svg ? [...svg.querySelectorAll('line')] : [];
 };
+
+/* What says "there is a reading" in each style. The mark column
+   lights its marks; the round dial puts a needle on the face and
+   draws none at all without a signal, because a needle resting at
+   the bottom of the scale is a reading - it says the tank is empty
+   or the engine is stone cold. */
+const showsLevel = (label) => (ROUND
+  ? container.querySelector(`[data-testid="info-gauge-needle-${label}"]`) !== null
+  : marks(label)
+    .some((l) => (l.getAttribute('stroke') || '').toLowerCase() === '#ffffff'));
 
 const GAUGES = [
   ['COOLANT', <CoolantGauge key="c" />, 'top'],
@@ -173,11 +193,12 @@ describe('with the source gone stale', () => {
   const strokes = (label) => marks(label)
     .map((l) => (l.getAttribute('stroke') || '').toLowerCase());
 
-  it('lights none of the ordinary marks', async () => {
+  it('shows no level at all', async () => {
     /* The honesty rule at the side of the panel. A gauge with nothing
-       feeding it must not show a level. */
+       feeding it must not show a level - no lit marks on a column,
+       and no needle on a dial. */
     const unmount = await mountAsync(<CoolantGauge />);
-    expect(strokes('COOLANT').filter((c) => c === '#ffffff')).toHaveLength(0);
+    expect(showsLevel('COOLANT')).toBe(false);
     unmount();
   });
 
@@ -190,6 +211,13 @@ describe('with the source gone stale', () => {
     unmount();
   });
 
+  it('draws its scale either way', async () => {
+    // The marks are the instrument; only the level is unknown.
+    const unmount = await mountAsync(<CoolantGauge />);
+    expect(marks('COOLANT').length).toBeGreaterThan(8);
+    unmount();
+  });
+
   it('marks the tile as having no reading', async () => {
     const unmount = await mountAsync(<CoolantGauge />);
     expect(
@@ -199,13 +227,12 @@ describe('with the source gone stale', () => {
     unmount();
   });
 
-  it('does light marks when a reading is arriving', async () => {
+  it('does show a level when a reading is arriving', async () => {
     /* The other half, or the three above would pass against a gauge
-       that never lights anything at all. */
+       that never shows anything at all. */
     global.__SOURCE_STATUS__ = { fresh: true, source: { implemented: true, name: 'hondata_can' } };
     const unmount = await mountAsync(<CoolantGauge />);
-    expect(strokes('COOLANT').filter((c) => c === '#ffffff').length)
-      .toBeGreaterThan(0);
+    expect(showsLevel('COOLANT')).toBe(true);
     unmount();
   });
 });

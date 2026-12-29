@@ -22,10 +22,16 @@
  * ## What this can and cannot catch
  *
  * KPro does not sense forward gears. It calculates them from the
- * rpm/speed ratio against a table configured in KManager, and FRAN's
- * KPro came out of an RSX - so until that table matches the gearbox
- * in the car, the gear reported can be wrong. Only neutral and
- * reverse are measured, by real switches.
+ * rpm/speed ratio against a table configured in KManager, so until
+ * that table matches the gearbox in the car the gear reported can be
+ * wrong. Only neutral and reverse are measured, by real switches.
+ *
+ * Worth being accurate about the hardware, because an earlier version
+ * of this comment was not: there is no KPro in FRAN yet. The ECU in
+ * hand is a STOCK RSX ECU with no KPro board, and a KPro is a ~$700
+ * purchase that has not been made. The ECU came from an RSX; it is
+ * not a KPro that came from an RSX. Everything above describes how
+ * this will behave once one is fitted.
  *
  * A gear ABOVE the count is provably impossible and this rejects it.
  * A wrong gear within range is indistinguishable from a right one and

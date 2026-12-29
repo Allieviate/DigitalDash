@@ -23,6 +23,11 @@ import { LOW_FUEL_FRAC, FUEL_WARNING_FRAC } from '../../cluster/markerState';
  * 4.5px with a 7px pitch they stay separate at arm's length on a
  * 6.56 px/mm panel. Two marks at the business end are the danger
  * zone. */
+/* Which way the four side gauges are drawn. One constant so the
+   whole cluster switches together - this is a trial, and the point
+   is to be able to look at both. */
+export const SIDE_GAUGE_STYLE = 'round';
+
 const MARK_COUNT = 14;
 const DANGER_MARKS = 2;
 const GAUGE_W = 30;
@@ -31,6 +36,22 @@ const MARK_INSET = 6;
 const MARK_ON = '#ffffff';
 const MARK_OFF = '#1e1e26';
 const DANGER_DIM = '#5a1a20';
+
+/* The round form's geometry. 100-wide viewBox, pivot low, sweeping
+   the top half - the classic small auxiliary dial. */
+const ROUND_D = 142;
+const ROUND_VB_H = 62;
+const ROUND_CX = 50;
+const ROUND_CY = 52;
+const ROUND_R = 38;
+const ROUND_MARKS = 11;
+
+const roundArc = (f0, f1, r) => {
+  const a0 = Math.PI + f0 * Math.PI;
+  const a1 = Math.PI + f1 * Math.PI;
+  const p = (a) => `${ROUND_CX + Math.cos(a) * r} ${ROUND_CY + Math.sin(a) * r}`;
+  return `M ${p(a0)} A ${r} ${r} 0 0 1 ${p(a1)}`;
+};
 
 const InfoGauge = ({
   available = true,
@@ -96,7 +117,98 @@ const InfoGauge = ({
         }}
       />
 
-      {orientation === 'vertical' ? (
+      {orientation === 'round' ? (
+        <>
+          {/* NSX-style auxiliary dial.
+           *
+           * The NA1's small gauges are round, black-faced, white
+           * marks and a white needle, sweeping the top half with the
+           * pivot at the bottom. Small enough to flank the two big
+           * dials without competing with them, which is the whole
+           * trick of that cluster.
+           *
+           * Drawn rather than borrowed: same marks-on-a-dark-face
+           * language as the main pods, so it belongs to this cluster
+           * rather than looking imported. */}
+          <svg
+            width={ROUND_D}
+            height={ROUND_D * 0.72}
+            viewBox={`0 0 100 ${ROUND_VB_H}`}
+            data-testid={`info-gauge-round-${label}`}
+          >
+            {/* Face and rim */}
+            <path
+              d={roundArc(0, 1, ROUND_R + 7)}
+              fill="none"
+              stroke="#2a2a30"
+              strokeWidth="1.2"
+            />
+            {Array.from({ length: ROUND_MARKS }, (_, i) => {
+              const f = i / (ROUND_MARKS - 1);
+              const major = i === 0 || i === ROUND_MARKS - 1
+                || i === (ROUND_MARKS - 1) / 2;
+              const atDangerEnd = dangerEnd === 'top' ? f > 0.82 : f < 0.18;
+              const inner = major ? ROUND_R - 9 : ROUND_R - 5;
+              const a = Math.PI + f * Math.PI;
+              const x1 = ROUND_CX + Math.cos(a) * inner;
+              const y1 = ROUND_CY + Math.sin(a) * inner;
+              const x2 = ROUND_CX + Math.cos(a) * ROUND_R;
+              const y2 = ROUND_CY + Math.sin(a) * ROUND_R;
+              const col = atDangerEnd
+                ? (alert ? barColor : DANGER_DIM)
+                : (major ? '#e8e8ee' : '#6e6e7a');
+              return (
+                <line key={i} x1={x1} y1={y1} x2={x2} y2={y2}
+                  stroke={col} strokeWidth={major ? 2.4 : 1.4}
+                  strokeLinecap="round" />
+              );
+            })}
+
+            {/* Needle. Absent entirely when nothing is feeding it -
+                a needle parked at the bottom of the scale is a
+                reading, and says the tank is empty or the engine is
+                stone cold. */}
+            {available && (() => {
+              const a = Math.PI + Math.min(Math.max(percentage / 100, 0), 1) * Math.PI;
+              return (
+                <line
+                  x1={ROUND_CX} y1={ROUND_CY}
+                  x2={ROUND_CX + Math.cos(a) * (ROUND_R - 4)}
+                  y2={ROUND_CY + Math.sin(a) * (ROUND_R - 4)}
+                  stroke={alert ? barColor : '#F5EFE3'}
+                  strokeWidth="2.2" strokeLinecap="round"
+                  data-testid={`info-gauge-needle-${label}`}
+                />
+              );
+            })()}
+            <circle cx={ROUND_CX} cy={ROUND_CY} r="3.4" fill="#4a4a52" />
+          </svg>
+
+          {/* Same value and label treatment as the mark columns, so
+              switching style does not also change what it says. */}
+          <div className="text-center -mt-1">
+            <span
+              className="font-orbitron text-sm font-bold"
+              style={{ color: alert ? barColor : '#e4e4e7' }}
+            >
+              {valueText}
+            </span>
+            {available && (
+              <span className="text-zinc-600 text-[10px] ml-0.5">{unit}</span>
+            )}
+          </div>
+          {/* No word under the dial.
+           *
+           * The NSX does not label its small gauges and neither
+           * should this: the icon above says which one it is. It is
+           * also what was eating the centre. "OIL PRESSURE" at
+           * tracking-widest is far wider than the 142px dial, and a
+           * flex column is as wide as its widest child - so the four
+           * labels were costing about 190px a side and had pushed the
+           * middle down to 173px, narrower than the 225 this started
+           * from. The dials were never the problem. */}
+        </>
+      ) : orientation === 'vertical' ? (
         <>
           {/* A column of marks, the way the edge gauges on Track are
               drawn.
@@ -260,7 +372,7 @@ export const FuelGauge = ({ visible, className = '' }) => {
       unit="%"
       danger={fuelPct < LOW_FUEL_FRAC}
       warning={fuelPct < FUEL_WARNING_FRAC}
-      orientation="vertical"
+      orientation={SIDE_GAUGE_STYLE}
       className={className}
     />
   );
@@ -294,7 +406,7 @@ export const CoolantGauge = ({ visible, className = '' }) => {
       unit={unitLabel('temperature', unit)}
       danger={coolantTemp > t.dangerAbove}
       warning={coolantTemp > t.warnAbove}
-      orientation="vertical"
+      orientation={SIDE_GAUGE_STYLE}
       className={className}
     />
   );
@@ -321,7 +433,7 @@ export const BatteryGauge = ({ visible, className = '' }) => {
       unit="V"
       danger={batteryVoltage < 11.5}
       warning={batteryVoltage < 12}
-      orientation="vertical"
+      orientation={SIDE_GAUGE_STYLE}
       className={className}
     />
   );
@@ -357,7 +469,7 @@ export const OilPressureGauge = ({ visible, className = '' }) => {
       unit={unitLabel('pressure', oilUnit)}
       danger={oilPressure < 20}
       warning={oilPressure < 30}
-      orientation="vertical"
+      orientation={SIDE_GAUGE_STYLE}
       className={className}
     />
   );

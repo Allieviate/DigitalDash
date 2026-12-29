@@ -305,7 +305,13 @@ function GaugePod({
           dominantBaseline="central"
           fill="rgba(255,255,255,0.9)"
           style={{
-            fontSize: '8px',
+            /* Smaller than the numerals around the dial, which are
+               6.5px for a single digit. It was 8px - BIGGER than the
+               scale it sits inside, so the readout was competing with
+               the thing it annotates. 5px is the size the dial
+               already uses for its three-digit numerals, so it is a
+               size this cluster has rather than a new one. */
+            fontSize: '5px',
             fontFamily: "'Orbitron', sans-serif",
             fontWeight: 500,
             letterSpacing: '1px',
