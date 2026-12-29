@@ -260,7 +260,11 @@ describe('where the telltale row sits', () => {
        Same lesson as the assertion above: the old one pinned the
        literal 200, so it failed the moment the requirement was met
        properly. */
-    expect(src).toMatch(/className="flex-1" aria-hidden="true"/);
+    /* It was an empty aria-hidden spacer when this was written; it
+       holds FRAN and the turn-by-turn now. What this test is about
+       is that the middle TAKES the remainder, so the assertion is on
+       flex-1, not on what is standing in the space. */
+    expect(src).toMatch(/className="flex-1 self-start[^"]*"/);
     expect(src).not.toMatch(/width: 200/);
     // The row has to spread, or flex-1 has nothing to take.
     expect(src).toMatch(/flex items-center justify-between px-6/);
