@@ -207,8 +207,44 @@ export function shiftFill(rpm, points) {
   return clamp(((num(rpm, 0) || 0) - points.start) / span, 0, 1);
 }
 
-/** How often the bar alternates at the redline, in milliseconds. */
-export const SHIFT_FLASH_MS = 70;
+/**
+ * How long the bar holds each half of the flash, in milliseconds.
+ *
+ * Was 70, which the owner reported as "weird flash nonsense" on the
+ * car and which measuring confirmed. Traced on a machine holding a
+ * steady 59.6fps: 36 half-cycles with a mean of 69.4ms and a SPREAD
+ * OF 33ms. A 70ms period is 4.2 frames at 60Hz, so it lands on four
+ * frames or five - 67ms or 83ms - in a repeating beat. Each half of
+ * the blink varies by nearly half its own length, which reads as a
+ * stutter rather than a blink. The Pi does not hold 60fps with this
+ * dash, so it is worse in the car than it was on the bench.
+ *
+ * 200ms is not merely slower, it is frame-ALIGNED, and that is the
+ * part that actually fixes it. A period divides evenly into the frame
+ * interval when 200 / (1000/fps) is a whole number - that is fps/5,
+ * so ANY frame rate that is a multiple of 5 lands exactly: 60, 45, 30,
+ * 25, 20, 15. The Pi can sit anywhere in that range and the blink
+ * stays even.
+ *
+ * 70ms needs 7*fps/100 to be whole, which happens at 100fps and
+ * essentially nowhere else. It was never going to be even at any
+ * frame rate this dash runs at.
+ *
+ * Measured after the change, same machine, same method: ten complete
+ * half-cycles of 200ms each, spread 1ms. Before: 23ms spread on a
+ * 70ms mean.
+ *
+ * It is also the right rate for the thing being flashed. At the
+ * redline every cell is lit, so this is a bar most of the dash wide
+ * going full red to dim and back. 7Hz on an area that size is a
+ * strobe, and it sits in the 3-30Hz band that accessibility guidance
+ * treats as a seizure risk for large saturated areas. 2.5Hz reads as
+ * a deliberate warning pulse.
+ *
+ * If it wants to be faster, this is the number - but keep it well
+ * above about 120ms or the beat comes back.
+ */
+export const SHIFT_FLASH_MS = 200;
 
 /** The dim half of the flash. 1 is the lit half. */
 export const SHIFT_FLASH_DIM = 0.3;

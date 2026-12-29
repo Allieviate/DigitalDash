@@ -117,6 +117,32 @@ describe('the redline flash', () => {
     expect(shiftFlashOpacity(SHIFT_FLASH_MS * 2, true)).toBe(first);
   });
 
+  it('is slow enough not to beat against the frame rate', () => {
+    /* The bug the owner reported from the car. 70ms is 4.2 frames at
+       60Hz, so each half of the blink lands on four frames or five -
+       67ms or 83ms - in a repeating beat, and a traced run measured a
+       33ms spread on a 69ms mean. That reads as a stutter, not a
+       blink, and the Pi does not hold 60fps with this dash.
+
+       120ms is about seven frames at 60Hz and three and a half at 30,
+       which is where a one-frame wobble stops being visible. Nothing
+       stopped the constant going back to 70 before this existed:
+       every other test here is written against the constant, so they
+       all followed it down. */
+    expect(SHIFT_FLASH_MS).toBeGreaterThanOrEqual(120);
+    // And not so slow it stops reading as a warning.
+    expect(SHIFT_FLASH_MS).toBeLessThanOrEqual(400);
+  });
+
+  it('stays out of the strobe band for a large bright area', () => {
+    /* At the redline every cell is lit, so this is a bar most of the
+       dash wide going full red to dim and back. Accessibility
+       guidance treats more than 3Hz on a large saturated area as a
+       seizure risk, and 70ms was 7.1Hz. */
+    const hz = 1000 / (SHIFT_FLASH_MS * 2);
+    expect(hz).toBeLessThanOrEqual(3);
+  });
+
   it('dims rather than blanking', () => {
     // Off would read as the bar failing, which at the rev limiter is
     // the opposite of the message.
