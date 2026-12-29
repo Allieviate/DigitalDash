@@ -206,9 +206,20 @@ describe('where the telltale row sits', () => {
     fs.readFileSync(path.join(__dirname, '..', 'Dashboard.jsx'), 'utf8'),
   );
 
+  /* Any top-N, not one specific inset.
+   *
+   * This pinned top-3 exactly, and failed when the row moved to
+   * top-0 to lift the labels clear of the dials - a change that is
+   * precisely what this test says it wants, the row being anchored
+   * to the top. The assertion was testing a number when its own
+   * name says it is testing a side.
+   *
+   * The negative half is widened for the same reason: it only
+   * rejected bottom-3, so a row moved to bottom-6 would have passed
+   * the test guarding against exactly that. */
   it('is anchored to the top, not the bottom', () => {
-    expect(src).toMatch(/absolute top-3[^"]*"\s*\n?\s*data-testid="dashboard-telltales"/);
-    expect(src).not.toMatch(/bottom-3[^"]*" data-testid="dashboard-telltales"/);
+    expect(src).toMatch(/absolute top-\d[^"]*"\s*\n?\s*data-testid="dashboard-telltales"/);
+    expect(src).not.toMatch(/\bbottom-\d[^"]*"\s*\n?\s*data-testid="dashboard-telltales"/);
   });
 
   it('is still outside the brightness dim', () => {

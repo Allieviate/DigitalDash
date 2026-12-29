@@ -99,10 +99,23 @@ describe('the top centre stack', () => {
     }
   });
 
+  /* Scoped to the row, and asking only about pointer events.
+   *
+   * This matched the row's entire class string, top-3 included, so
+   * it failed when the row moved up to clear the dials - a change
+   * with nothing to do with clicks passing through. A test that
+   * breaks on an unrelated edit teaches people to update it without
+   * reading it, which is how a real guard gets widened to nothing.
+   *
+   * Scoping to the element keeps it honest: pointer-events-none has
+   * to be on THIS row, not merely somewhere in the file. */
   test('the telltale row lets clicks through too', () => {
-    expect(dash()).toMatch(
-      /absolute top-3 left-0 right-0 z-20 pointer-events-none/,
-    );
+    const src = dash();
+    const i = src.indexOf('data-testid="dashboard-telltales"');
+    expect(i).toBeGreaterThan(-1);
+    const el = src.slice(Math.max(0, i - 200), i);
+    expect(el).toMatch(/pointer-events-none/);
+    expect(el).toMatch(/absolute/);
   });
 });
 
