@@ -61,7 +61,21 @@ const ROUND_VB_H = 74;
 const ROUND_CX = 50;
 const ROUND_CY = 47;
 const ROUND_R = 38;
-const ROUND_MARKS = 11;
+/* Thirteen, so the quarters land on marks.
+ *
+ * It was eleven, with majors at the two ends and the middle - three
+ * big ticks, which the owner called out: "every quarter is a bigger
+ * tick, instead of doing just three, because three doesn't make
+ * sense." He is right. A fuel gauge reads E, quarter, half, three
+ * quarters, F; thirds are not a thing anyone looks for.
+ *
+ * Eleven marks cannot do it: a quarter of the way along eleven
+ * marks is mark 2.5. Thirteen gives twelve gaps, so the quarters
+ * fall exactly on marks 0, 3, 6, 9 and 12, with two minor ticks
+ * between each pair. ROUND_QUARTER is derived rather than written
+ * down, and a test holds that the count stays divisible by four. */
+const ROUND_MARKS = 13;
+const ROUND_QUARTER = (ROUND_MARKS - 1) / 4;
 const ROUND_SYM_DY = 15;
 const ROUND_SYM = 15;
 
@@ -177,8 +191,7 @@ const InfoGauge = ({
             />
             {Array.from({ length: ROUND_MARKS }, (_, i) => {
               const f = i / (ROUND_MARKS - 1);
-              const major = i === 0 || i === ROUND_MARKS - 1
-                || i === (ROUND_MARKS - 1) / 2;
+              const major = i % ROUND_QUARTER === 0;
               const atDangerEnd = dangerEnd === 'top' ? f > 0.82 : f < 0.18;
               const inner = major ? ROUND_R - 9 : ROUND_R - 5;
               const a = roundAngle(f);
