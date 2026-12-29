@@ -25,13 +25,50 @@ import { API_URL } from '../../apiUrl';
 const GRID_SIZES = [0, 20, 40];
 
 const WARNING_KEYS = [
-  'check_engine', 'oil_pressure_warning', 'high_coolant',
-  'low_fuel', 'maintenance', 'brake_warning', 'abs_warning',
+  /* Four lamps left this row, each onto the gauge that measures the
+   * same thing.
+   *
+   * The owner spotted the duplication from the car: "we have the fuel
+   * having its own logo for fuel, but then there's a fuel light
+   * that's kind of slowly flashing up at the top." Two warnings for
+   * one fact, in two places, and the top one is the less informative
+   * of the two - a lamp says something is wrong, the gauge says that
+   * AND how wrong.
+   *
+   * With four NSX dials down the sides, each one can carry its own
+   * state: the icon and the needle go amber or red on the same
+   * thresholds the lamp used. So low fuel goes to the fuel dial, the
+   * temperature lamp to the coolant dial, the oil pressure lamp to
+   * the oil dial, and the battery lamp to the voltmeter - which is
+   * how the NSX reads them too.
+   *
+   * What stays here is what has no gauge of its own: check engine,
+   * service, brake and ABS. */
+  'check_engine', 'maintenance', 'brake_warning', 'abs_warning',
 ];
 
-/* Where the lamp row divides. Three left, four right - the same
-   places they sit on Track, so the two clusters agree. */
-const LAMP_SPLIT = 3;
+/* Where the lamp row divides. Two and two now that four lamps have
+   moved onto their gauges. */
+const LAMP_SPLIT = 2;
+
+/* The dial pod's box, and where the dial face actually sits inside
+   it.
+ *
+ * The pod is square but the dial is a 240-degree arc, so the face
+ * does not fill it - measured off the rendered pod at this size, the
+ * face starts 13px down and is 401px tall. Expressed as fractions so
+ * they follow POD_SIZE rather than having to be re-measured.
+ *
+ * The side gauges use this to span the big dial: top one level with
+ * the top of the face, bottom one level with the bottom, which is
+ * how the NSX spaces them. They were stacked close together in the
+ * middle and the owner spotted it straight away. */
+const POD_SIZE = 560;
+const FACE_TOP_FRAC = 0.0232;
+const FACE_H_FRAC = 0.716;
+const FACE_TOP = Math.round(POD_SIZE * FACE_TOP_FRAC);
+const FACE_H = Math.round(POD_SIZE * FACE_H_FRAC);
+const FACE_BOTTOM_PAD = POD_SIZE - FACE_TOP - FACE_H;
 
 
 const AALogoIndicator = ({ visible, onStop }) => {
@@ -268,7 +305,11 @@ const BG_GRADIENT =
         {/* ─── GAUGES + INFO (middle area) ─── */}
         <div className="absolute inset-0 flex items-center justify-between px-6">
           {/* Left info gauges */}
-          <div className="flex flex-col items-center justify-center gap-4 shrink-0">
+          <div
+            className="flex flex-col items-center justify-between shrink-0"
+            data-testid="side-gauges-left"
+            style={{ height: POD_SIZE, paddingTop: FACE_TOP, paddingBottom: FACE_BOTTOM_PAD }}
+          >
             <EditableWidget {...ep('coolant', 'Coolant')}>
               <CoolantGauge />
             </EditableWidget>
@@ -279,7 +320,7 @@ const BG_GRADIENT =
 
           {/* Tachometer */}
           <EditableWidget {...ep('tachometer', 'Tachometer')}>
-            <div style={{ width: 560, height: 560 }}>
+            <div style={{ width: POD_SIZE, height: POD_SIZE }}>
               <GaugePod
                 id="tach"
                 value={signals.rpm}
@@ -355,7 +396,7 @@ const BG_GRADIENT =
 
           {/* Speedometer */}
           <EditableWidget {...ep('speedometer', 'Speedometer')}>
-            <div style={{ width: 560, height: 560 }}>
+            <div style={{ width: POD_SIZE, height: POD_SIZE }}>
               {/* Scale, numerals, value and label all come from the
                   one call, so they cannot disagree. Before this the
                   dial was hardcoded to 160, ticks every 20, labelled
@@ -374,7 +415,11 @@ const BG_GRADIENT =
           </EditableWidget>
 
           {/* Right info gauges */}
-          <div className="flex flex-col items-center justify-center gap-4 shrink-0">
+          <div
+            className="flex flex-col items-center justify-between shrink-0"
+            data-testid="side-gauges-right"
+            style={{ height: POD_SIZE, paddingTop: FACE_TOP, paddingBottom: FACE_BOTTOM_PAD }}
+          >
             <EditableWidget {...ep('fuel', 'Fuel')}>
               <FuelGauge />
             </EditableWidget>
