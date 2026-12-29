@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
 import { RefreshCw } from 'lucide-react';
+import { API_URL } from '../../apiUrl';
 import { useSettings } from '../../contexts/SettingsContext';
 import { useMotionLock } from '../../cluster/useMotionLock';
 import { BUILD_INFO, formatBuildTime, buildIsUnknown } from '../../lib/buildInfo';
@@ -98,7 +99,24 @@ export default function AboutTab() {
 
   useEffect(() => {
     let cancelled = false;
-    axios.get('/api/system/about')
+    /* API_URL, not a bare path.
+     *
+     * This asked for '/api/system/about' relative to whatever origin
+     * the page was served from. In the container that is the same
+     * host as the backend, so it worked everywhere it was tested. On
+     * the Pi the kiosk serves the built bundle and the backend sits
+     * on :8001, so a bare path went to the wrong place and the whole
+     * System section came back empty.
+     *
+     * The owner found it in about a minute: "I see the application
+     * information, and the display information, but I don't see the
+     * system information." Those are precisely the two sections that
+     * need no network - one is baked into the bundle at build time,
+     * the other is a setting - which is what made it obvious.
+     *
+     * Every other component in this project already used API_URL.
+     * This was the only file in the tree with a bare /api path. */
+    axios.get(`${API_URL}/api/system/about`)
       .then((r) => { if (!cancelled) { setSys(r.data); setSysFailed(false); } })
       .catch(() => { if (!cancelled) { setSys(null); setSysFailed(true); } });
     return () => { cancelled = true; };
@@ -111,7 +129,7 @@ export default function AboutTab() {
     setChecking(true);
     setUpdate(null);
     try {
-      const r = await axios.get('/api/system/update-check', {
+      const r = await axios.get(`${API_URL}/api/system/update-check`, {
         params: { commit: BUILD_INFO.commit },
       });
       setUpdate(r.data);
