@@ -130,6 +130,37 @@ const GridOverlay = ({ gridSize }) => {
   );
 };
 
+/* A lamp, and under the ECU link one, the word. Track prints it
+ * centred under its lamp; this keeps them the same.
+ *
+ * Defined at module level, not inside Dashboard's render. A
+ * component declared in a render body is a new type on every
+ * render, so React unmounts and remounts it each time - which on a
+ * dash updating ten times a second means this lamp was being torn
+ * down and rebuilt ten times a second, losing any transition with
+ * it. */
+const LampWithWord = ({ warnKey, signals, ecuLit, ecuLabel }) => (
+  warnKey === 'ecu_link' ? (
+    <div className="flex flex-col items-center">
+      <WarningLight type="ecu_link" active={ecuLit} />
+      {ecuLabel && (
+        <span
+          className="font-orbitron"
+          style={{
+            fontSize: 11, letterSpacing: 1.5, marginTop: -2,
+            color: TONE_COLOR[ecuLabel.tone] || '#F59E0B',
+          }}
+          data-testid="ecu-link-label"
+        >
+          {ecuLabel.text}
+        </span>
+      )}
+    </div>
+  ) : (
+    <WarningLight type={warnKey} active={signals[warnKey]} />
+  )
+);
+
 /* `clock` comes from App, which has passed it to every cluster all
    along. This one simply never used it, so the Default Layout has
    had no clock while Track has had one since it was built. */
@@ -265,30 +296,6 @@ const BG_GRADIENT =
   const sourceStatus = useSourceStatus();
   const ecuLit = ecuLinkState(sourceStatus) !== 'off';
   const ecuLabel = ecuLinkLabel(sourceStatus);
-
-  /* A lamp, and under the ECU link one, the word. Track prints it
-     centred under its lamp; this keeps them the same. */
-  const LampWithWord = ({ warnKey }) => (
-    warnKey === 'ecu_link' ? (
-      <div className="flex flex-col items-center">
-        <WarningLight type="ecu_link" active={ecuLit} />
-        {ecuLabel && (
-          <span
-            className="font-orbitron"
-            style={{
-              fontSize: 11, letterSpacing: 1.5, marginTop: -2,
-              color: TONE_COLOR[ecuLabel.tone] || '#F59E0B',
-            }}
-            data-testid="ecu-link-label"
-          >
-            {ecuLabel.text}
-          </span>
-        )}
-      </div>
-    ) : (
-      <WarningLight type={warnKey} active={signals[warnKey]} />
-    )
-  );
 
   // Shorthand for editable props
   const ep = (id, label) => ({
@@ -577,14 +584,24 @@ const BG_GRADIENT =
           <div className="flex items-start" style={{ gap: '16px' }}>
             {WARNING_KEYS.slice(0, LAMP_SPLIT).map((warnKey) => (
               <EditableWidget key={warnKey} {...ep(`warn-${warnKey}`, warnKey.replace(/_/g, ' '))}>
-                <LampWithWord warnKey={warnKey} />
+                <LampWithWord
+                  warnKey={warnKey}
+                  signals={signals}
+                  ecuLit={ecuLit}
+                  ecuLabel={ecuLabel}
+                />
               </EditableWidget>
             ))}
           </div>
           <div className="flex items-start" style={{ gap: '16px' }}>
             {WARNING_KEYS.slice(LAMP_SPLIT).map((warnKey) => (
               <EditableWidget key={warnKey} {...ep(`warn-${warnKey}`, warnKey.replace(/_/g, ' '))}>
-                <LampWithWord warnKey={warnKey} />
+                <LampWithWord
+                  warnKey={warnKey}
+                  signals={signals}
+                  ecuLit={ecuLit}
+                  ecuLabel={ecuLabel}
+                />
               </EditableWidget>
             ))}
           </div>

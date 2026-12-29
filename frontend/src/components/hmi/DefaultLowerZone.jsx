@@ -64,6 +64,14 @@ const BAND_DROP = 26;
  * below y=540. */
 const PATTERN_TRIM = 16;
 
+/* The band's three columns, as Track divides them: 250-660,
+   660-1270, 1270-1670. The left slot's centre is Track's, so the
+   two clusters line up rather than nearly lining up. */
+const MEDIA_CX = 452;
+const MEDIA_CY = 532;
+const CENTRE_CX = 960;
+const CENTRE_CLOCK_Y = 590;
+
 /* Where Android Auto sits: the centre column, which Track fills with
    its readout grid and this cluster leaves free. The band is the
    apps strip, so the one app that exists goes in it. */
@@ -77,6 +85,7 @@ const DefaultLowerZone = ({ clock = '' }) => {
   const notice = useSimulatedNotifications();
   const handoff = useScreenHandoff();
   const distanceUnit = distanceUnitForSpeed(useUnit('speed'));
+  const hasTrack = Boolean(media.track);
 
   const odo = Number.isFinite(odoMiles)
     ? `${Math.floor(convert('distance', odoMiles, distanceUnit)).toLocaleString()} ${distanceUnit}`
@@ -111,16 +120,44 @@ const DefaultLowerZone = ({ clock = '' }) => {
                   say and gives it straight back when it does not. A
                   turn beats a track. */}
               {nav && nav.guidance
-                ? <NavGuidance cx={452} cy={532} nav={nav} />
-                : <MediaSlot cx={452} cy={532} track={media.track} />}
+                ? <NavGuidance cx={MEDIA_CX} cy={MEDIA_CY} nav={nav} />
+                : <MediaSlot cx={MEDIA_CX} cy={MEDIA_CY} track={media.track} />}
 
-              <text
-                x="452" y="634" fontFamily={FONT_NUM} fontSize="19"
-                textAnchor="middle" fill={COLORS.value}
-                data-testid="default-clock"
-              >
-                {clock}
-              </text>
+              {/* The clock moves with the phone, which is what the
+                  owner asked for: "when there is a device connected,
+                  it goes away, and shows the time right below your
+                  music... it can show the time right there."
+                 *
+                 * With nothing connected the left column has only a
+                 * "No device connected" line that fades out, and the
+                 * middle column is empty - so the clock takes the
+                 * middle, large. With music playing the left column
+                 * fills with title and artist and the clock tucks
+                 * under them, and the middle is free for the
+                 * navigation line.
+                 *
+                 * One clock either way. Two would be two things to
+                 * disagree, and he caught that himself: "that also
+                 * means the digital time readout that's right there
+                 * shouldn't be there if there's a clock in the
+                 * center." */}
+              {hasTrack ? (
+                <text
+                  x={MEDIA_CX} y={MEDIA_CY + 58} fontFamily={FONT_NUM} fontSize="19"
+                  textAnchor="middle" fill={COLORS.value}
+                  data-testid="default-clock"
+                >
+                  {clock}
+                </text>
+              ) : (
+                <text
+                  x={CENTRE_CX} y={CENTRE_CLOCK_Y} fontFamily={FONT_NUM} fontSize="46"
+                  textAnchor="middle" fill={COLORS.value}
+                  data-testid="default-clock"
+                >
+                  {clock}
+                </text>
+              )}
 
               {/* Whole miles, like a factory odometer, and shown even
                   when every gauge around it has dashed out - the
