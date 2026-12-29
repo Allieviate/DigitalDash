@@ -77,11 +77,18 @@ describe('what fades and what does not', () => {
     const src = HYBRID();
     const content = src.indexOf('data-testid="lower-zone-content"');
     const slot = src.indexOf('<NotificationSlot note={notice} />');
-    const close = src.indexOf('</g>', content);
     expect(content).toBeGreaterThan(-1);
     expect(slot).toBeGreaterThan(-1);
-    expect(close).toBeGreaterThan(content);
-    expect(close).toBeLessThan(slot);
+    /* Counting the nesting, not hunting for the first </g> after the
+       group opens: that finds whichever tag comes next, including one
+       belonging to a child, so it passes with the group left open.
+       Same trap as comparing indexOf against a thing that is not
+       there. For the slot to sit outside, more groups must close
+       between here and it than open. */
+    const seg = src.slice(content, slot);
+    const opens = (seg.match(/<g[\s>]/g) || []).length;
+    const closes = (seg.match(/<\/g>/g) || []).length;
+    expect(closes).toBeGreaterThan(opens);
   });
 
   test('the fade is on the group, not on each child', () => {
