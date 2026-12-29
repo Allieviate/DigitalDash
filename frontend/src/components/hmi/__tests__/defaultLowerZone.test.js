@@ -116,7 +116,11 @@ describe('the overlay does not swallow what is under it', () => {
   test('the wrapper lets clicks through', () => {
     /* Full-bleed and stacked. The last one of these made the coolant
        and fuel gauges undraggable in edit mode. */
-    expect(ZONE()).toMatch(/absolute inset-0 z-10 pointer-events-none/);
+    /* It is top-0 left-0 at the design size now rather than
+       inset-0, so it stops stretching itself to a canvas the rest
+       of the cluster does not stretch to. What this test is about
+       is unchanged: stacked, and letting clicks through. */
+    expect(ZONE()).toMatch(/absolute top-0 left-0 z-10 pointer-events-none/);
   });
 
   test('the one thing that takes a click turns them back on', () => {
@@ -175,5 +179,48 @@ describe('the clock the Default Layout never had', () => {
     expect(src).toMatch(/data-testid="default-clock"/);
     const i = src.indexOf('data-testid="default-clock"');
     expect(src.slice(i, i + 120)).toMatch(/\{clock\}/);
+  });
+});
+
+/**
+ * The band is drawn in design pixels, not stretched to the canvas.
+ *
+ * The owner sent a photo of the dash on the Pi with the band climbed
+ * into the dial faces and "No device connected" sitting on top of
+ * x1000r/min. Reproduced at canvas 1920x600 before anything was
+ * changed.
+ *
+ * The cause: this SVG was width/height 100% over a 1920x720 viewBox,
+ * so it squashed its own 720 rows into whatever the canvas was,
+ * while every other piece of the cluster kept its design pixels -
+ * the pods are 560, the arrows sit on y=200 - and App scales the
+ * whole canvas as one piece to fit the screen. A percentage-sized
+ * child opts out of that scaling and lands somewhere else.
+ */
+describe('the band does not scale itself', () => {
+  test('it is sized in design pixels', () => {
+    const src = ZONE();
+    expect(src).toMatch(/const DESIGN_W = 1920;/);
+    expect(src).toMatch(/const DESIGN_H = 720;/);
+    expect(src).toMatch(/width=\{DESIGN_W\}/);
+    expect(src).toMatch(/height=\{DESIGN_H\}/);
+  });
+
+  test('nothing in it is sized as a percentage of the canvas', () => {
+    /* The whole bug in one character. */
+    expect(ZONE()).not.toMatch(/width="100%"/);
+    expect(ZONE()).not.toMatch(/height="100%"/);
+  });
+
+  test('the viewBox and the box agree', () => {
+    /* A viewBox that does not match the drawn size is the same
+       mismatch wearing a different hat. */
+    expect(ZONE()).toMatch(/viewBox=\{`0 0 \$\{DESIGN_W\} \$\{DESIGN_H\}`\}/);
+  });
+
+  test('the wrapper does not stretch either', () => {
+    const src = ZONE();
+    expect(src).toMatch(/style=\{\{ width: DESIGN_W, height: DESIGN_H \}\}/);
+    expect(src).not.toMatch(/absolute inset-0 z-10/);
   });
 });

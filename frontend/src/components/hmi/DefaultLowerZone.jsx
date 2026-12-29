@@ -51,6 +51,12 @@ import { useUnit } from '../../lib/useUnit';
  * faces end at y=494, so drawn at Track's height this band would
  * cover the bottom arc of both dials. Dropping it to the dial line
  * puts it in the space that was empty anyway. */
+/* The canvas this cluster is drawn for. App scales it as one piece
+   to whatever the screen is; nothing in here should second-guess
+   that by sizing itself in percentages. */
+const DESIGN_W = 1920;
+const DESIGN_H = 720;
+
 const BAND_DROP = 26;
 
 /* How far the dot pattern starts below the band's top edge.
@@ -97,10 +103,34 @@ const DefaultLowerZone = ({ clock = '' }) => {
        made the coolant and fuel gauges undraggable in edit mode. The
        one thing in here that takes a click turns them back on. */
     <div
-      className="absolute inset-0 z-10 pointer-events-none"
+      className="absolute top-0 left-0 z-10 pointer-events-none"
+      style={{ width: DESIGN_W, height: DESIGN_H }}
       data-testid="default-lower-zone"
     >
-      <svg viewBox="0 0 1920 720" width="100%" height="100%" aria-hidden="true">
+      {/* Drawn at the design size in design pixels, not stretched to
+          the canvas.
+         *
+         * It was width/height 100% over a 1920x720 viewBox, which
+         * lines up with the rest of the cluster only while the canvas
+         * is exactly that. Everything else here is laid out in fixed
+         * design pixels - the pods are 560, the arrows sit on y=200 -
+         * and App scales the whole canvas as one piece to fit the
+         * screen. A percentage-sized SVG opts out of that: on a
+         * shorter canvas it squashed its own 720 rows into the space
+         * while the dials kept their 560, so the band climbed into
+         * the dial faces and "No device connected" landed on top of
+         * x1000r/min.
+         *
+         * Reproduced at canvas 1920x600 before changing anything. At
+         * the design size it is wrong in the same way as everything
+         * else when the canvas is wrong, which is the only kind of
+         * wrong worth having. */}
+      <svg
+        viewBox={`0 0 ${DESIGN_W} ${DESIGN_H}`}
+        width={DESIGN_W}
+        height={DESIGN_H}
+        aria-hidden="true"
+      >
         <Defs />
         <g transform={`translate(0, ${BAND_DROP})`}>
           <LowerZone topTrim={PATTERN_TRIM}>
