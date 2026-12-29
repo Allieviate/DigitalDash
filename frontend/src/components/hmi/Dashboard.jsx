@@ -288,18 +288,43 @@ const BG_GRADIENT =
          * The 72px speed readout was being clipped by the top edge
          * even before the lamps moved up there - visible in any
          * screenshot of this layout. */}
-        <div className="absolute top-0 left-0 right-0 z-20 flex flex-col items-center pt-2">
-          <EditableWidget {...ep('shift-lights', 'Shift Lights')}>
-            <ShiftLightsBar className="mb-2" />
-          </EditableWidget>
+        {/* The top centre stack.
+          *
+          * pointer-events-none on the box, auto on each child.
+          *
+          * It is left-0 right-0 so its contents centre on the panel,
+          * which makes it a 1920x257 box even though what you can
+          * see is a narrow column up the middle. With z-20 that
+          * invisible box sat over everything in the top quarter of
+          * the panel at every x - and in edit mode it swallowed the
+          * drag on whatever was under it. The owner found it from
+          * the car: "two of the gauges weren't able to be moved...
+          * the coolant and the fuel gauge" - the top gauge of each
+          * side column, both of which live above y=257. Oil and
+          * battery sit below it and dragged fine, which is what made
+          * it look like a problem with those two gauges rather than
+          * with this box.
+          *
+          * A full-bleed wrapper that exists only to position its
+          * children should never be the thing a click lands on. */}
+        <div className="absolute top-0 left-0 right-0 z-20 flex flex-col items-center pt-2 pointer-events-none">
+          <div className="pointer-events-auto">
+            <EditableWidget {...ep('shift-lights', 'Shift Lights')}>
+              <ShiftLightsBar className="mb-2" />
+            </EditableWidget>
+          </div>
 
-          <EditableWidget {...ep('digital-speed', 'Speed')}>
-            <DigitalSpeed className="mb-1" />
-          </EditableWidget>
+          <div className="pointer-events-auto">
+            <EditableWidget {...ep('digital-speed', 'Speed')}>
+              <DigitalSpeed className="mb-1" />
+            </EditableWidget>
+          </div>
 
-          <EditableWidget {...ep('gear-display', 'Gear')}>
-            <GearDisplay />
-          </EditableWidget>
+          <div className="pointer-events-auto">
+            <EditableWidget {...ep('gear-display', 'Gear')}>
+              <GearDisplay />
+            </EditableWidget>
+          </div>
         </div>
 
         {/* ─── GAUGES + INFO (middle area) ─── */}
@@ -459,7 +484,13 @@ const BG_GRADIENT =
        * Still outside the brightness dim: a telltale that fades with
        * the cluster is a safety regression, which is why #134 took
        * the dim off <html> to begin with. */}
-      <div className="absolute top-3 left-0 right-0 z-20" data-testid="dashboard-telltales">
+      {/* Same shape as the stack above: full-bleed, stacked, and
+          purely for position. Nothing editable sits under it today,
+          but it is the same trap one layout change away. */}
+      <div
+        className="absolute top-3 left-0 right-0 z-20 pointer-events-none"
+        data-testid="dashboard-telltales"
+      >
         {/* Split into halves, the way Track's lamp band is.
          *
          * The owner's reason is the one that matters: "keeping them

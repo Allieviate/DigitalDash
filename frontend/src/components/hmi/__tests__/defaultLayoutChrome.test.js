@@ -207,7 +207,7 @@ describe('where the telltale row sits', () => {
   );
 
   it('is anchored to the top, not the bottom', () => {
-    expect(src).toMatch(/className="absolute top-3 [^"]*" data-testid="dashboard-telltales"/);
+    expect(src).toMatch(/absolute top-3[^"]*"\s*\n?\s*data-testid="dashboard-telltales"/);
     expect(src).not.toMatch(/bottom-3[^"]*" data-testid="dashboard-telltales"/);
   });
 
