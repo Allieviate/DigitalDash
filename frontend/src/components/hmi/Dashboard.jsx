@@ -29,6 +29,21 @@ const WARNING_KEYS = [
   'low_fuel', 'maintenance', 'brake_warning', 'abs_warning',
 ];
 
+/* Where the lamp row divides. Three left, four right - the same
+   places they sit on Track, so the two clusters agree. */
+const LAMP_SPLIT = 3;
+
+/* The turn arrows, in panel pixels on the 1920x720 panel.
+ *
+ * Inboard of each dial and hugging it - nearer the dial than the
+ * speed and gear readout is, which is how the owner described
+ * wanting them. That keeps them out of the dial faces, where they
+ * ended up when the dials were pushed apart and these were still
+ * measured from the old positions, and leaves the true centre clear
+ * for the turn-by-turn. */
+const TURN_Y = 180;
+const TURN_X = 680;
+
 const AALogoIndicator = ({ visible, onStop }) => {
   if (!visible) return null;
   return (
@@ -246,34 +261,43 @@ const BG_GRADIENT =
          * The 72px speed readout was being clipped by the top edge
          * even before the lamps moved up there - visible in any
          * screenshot of this layout. */}
-        <div className="absolute top-0 left-0 right-0 z-20 flex flex-col items-center pt-24">
+        <div className="absolute top-0 left-0 right-0 z-20 flex flex-col items-center pt-2">
           <EditableWidget {...ep('shift-lights', 'Shift Lights')}>
-            <ShiftLightsBar className="mb-3" />
+            <ShiftLightsBar className="mb-2" />
           </EditableWidget>
 
           <EditableWidget {...ep('digital-speed', 'Speed')}>
-            <DigitalSpeed className="mb-2" />
+            <DigitalSpeed className="mb-1" />
           </EditableWidget>
 
           <EditableWidget {...ep('gear-display', 'Gear')}>
-            <GearDisplay className="mb-2" />
+            <GearDisplay />
           </EditableWidget>
+        </div>
 
-          {/* Individual turn signal arrows */}
-          <div className="flex items-center gap-4 mb-3">
-            <EditableWidget {...ep('turn-left', 'Left Arrow')}>
-              <TurnArrow direction="left" active={signals.turn_left} />
-            </EditableWidget>
-            <EditableWidget {...ep('turn-right', 'Right Arrow')}>
-              <TurnArrow direction="right" active={signals.turn_right} />
-            </EditableWidget>
-          </div>
+        {/* The turn arrows, out at the shoulders.
+         *
+         * They were stacked under the gear readout, in the middle.
+         * That is the one part of the panel the centre feature needs
+         * whole, and it is also the worst place for them - a turn
+         * indicator belongs in peripheral vision, out towards the
+         * side the car is about to move. Placed level with the top of
+         * each dial, just inboard of it. */}
+        <div className="absolute z-20" style={{ top: TURN_Y, left: TURN_X }}>
+          <EditableWidget {...ep('turn-left', 'Left Arrow')}>
+            <TurnArrow direction="left" active={signals.turn_left} />
+          </EditableWidget>
+        </div>
+        <div className="absolute z-20" style={{ top: TURN_Y, right: TURN_X }}>
+          <EditableWidget {...ep('turn-right', 'Right Arrow')}>
+            <TurnArrow direction="right" active={signals.turn_right} />
+          </EditableWidget>
         </div>
 
         {/* ─── GAUGES + INFO (middle area) ─── */}
-        <div className="absolute inset-0 flex items-center justify-center px-8">
+        <div className="absolute inset-0 flex items-center justify-between px-6">
           {/* Left info gauges */}
-          <div className="flex flex-col items-center justify-center gap-4 mr-4">
+          <div className="flex flex-col items-center justify-center gap-4 shrink-0">
             <EditableWidget {...ep('coolant', 'Coolant')}>
               <CoolantGauge />
             </EditableWidget>
@@ -284,7 +308,7 @@ const BG_GRADIENT =
 
           {/* Tachometer */}
           <EditableWidget {...ep('tachometer', 'Tachometer')}>
-            <div style={{ width: 480, height: 480 }}>
+            <div style={{ width: 560, height: 560 }}>
               <GaugePod
                 id="tach"
                 value={signals.rpm}
@@ -320,11 +344,24 @@ const BG_GRADIENT =
            * close up until the tach's 7 and 8 were drawn through the
            * gear numerals. 200px is the gear display at its widest
            * plus room either side. */}
-          <div className="shrink-0" style={{ width: 200 }} aria-hidden="true" />
+          {/* The centre, and it takes whatever is left.
+           *
+           * It was a fixed 200px, which is what the two dials happened
+           * to leave between them. 200px holds a gear readout and
+           * nothing else - not turn-by-turn, and certainly not a car
+           * drawn well enough to show which door is open.
+           *
+           * flex-1 instead, with the dials pushed out to the
+           * shoulders and the bar gauges outboard of them. Same dials,
+           * same size, roughly three times the middle. This is what
+           * "bigger gauges give more room in the centre" means: not
+           * that the dials make room, but that moving them apart
+           * does. */}
+          <div className="flex-1" aria-hidden="true" />
 
           {/* Speedometer */}
           <EditableWidget {...ep('speedometer', 'Speedometer')}>
-            <div style={{ width: 480, height: 480 }}>
+            <div style={{ width: 560, height: 560 }}>
               {/* Scale, numerals, value and label all come from the
                   one call, so they cannot disagree. Before this the
                   dial was hardcoded to 160, ticks every 20, labelled
@@ -343,7 +380,7 @@ const BG_GRADIENT =
           </EditableWidget>
 
           {/* Right info gauges */}
-          <div className="flex flex-col items-center justify-center gap-4 ml-4">
+          <div className="flex flex-col items-center justify-center gap-4 shrink-0">
             <EditableWidget {...ep('fuel', 'Fuel')}>
               <FuelGauge />
             </EditableWidget>
@@ -384,12 +421,35 @@ const BG_GRADIENT =
        * the cluster is a safety regression, which is why #134 took
        * the dim off <html> to begin with. */}
       <div className="absolute top-3 left-0 right-0 z-20" data-testid="dashboard-telltales">
-        <div className="flex items-center justify-center px-10" style={{ gap: '16px' }}>
-          {WARNING_KEYS.map((warnKey) => (
-            <EditableWidget key={warnKey} {...ep(`warn-${warnKey}`, warnKey.replace(/_/g, ' '))}>
-              <WarningLight type={warnKey} active={signals[warnKey]} />
-            </EditableWidget>
-          ))}
+        {/* Split into halves, the way Track's lamp band is.
+         *
+         * The owner's reason is the one that matters: "keeping them
+         * universal won't have you looking for the damn lights." A
+         * driver who switches cluster should not have to re-learn
+         * where the check-engine lamp lives. Seven lamps go three
+         * left and four right, which is where they land on Track.
+         *
+         * Splitting also opens the top centre, which is where the
+         * shift bar, the speed and the gear now sit. */}
+        {/* Padded clear of the status cluster on the right - LIVE,
+            the edit pencil and the settings cog live up there, and
+            symmetric padding ran BRAKE and ABS straight through
+            them. */}
+        <div className="flex items-start justify-between pl-16 pr-56">
+          <div className="flex items-start" style={{ gap: '16px' }}>
+            {WARNING_KEYS.slice(0, LAMP_SPLIT).map((warnKey) => (
+              <EditableWidget key={warnKey} {...ep(`warn-${warnKey}`, warnKey.replace(/_/g, ' '))}>
+                <WarningLight type={warnKey} active={signals[warnKey]} />
+              </EditableWidget>
+            ))}
+          </div>
+          <div className="flex items-start" style={{ gap: '16px' }}>
+            {WARNING_KEYS.slice(LAMP_SPLIT).map((warnKey) => (
+              <EditableWidget key={warnKey} {...ep(`warn-${warnKey}`, warnKey.replace(/_/g, ' '))}>
+                <WarningLight type={warnKey} active={signals[warnKey]} />
+              </EditableWidget>
+            ))}
+          </div>
         </div>
       </div>
 
