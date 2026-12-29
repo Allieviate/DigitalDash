@@ -37,14 +37,26 @@
    component so the catalogue is one list to extend when real
    switches arrive - each entry is already shaped like something a
    signal could fill in. */
+/* Title case, not block capitals.
+ *
+ * The owner sent a photograph of a factory cluster doing this: a
+ * small plan-view car with the open door swung out in red, and the
+ * words "Door Open" beside it in plain type. Capitals read as an
+ * alarm and need letter spacing to stay legible, which makes a
+ * six-word string very wide; title case reads as a sentence and
+ * fits. The colour still carries the urgency.
+ *
+ * The text names which door because nothing else does yet. Once the
+ * car is in the slot beside this, the car says which and these can
+ * shorten to what the photograph shows. */
 export const NOTIFICATIONS = [
-  { id: 'door_fl', text: 'DRIVER DOOR OPEN', tone: 'warn' },
-  { id: 'door_fr', text: 'PASSENGER DOOR OPEN', tone: 'warn' },
-  { id: 'door_rl', text: 'REAR LEFT DOOR OPEN', tone: 'warn' },
-  { id: 'door_rr', text: 'REAR RIGHT DOOR OPEN', tone: 'warn' },
-  { id: 'hood', text: 'HOOD OPEN', tone: 'warn' },
-  { id: 'trunk', text: 'TRUNK OPEN', tone: 'warn' },
-  { id: 'belt', text: 'FASTEN SEAT BELT', tone: 'alert' },
+  { id: 'door_fl', text: 'Driver Door Open', tone: 'warn' },
+  { id: 'door_fr', text: 'Passenger Door Open', tone: 'warn' },
+  { id: 'door_rl', text: 'Rear Left Door Open', tone: 'warn' },
+  { id: 'door_rr', text: 'Rear Right Door Open', tone: 'warn' },
+  { id: 'hood', text: 'Hood Open', tone: 'warn' },
+  { id: 'trunk', text: 'Trunk Open', tone: 'warn' },
+  { id: 'belt', text: 'Fasten Seat Belt', tone: 'alert' },
 ];
 
 /** How long one notification stays up. */

@@ -15,6 +15,8 @@
 
 import React from 'react';
 import { act } from 'react';
+import fs from 'fs';
+import path from 'path';
 import { createRoot } from 'react-dom/client';
 
 import {
@@ -212,5 +214,91 @@ describe('what the slot renders', () => {
     const scrim = container.querySelector('[data-testid="notification-scrim"]');
     expect(Number(scrim.getAttribute('width'))).toBeGreaterThan(1000);
     unmount();
+  });
+});
+
+/**
+ * How the notice reads, and the slot the car will sit in.
+ *
+ * The owner sent a photograph of a factory cluster doing this: a
+ * small plan-view car with the open door swung out in red, and the
+ * message in plain words beside it. These hold the half of that
+ * which is buildable today - the words - and keep the reasoning
+ * about the other half from being lost.
+ */
+describe('the notice reads as words, not as an alarm', () => {
+  const SLOT = () => fs.readFileSync(
+    path.join(__dirname, '..', 'chrome.jsx'), 'utf8',
+  );
+
+  test.each(NOTIFICATIONS.map((n) => [n.id, n.text]))(
+    '%s is title case, not block capitals', (id, text) => {
+      expect(text).not.toBe(text.toUpperCase());
+      /* Every word starts with a capital and carries on in lower
+         case: "Rear Right Door Open". */
+      for (const word of text.split(' ')) {
+        expect(word).toMatch(/^[A-Z][a-z]*$/);
+      }
+    },
+  );
+
+  test('the tracking that capitals needed is gone', () => {
+    /* Letter spacing exists to keep capitals legible. On title case
+       at six words it was the difference between a line that fits
+       the band and one that crowds its own edges. */
+    const spacing = Number(
+      SLOT().match(/letterSpacing="([\d.]+)"[^>]*data-testid="notification-text"/s)[1],
+    );
+    expect(spacing).toBeLessThan(1.5);
+  });
+
+  test('the text still carries which door it is', () => {
+    /* The photograph just says "Door Open", because the car beside
+       it says which one. Nothing says which here yet, so the words
+       have to - and four distinct strings is not enough to prove
+       that, since four different vague strings are also distinct.
+       Each one has to locate the door. */
+    const doors = NOTIFICATIONS.filter((n) => n.id.startsWith('door_'));
+    expect(doors).toHaveLength(4);
+    expect(new Set(doors.map((n) => n.text)).size).toBe(4);
+    for (const door of doors) {
+      expect(door.text).toMatch(/Driver|Passenger|Rear|Front|Left|Right/);
+    }
+  });
+});
+
+describe('the car slot', () => {
+  const SLOT = () => fs.readFileSync(
+    path.join(__dirname, '..', 'chrome.jsx'), 'utf8',
+  );
+
+  test('nothing is drawn in it yet', () => {
+    /* There is no asset and no door switch wired, so a car here
+       would have nothing to report. */
+    const src = SLOT();
+    const i = src.indexOf('export const NotificationSlot');
+    const body = src.slice(i, src.indexOf('export const LowerZone'));
+    expect(body).not.toMatch(/<CarPanels|<Car\b|carPaths/);
+  });
+
+  test('the plan-view finding is recorded where the car will go', () => {
+    /* This is the expensive part of the first attempt and the thing
+       most likely to be re-learned: in three quarter view the far
+       doors are hidden by the roof at every angle worth using, and
+       from directly above nothing occludes anything. */
+    const src = SLOT();
+    const i = src.indexOf('export const NotificationSlot');
+    const head = src.slice(Math.max(0, i - 1400), i);
+    expect(head).toMatch(/plan view/i);
+    expect(head).toMatch(/far doors/i);
+  });
+
+  test('both built clusters get it from the one component', () => {
+    /* twin_ring and neoclassical are registered with no component
+       yet; when they arrive they draw this too. */
+    const reg = fs.readFileSync(path.join(__dirname, '..', 'registry.js'), 'utf8');
+    const built = [...reg.matchAll(/component:\s*(\w+)/g)]
+      .map((m) => m[1]).filter((c) => c !== 'null');
+    expect(built).toHaveLength(2);
   });
 });
