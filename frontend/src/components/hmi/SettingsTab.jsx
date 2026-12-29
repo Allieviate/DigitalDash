@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { X, Activity, Sliders, Wifi, ChevronRight } from 'lucide-react';
+import { Activity, ChevronRight, Info, Sliders, Wifi, X } from 'lucide-react';
 import DiagnosticsTab from './DiagnosticsTab';
+import AboutTab from './AboutTab';
 import EditableSlider from './EditableSlider';
 import ReadoutPicker from './ReadoutPicker';
 import ConnectivityTab from './ConnectivityTab';
@@ -573,6 +574,9 @@ const NAV_ITEMS = [
   { id: 'vehicle',      label: 'Vehicle Parameters',  icon: Sliders,     component: VehicleParamsTab },
   { id: 'connectivity', label: 'Connectivity',         icon: Wifi,        component: ConnectivityTab },
   { id: 'androidauto',  label: 'Android Auto Options', icon: Car,        component: AndroidAutoTab },
+  /* Last, the way a phone puts "About" at the bottom of its settings.
+     It is the one tab you go looking for rather than pass through. */
+  { id: 'about',        label: 'About',                icon: Info,       component: AboutTab },
 ];
 
 // ── Main component ────────────────────────────────────────────────────────────

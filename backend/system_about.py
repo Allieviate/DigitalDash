@@ -18,6 +18,7 @@ absolute path. That has bitten this project before.
 
 from __future__ import annotations
 
+import json
 import os
 import platform
 import shutil
@@ -140,4 +141,87 @@ def about(source_status: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
         "can": can_state(),
         "source": source_status,
         "server_time": time.time(),
+    }
+
+
+# ---------------------------------------------------------------- #
+# Checking whether a newer build exists.
+# ---------------------------------------------------------------- #
+
+#: Where to ask. The repository is this project's own, and the branch
+#: is the one the dash is built from - the owner merges straight to
+#: Version-3 and pulls that onto the Pi.
+UPDATE_REPO = "Allieviate/DigitalDash"
+UPDATE_BRANCH = "Version-3"
+
+#: Short, because this runs on a car that may be on a phone hotspot
+#: or nothing at all. A settings page that hangs for thirty seconds
+#: on a dead network is worse than one that says it could not reach
+#: GitHub.
+UPDATE_TIMEOUT_S = 6.0
+
+
+def check_for_update(current_commit: Optional[str], *, opener=None) -> Dict[str, Any]:
+    """Is there a newer commit on the branch this dash is built from?
+
+    Read-only in every sense: it asks GitHub for the head commit and
+    compares, and it neither pulls nor writes anything. Applying an
+    update is a separate decision and is not made here - a dashboard
+    that can rewrite itself unattended on a car is not a feature
+    anybody asked for.
+
+    Returns a dict with ``ok`` plus, when ok, ``behind`` and the head
+    commit. On any failure ``ok`` is False and ``reason`` is a fixed
+    phrase - never the raw exception, which can carry a proxy URL or
+    a token from the environment.
+    """
+    if opener is None:  # pragma: no cover - exercised via the injected opener
+        from urllib.request import urlopen
+
+        opener = urlopen
+
+    url = (
+        f"https://api.github.com/repos/{UPDATE_REPO}"
+        f"/commits/{UPDATE_BRANCH}"
+    )
+
+    try:
+        with opener(url, timeout=UPDATE_TIMEOUT_S) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except Exception:
+        # Deliberately not reporting the exception. urllib puts the
+        # full URL in its errors, and on this machine that can be a
+        # proxy address; nothing here is worth leaking onto a screen
+        # in a car park.
+        return {"ok": False, "reason": "Could not reach GitHub"}
+
+    head = payload.get("sha")
+    if not isinstance(head, str) or not head:
+        return {"ok": False, "reason": "GitHub gave an answer we could not read"}
+
+    committed_at = None
+    commit = payload.get("commit")
+    if isinstance(commit, dict):
+        committer = commit.get("committer")
+        if isinstance(committer, dict):
+            committed_at = committer.get("date")
+
+    # An unknown local commit is not "up to date". A build that cannot
+    # name itself cannot be compared against anything, and saying
+    # "you are current" on no evidence is the one answer that could
+    # stop someone pulling a fix they need.
+    if not current_commit or current_commit == "unknown":
+        return {
+            "ok": True,
+            "behind": None,
+            "head": head[:7],
+            "head_committed_at": committed_at,
+            "reason": "This build does not record which commit it came from",
+        }
+
+    return {
+        "ok": True,
+        "behind": not head.startswith(current_commit),
+        "head": head[:7],
+        "head_committed_at": committed_at,
     }
