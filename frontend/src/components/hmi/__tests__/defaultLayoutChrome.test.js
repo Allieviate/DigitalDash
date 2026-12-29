@@ -187,3 +187,62 @@ describe('the telltales do not fade with it', () => {
     }
   });
 });
+
+describe('where the telltale row sits', () => {
+  /* It was along the bottom. A cluster puts its warning lamps in the
+     top band, in the driver's upper field of view - and on a twin-ring
+     layout the bottom is the only strip wide enough for the car
+     graphic, so the lamps were occupying the one space the centre
+     feature needs.
+
+     Asserted on the positioning class rather than a rendered
+     rectangle: jsdom does no layout, so every getBoundingClientRect
+     here is zero and a geometric assertion would pass whatever the
+     class said. */
+  const fs = require('fs');
+  const path = require('path');
+  const { stripComments } = require('../../../lib/stripComments');
+  const src = stripComments(
+    fs.readFileSync(path.join(__dirname, '..', 'Dashboard.jsx'), 'utf8'),
+  );
+
+  it('is anchored to the top, not the bottom', () => {
+    expect(src).toMatch(/className="absolute top-3 [^"]*" data-testid="dashboard-telltales"/);
+    expect(src).not.toMatch(/bottom-3[^"]*" data-testid="dashboard-telltales"/);
+  });
+
+  it('is still outside the brightness dim', () => {
+    /* Asked of the DOM, not of source order. The first version of
+       this compared the two testids' positions in the file and
+       asserted the lamps came first - which is not what "outside"
+       means. A sibling that appears later in the source is still
+       outside; a child that appears earlier would not be. The
+       question is descendancy, and contains() answers it. */
+    const unmount = mount();
+    const dimmed = container.querySelector('[data-testid="dashboard-dimmed"]');
+    const lamps = container.querySelector('[data-testid="dashboard-telltales"]');
+    expect(dimmed).not.toBeNull();
+    expect(lamps).not.toBeNull();
+    expect(dimmed.contains(lamps)).toBe(false);
+    unmount();
+  });
+
+  it('leaves the centre column clear of the top edge', () => {
+    // The 72px speed readout was clipped by the top edge even before
+    // the lamps arrived up there.
+    expect(src).toMatch(/flex flex-col items-center pt-24/);
+  });
+
+  it('keeps a reserved channel between the two pods', () => {
+    /* The gear stack and the speed readout run down the middle in an
+       absolutely positioned column that takes no part in the gauge
+       row, so without a reserved width the pods close up and the
+       tach's 7 and 8 get drawn through the gear numerals. */
+    expect(src).toMatch(/className="shrink-0" style=\{\{ width: 200 \}\}/);
+  });
+
+  it('puts the rpm figure on the dial rather than floating it', () => {
+    expect(src).toMatch(/showDigitalValue/);
+    expect(src).not.toMatch(/rpm-readout/);
+  });
+});

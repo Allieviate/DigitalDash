@@ -17,7 +17,7 @@ const WRITE_THROTTLE_MS = 300;
 // This ensures a consistent layout on first boot or after a reset, even with empty localStorage.
 const WIDGET_IDS = [
   'shift-lights', 'digital-speed', 'gear-display', 'turn-left', 'turn-right',
-  'coolant', 'oil-pressure', 'tachometer', 'rpm-readout', 'speedometer',
+  'coolant', 'oil-pressure', 'tachometer', 'speedometer',
   'fuel', 'battery', 'status',
   'warn-check_engine', 'warn-oil_pressure_warning', 'warn-high_coolant',
   'warn-low_fuel', 'warn-maintenance', 'warn-brake_warning', 'warn-abs_warning',
