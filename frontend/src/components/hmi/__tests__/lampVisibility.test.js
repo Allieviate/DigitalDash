@@ -36,12 +36,25 @@ describe('a hidden lamp still fires', () => {
 });
 
 describe('permanent lamps', () => {
-  it('covers exactly the three that cost seconds to minutes', () => {
+  it('covers the three that cost seconds to minutes, and the one that says where the numbers come from', () => {
     // Deliberately asserted as a set rather than a count. Adding a
     // lamp here is a safety decision and should fail this test until
-    // someone states it on purpose.
+    // someone states it on purpose. So, stated on purpose:
+    //
+    // ecu_link is permanent for a different reason from the other
+    // three. Those three are permanent because ignoring them costs
+    // an engine or a stop. This one is permanent because it reports
+    // what is feeding the dash - and a hideable provenance lamp
+    // means simulated or stale numbers can sit on screen looking
+    // exactly like measurements. Hiding it would not risk the car;
+    // it would risk every other reading on the panel.
+    //
+    // Track has always marked it permanent. The Default Layout took
+    // it in place of the green LIVE tag that used to sit in the top
+    // corner, so the two tables have to agree.
     expect([...PERMANENT_LAMPS].sort()).toEqual([
       'brake_warning',
+      'ecu_link',
       'high_coolant',
       'oil_pressure_warning',
     ]);

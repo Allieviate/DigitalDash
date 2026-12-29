@@ -404,7 +404,7 @@ const { slotW: LAMP_SLOT_W, slotH: LAMP_SLOT_H } = LAMP_BAND;
  * the same amber as the lamp rather than a red of its own: a label
  * shouting louder than the telltale above it would be two different
  * answers to one question. */
-const TONE_COLOR = {
+export const TONE_COLOR = {
   live: SEVERITY.active,
   sim: SEVERITY.caution,
   warn: SEVERITY.caution,

@@ -108,8 +108,11 @@ describe('the top lamp row gave four lamps to the gauges', () => {
   });
 
   test('what is left is what has no gauge of its own', () => {
+    /* ecu_link joined the row afterwards, replacing the green LIVE
+       tag that used to sit off in the top corner. It has no gauge
+       either - what it reports is where the numbers come from. */
     expect(keys()).toEqual(
-      ['check_engine', 'maintenance', 'brake_warning', 'abs_warning'],
+      ['check_engine', 'maintenance', 'brake_warning', 'abs_warning', 'ecu_link'],
     );
   });
 

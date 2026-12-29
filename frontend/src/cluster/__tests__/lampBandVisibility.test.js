@@ -354,8 +354,10 @@ describe('the two permanence tables agree', () => {
   });
 
   it('names the lamps only Track carries, rather than quietly skipping them', () => {
+    /* ecu_link left this list when the Default Layout took the lamp
+       in place of its green LIVE tag in the corner. */
     const trackOnly = MAIN.filter((l) => !sharedWith(l.id)).map((l) => l.id).sort();
-    expect(trackOnly).toEqual(['airbag_warning', 'charging', 'ecu_link']);
+    expect(trackOnly).toEqual(['airbag_warning', 'charging']);
   });
 });
 
