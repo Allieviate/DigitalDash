@@ -52,6 +52,20 @@ const WARNING_KEYS = [
    moved onto their gauges. */
 const LAMP_SPLIT = 2;
 
+/* Where the turn arrows sit, vertically.
+ *
+ * The owner wants them "horizontal with the gear selection, but
+ * basically almost touching the gauges" - level with the gear
+ * readout rather than halfway down the dials, and hard up against
+ * each pod.
+ *
+ * Expressed as the centre line they sit on, not as a top margin,
+ * because a top margin would need the arrow's own height and that
+ * is a second number to get wrong. A box of twice this height,
+ * anchored to the top of the row with its content centred, puts the
+ * arrow on this line whatever size the arrow is. */
+const ARROW_CENTRE_Y = 200;
+
 /* The dial pod's box, and where the dial face actually sits inside
    it.
  *
@@ -403,7 +417,11 @@ const BG_GRADIENT =
            * Sitting them in the row removes the number entirely.
            * They are inboard of each dial and hug it because that is
            * where the row puts them, whatever the dials do next. */}
-          <div className="shrink-0 pl-3">
+          <div
+            className="shrink-0 pl-1 self-start flex items-center"
+            style={{ height: ARROW_CENTRE_Y * 2 }}
+            data-testid="turn-arrow-left-slot"
+          >
             <EditableWidget {...ep('turn-left', 'Left Arrow')}>
               <TurnArrow direction="left" active={signals.turn_left} />
             </EditableWidget>
@@ -424,7 +442,11 @@ const BG_GRADIENT =
            * does. */}
           <div className="flex-1" aria-hidden="true" />
 
-          <div className="shrink-0 pr-3">
+          <div
+            className="shrink-0 pr-1 self-start flex items-center"
+            style={{ height: ARROW_CENTRE_Y * 2 }}
+            data-testid="turn-arrow-right-slot"
+          >
             <EditableWidget {...ep('turn-right', 'Right Arrow')}>
               <TurnArrow direction="right" active={signals.turn_right} />
             </EditableWidget>

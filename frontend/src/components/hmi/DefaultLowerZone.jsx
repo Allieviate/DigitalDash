@@ -53,6 +53,17 @@ import { useUnit } from '../../lib/useUnit';
  * puts it in the space that was empty anyway. */
 const BAND_DROP = 26;
 
+/* How far the dot pattern starts below the band's top edge.
+ *
+ * The dial faces end at y=494 and their unit labels sit just under
+ * that, inside the band's first few pixels - so the pattern ran
+ * through the lettering on both dials. Measured off the render
+ * rather than guessed: the labels bottom out around y=502, which is
+ * 6px into the band once BAND_DROP is applied. 16 clears them with
+ * room, and costs nothing, because the band's content all sits
+ * below y=540. */
+const PATTERN_TRIM = 16;
+
 /* Where Android Auto sits: the centre column, which Track fills with
    its readout grid and this cluster leaves free. The band is the
    apps strip, so the one app that exists goes in it. */
@@ -83,7 +94,7 @@ const DefaultLowerZone = ({ clock = '' }) => {
       <svg viewBox="0 0 1920 720" width="100%" height="100%" aria-hidden="true">
         <Defs />
         <g transform={`translate(0, ${BAND_DROP})`}>
-          <LowerZone>
+          <LowerZone topTrim={PATTERN_TRIM}>
             {/* Everything the notice covers, in one group that fades.
                 Same treatment as Track: the scrim alone cannot hide
                 bright text on a black panel, so the band's own

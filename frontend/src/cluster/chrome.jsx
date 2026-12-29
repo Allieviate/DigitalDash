@@ -1003,11 +1003,31 @@ export const NotificationSlot = ({ cx = 960, cy = 568, note, simulated = true })
   );
 };
 
-export const LowerZone = ({ children }) => {
+/**
+ * `topTrim` pulls the dot pattern's top edge down.
+ *
+ * cl-lowerfade is a horizontal fade only, so the pattern starts
+ * hard at y=470 with nothing softening it vertically. That is fine
+ * on Track, where nothing sits at that height. On the Default
+ * Layout the dial faces end at y=494 and their unit labels -
+ * "x1000r/min" and "mph" - sit right in the band's first few
+ * pixels, so the dots ran straight through the lettering. The owner
+ * spotted it: "little dots interfering with the miles per hour
+ * text, on both gauges."
+ *
+ * Trimming the decorative rect costs nothing, because every piece
+ * of content in the band sits well below it. The band is not made
+ * shorter - only the pattern starts lower.
+ */
+export const LowerZone = ({ children, topTrim = 0 }) => {
   const dividers = useMemo(() => [660, 1270], []);
   return (
     <g>
-      <rect x="250" y="470" width="1420" height="216" fill="url(#cl-dots)" mask="url(#cl-lowerfade)" />
+      <rect
+        x="250" y={470 + topTrim} width="1420" height={216 - topTrim}
+        fill="url(#cl-dots)" mask="url(#cl-lowerfade)"
+        data-testid="lower-zone-pattern"
+      />
       {dividers.map((x) => (
         <line key={x} x1={x} y1="492" x2={x} y2="648" stroke="#20212b" strokeWidth="2" />
       ))}
