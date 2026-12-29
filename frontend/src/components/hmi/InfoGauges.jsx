@@ -11,7 +11,13 @@ import { useSettingsSelector } from '../../contexts/SettingsContext';
 import { formatValue, unitLabel } from '../../lib/units';
 import { useUnit } from '../../lib/useUnit';
 import { GAUGE_MAX, THRESHOLDS } from '../../lib/thresholds';
-import { LOW_FUEL_FRAC, FUEL_WARNING_FRAC } from '../../cluster/markerState';
+import {
+  LOW_FUEL_FRAC, FUEL_WARNING_FRAC,
+  COOLANT_GAUGE_MIN_C, COOLANT_GAUGE_MAX_C,
+  coolantMarkerState,
+} from '../../cluster/markerState';
+import { IsoSymbol } from '../../cluster/chrome';
+import { GAUGE_START_ANGLE, GAUGE_SWEEP } from '../../cluster/analogGauge';
 
 /**
  * InfoGauge - Modular info tile for vertical/horizontal bar displays
@@ -37,25 +43,45 @@ const MARK_ON = '#ffffff';
 const MARK_OFF = '#1e1e26';
 const DANGER_DIM = '#5a1a20';
 
-/* The round form's geometry. 100-wide viewBox, pivot low, sweeping
-   the top half - the classic small auxiliary dial. */
+/* The round form's geometry.
+ *
+ * It sweeps the same 240 degrees as the two big pods rather than a
+ * half circle, for two reasons. It makes the small dials speak the
+ * same language as the large ones instead of looking like a
+ * different instrument borrowed in. And 240 degrees leaves face
+ * below the pivot, which is where the symbol goes - the same place
+ * the tach puts its rpm readout. A half circle has nothing down
+ * there but background.
+ *
+ * ROUND_SYM_DY places the symbol below the pivot; ROUND_SYM is sized
+ * to clear the needle's hub and still sit inside the arc's open
+ * ends. */
 const ROUND_D = 142;
-const ROUND_VB_H = 62;
+const ROUND_VB_H = 74;
 const ROUND_CX = 50;
-const ROUND_CY = 52;
+const ROUND_CY = 47;
 const ROUND_R = 38;
 const ROUND_MARKS = 11;
+const ROUND_SYM_DY = 15;
+const ROUND_SYM = 15;
+
+const roundAngle = (f) => ((GAUGE_START_ANGLE + f * GAUGE_SWEEP) * Math.PI) / 180;
 
 const roundArc = (f0, f1, r) => {
-  const a0 = Math.PI + f0 * Math.PI;
-  const a1 = Math.PI + f1 * Math.PI;
   const p = (a) => `${ROUND_CX + Math.cos(a) * r} ${ROUND_CY + Math.sin(a) * r}`;
-  return `M ${p(a0)} A ${r} ${r} 0 0 1 ${p(a1)}`;
+  /* The large-arc flag has to follow the sweep: at 240 degrees an
+     arc drawn with flag 0 takes the short way round and comes out
+     as the 120 degrees we did not want. */
+  const large = (f1 - f0) * GAUGE_SWEEP > 180 ? 1 : 0;
+  return `M ${p(roundAngle(f0))} A ${r} ${r} 0 ${large} 1 ${p(roundAngle(f1))}`;
 };
 
 const InfoGauge = ({
   available = true,
   icon: Icon,
+  /* ISO 7000 symbol drawn on the round face. The lucide `icon` is
+     still used by the bar forms, which have no face to put one on. */
+  isoIcon,
   label,
   /* Which end of the scale is the bad one. Hot is the top of a
      coolant gauge; empty is the bottom of a fuel gauge, and low is
@@ -102,6 +128,8 @@ const InfoGauge = ({
       className={`flex ${
         orientation === 'vertical'
           ? 'flex-col items-center gap-2'
+          : orientation === 'round'
+            ? 'flex-col items-center'
           : 'flex-row items-center gap-3'
       } ${className}`}
       data-testid={`info-gauge-${label}`}
@@ -109,13 +137,17 @@ const InfoGauge = ({
       style={{ opacity: available ? 1 : 0.45 }}
       title={available ? undefined : `${label}: no signal`}
     >
-      {/* Icon */}
-      <Icon
-        size={16}
-        style={{
-          color: alert ? barColor : '#52525b',
-        }}
-      />
+      {/* Icon. The round form draws its ISO symbol on the dial face
+          instead, so this one would be a second symbol for the same
+          reading sitting above the first. */}
+      {orientation !== 'round' && (
+        <Icon
+          size={16}
+          style={{
+            color: alert ? barColor : '#52525b',
+          }}
+        />
+      )}
 
       {orientation === 'round' ? (
         <>
@@ -132,7 +164,7 @@ const InfoGauge = ({
            * rather than looking imported. */}
           <svg
             width={ROUND_D}
-            height={ROUND_D * 0.72}
+            height={(ROUND_D * ROUND_VB_H) / 100}
             viewBox={`0 0 100 ${ROUND_VB_H}`}
             data-testid={`info-gauge-round-${label}`}
           >
@@ -149,7 +181,7 @@ const InfoGauge = ({
                 || i === (ROUND_MARKS - 1) / 2;
               const atDangerEnd = dangerEnd === 'top' ? f > 0.82 : f < 0.18;
               const inner = major ? ROUND_R - 9 : ROUND_R - 5;
-              const a = Math.PI + f * Math.PI;
+              const a = roundAngle(f);
               const x1 = ROUND_CX + Math.cos(a) * inner;
               const y1 = ROUND_CY + Math.sin(a) * inner;
               const x2 = ROUND_CX + Math.cos(a) * ROUND_R;
@@ -169,7 +201,7 @@ const InfoGauge = ({
                 reading, and says the tank is empty or the engine is
                 stone cold. */}
             {available && (() => {
-              const a = Math.PI + Math.min(Math.max(percentage / 100, 0), 1) * Math.PI;
+              const a = roundAngle(Math.min(Math.max(percentage / 100, 0), 1));
               return (
                 <line
                   x1={ROUND_CX} y1={ROUND_CY}
@@ -182,6 +214,21 @@ const InfoGauge = ({
               );
             })()}
             <circle cx={ROUND_CX} cy={ROUND_CY} r="3.4" fill="#4a4a52" />
+
+            {/* The ISO symbol, on the face below the pivot. These are
+                the same drawings the telltale row uses - a gauge and
+                its warning lamp should not be two different pictures
+                of the same thing. It carries the alert colour,
+                because four of the lamps left that row and landed
+                here. */}
+            <IsoSymbol
+              x={ROUND_CX}
+              y={ROUND_CY + ROUND_SYM_DY}
+              icon={isoIcon}
+              color={alert ? barColor : '#8a8a96'}
+              size={ROUND_SYM}
+              testId={`info-gauge-iso-${label}`}
+            />
           </svg>
 
           {/* Same value and label treatment as the mark columns, so
@@ -364,6 +411,7 @@ export const FuelGauge = ({ visible, className = '' }) => {
   return (
     <InfoGauge
       icon={Fuel}
+      isoIcon="fuel"
       label="FUEL"
       dangerEnd="bottom"
       available={available}
@@ -389,23 +437,39 @@ export const CoolantGauge = ({ visible, className = '' }) => {
 
   if (!shown) return null;
 
-  // Compared in Celsius, shown in whatever was chosen. This gauge used
-  // to warn above 90C, which is normal running temperature for a K24 -
-  // see thresholds.js for why that moved.
-  const t = THRESHOLDS.coolant;
+  /* Compared in Celsius, shown in whatever was chosen.
+   *
+   * These come from markerState now - the same module Track's edge
+   * gauge reads - rather than this cluster's own copy in
+   * thresholds.js. The two disagreed: Track goes hot at 110C, pinned
+   * to COOLANT_WARN_C in backend/signals.py, which is the value that
+   * actually raises the high_coolant lamp; this gauge was going red
+   * at 107.2.
+   *
+   * That gap did not matter much while a lamp sat above the dial
+   * saying the same thing. It does now the lamp has gone and the
+   * gauge IS the warning: red here is a claim that the car is
+   * reporting an overheat, and at 107.2 the car is not. A gauge that
+   * cries three degrees early teaches its owner to discount it.
+   *
+   * There is no amber lead-in, for the reason markerState gives:
+   * hot is a single fact that has to line up with the telltale, and
+   * a second threshold is a second thing to drift. */
+  const hot = coolantMarkerState(coolantTemp, available) === 'hot';
 
   return (
     <InfoGauge
       icon={Thermometer}
+      isoIcon="temp"
       label="COOLANT"
       dangerEnd="top"
       available={available}
-      value={coolantTemp}
-      max={GAUGE_MAX.coolant}
+      value={coolantTemp - COOLANT_GAUGE_MIN_C}
+      max={COOLANT_GAUGE_MAX_C - COOLANT_GAUGE_MIN_C}
       displayValue={formatValue('temperature', coolantTemp, unit)}
       unit={unitLabel('temperature', unit)}
-      danger={coolantTemp > t.dangerAbove}
-      warning={coolantTemp > t.warnAbove}
+      danger={hot}
+      warning={false}
       orientation={SIDE_GAUGE_STYLE}
       className={className}
     />
@@ -425,6 +489,7 @@ export const BatteryGauge = ({ visible, className = '' }) => {
   return (
     <InfoGauge
       icon={Zap}
+      isoIcon="batt"
       label="BATTERY"
       dangerEnd="bottom"
       available={available}
@@ -460,6 +525,7 @@ export const OilPressureGauge = ({ visible, className = '' }) => {
   return (
     <InfoGauge
       icon={Droplet}
+      isoIcon="oil"
       label="OIL PRESSURE"
       dangerEnd="bottom"
       available={available}
