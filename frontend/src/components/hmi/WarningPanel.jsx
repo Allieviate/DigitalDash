@@ -178,6 +178,32 @@ export function isLampShown(type, active, hiddenByUser) {
   return !hiddenByUser;
 }
 
+/* The lit telltale's bloom.
+ *
+ * It was a box-shadow, and a box-shadow paints OUTSIDE the element's
+ * border box - so the glow began at the edge of a box that had
+ * nothing in it, leaving the glyph, then a gap, then a ring of
+ * colour floating around it. The owner spotted it straight away:
+ * "they have a weird ring around them."
+ *
+ * A radial gradient is the right tool and one the house rules
+ * already allow in place of blur: strongest behind the glyph and
+ * fading to nothing, so there is no edge anywhere for a ring to form
+ * on. The box is sized so the gradient has room to fade out in -
+ * painted into a box the size of the glyph it would be clipped flat
+ * and look like a disc, which is the same fault wearing a different
+ * hat.
+ *
+ * Still no filter: drop-shadow forces the element onto its own
+ * compositing layer and re-rasterises it every frame, which on a Pi
+ * driving 1920x720 is the cost nobody budgets for. A gradient is
+ * painted once. */
+const GLOW_BOX = 46;
+
+export function glowFor(hex) {
+  return `radial-gradient(circle, ${hex}3d 0%, ${hex}24 38%, ${hex}0f 58%, transparent 72%)`;
+}
+
 export const WarningLight = ({ type, active, className = '' }) => {
   // Off by default. The chip around each lamp was always drawn, lit or
   // not, which reads as a row of empty boxes rather than as tell-tales.
@@ -246,9 +272,25 @@ export const WarningLight = ({ type, active, className = '' }) => {
         className={`warning-light ${lit && !config.critical ? 'animate-pulse-glow' : ''}`}
         style={{
           color: lit ? config.color : '#71717a',
+          width: GLOW_BOX,
+          height: GLOW_BOX,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
           borderRadius: '50%',
-          boxShadow: lit ? `0 0 10px 2px ${config.color}55` : 'none',
+          background: lit ? glowFor(config.color) : 'none',
         }}
+        data-testid={`warning-glow-${type}`}
+        /* Stated as an attribute as well as painted.
+         *
+         * The glow is a radial gradient now, and jsdom drops
+         * gradients it cannot parse - handing back an empty string
+         * rather than a wrong one - so a test reading the rendered
+         * style can no longer tell a lit lamp from a dark one. That
+         * is a limit of the harness, not a reason to settle for a
+         * weaker assertion, so the fact is published where the DOM
+         * can see it and the shape of it is checked at the source. */
+        data-glow={lit ? 'on' : 'off'}
       >
         <IsoLampGlyph icon={config.icon} size={28} title={config.label} />
       </div>
