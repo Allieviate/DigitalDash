@@ -1,4 +1,4 @@
-import React, { useLayoutEffect, useMemo, useRef } from 'react';
+import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { COLORS, FONT_UI, FONT_NUM, SEVERITY, UNMONITORED_OPACITY } from './theme';
 import { SCRIM_STOPS } from './notifications';
 import { useSettingsSelector } from '../contexts/SettingsContext';
@@ -848,8 +848,45 @@ export const FittedText = ({ maxWidth, children, ...rest }) => {
   return <text ref={ref} {...rest}>{children}</text>;
 };
 
-export const MediaSlot = ({ cx, cy, track }) => (
-  <g>
+/* How long "No device connected" stays up before it fades.
+ *
+ * The owner: "I'm fine with it saying no device connected, for a
+ * bit, but then it should fade away." He is right - it is a state,
+ * not a warning, and a permanent sentence about a phone that is not
+ * there eventually just reads as clutter. It comes straight back
+ * the moment something connects, and the slot itself never moves,
+ * so nothing jumps around.
+ *
+ * In the shared component rather than one cluster's copy, so Track
+ * behaves the same way. */
+export const MEDIA_IDLE_MS = 8000;
+export const MEDIA_IDLE_FADE_MS = 900;
+
+export const MediaSlot = ({ cx, cy, track }) => {
+  const empty = !track;
+  const [idle, setIdle] = useState(false);
+  useEffect(() => {
+    /* One reset, covering both directions. It was written with a
+       reset in each branch, and break-testing showed neither could
+       be removed without the other covering for it - two paths that
+       cannot both be wrong is two paths nobody is testing. The
+       clock starts again whenever the phone's state changes, which
+       is the whole rule. */
+    setIdle(false);
+    if (!empty) return undefined;
+    const t = setTimeout(() => setIdle(true), MEDIA_IDLE_MS);
+    return () => clearTimeout(t);
+  }, [empty]);
+
+  return (
+  <g
+    style={{
+      opacity: empty && idle ? 0 : 1,
+      transition: `opacity ${MEDIA_IDLE_FADE_MS}ms ease`,
+    }}
+    data-testid="media-slot"
+    data-idle={empty && idle ? 'true' : 'false'}
+  >
     {track ? (
       <>
         <FittedText x={cx} y={cy} maxWidth={MEDIA_MAX_WIDTH}
@@ -870,7 +907,8 @@ export const MediaSlot = ({ cx, cy, track }) => (
       </>
     )}
   </g>
-);
+  );
+};
 
 /** Engine data, two columns by three. Dashes where no sender exists. */
 /* The grid no longer knows how many columns it has.

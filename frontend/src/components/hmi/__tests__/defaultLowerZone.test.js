@@ -67,9 +67,14 @@ describe('the band is Track\'s band, not a copy of it', () => {
   test('both put the band in the same three columns', () => {
     /* MediaSlot left, TripBlock right - the same x in both, so the
        clusters line up rather than nearly lining up. */
-    const mz = ZONE().match(/<MediaSlot cx=\{(\d+)\}/)[1];
+    /* This cluster names the column centres now that the clock
+       moves between them, so the number is resolved through the
+       constant rather than read off the call site. Track still
+       writes it inline. */
+    const mz = ZONE().match(/const MEDIA_CX = (\d+);/)[1];
     const mh = HYBRID().match(/<MediaSlot cx=\{(\d+)\}/)[1];
     expect(mz).toBe(mh);
+    expect(ZONE()).toMatch(/<MediaSlot cx=\{MEDIA_CX\} cy=\{MEDIA_CY\}/);
     expect(ZONE()).toMatch(/<TripBlock\s+cx=\{1480\}/);
   });
 });
