@@ -29,45 +29,6 @@ const WARNING_KEYS = [
   'low_fuel', 'maintenance', 'brake_warning', 'abs_warning',
 ];
 
-/* RPM Digital Readout — standalone draggable component */
-const RpmReadout = () => {
-  const { signals } = useVehicleData();
-  /* `signals.rpm || 0` printed a confident 0 RPM on a dash with no
-   * ECU attached, which is a reading rather than a gap - the exact
-   * thing the honesty rule exists for. Dashes when nothing is
-   * arriving.
-   *
-   * The red glow went with it. It was keyed off `rpm >= 3000`, the
-   * same fabricated VTEC the gauge carried, so the readout lit up
-   * during ordinary driving to announce a cam change that had not
-   * happened. There were two copies of that invention in this file
-   * and #177 only removed the one in the gauge. */
-  const live = useSignalIsAvailable('rpm');
-  const raw = signals.rpm;
-  const rpm = live && Number.isFinite(raw) ? Math.round(raw) : null;
-
-  return (
-    <div
-      className="flex flex-col items-center"
-      data-testid="rpm-readout"
-      style={{ width: 130, flexShrink: 0 }}
-    >
-      <span
-        className="font-orbitron text-3xl font-medium text-white/90 text-center"
-        style={{
-          letterSpacing: '2px',
-          fontVariantNumeric: 'tabular-nums',
-          minWidth: 110,
-          display: 'inline-block',
-        }}
-      >
-        {rpm === null ? '- - - -' : rpm}
-      </span>
-      <span className="font-orbitron text-[10px] text-white/50 tracking-widest mt-0.5">RPM</span>
-    </div>
-  );
-};
-
 const AALogoIndicator = ({ visible, onStop }) => {
   if (!visible) return null;
   return (
@@ -279,8 +240,13 @@ const BG_GRADIENT =
 
       {/* Everything except the telltales, dimmed. */}
       <div className="absolute inset-0" style={dim} data-testid="dashboard-dimmed">
-        {/* ─── TOP CENTER ─── */}
-        <div className="absolute top-0 left-0 right-0 z-20 flex flex-col items-center pt-4">
+        {/* ─── TOP CENTER ───
+         *
+         * Starts below the telltale row now rather than at top-0.
+         * The 72px speed readout was being clipped by the top edge
+         * even before the lamps moved up there - visible in any
+         * screenshot of this layout. */}
+        <div className="absolute top-0 left-0 right-0 z-20 flex flex-col items-center pt-24">
           <EditableWidget {...ep('shift-lights', 'Shift Lights')}>
             <ShiftLightsBar className="mb-3" />
           </EditableWidget>
@@ -318,7 +284,7 @@ const BG_GRADIENT =
 
           {/* Tachometer */}
           <EditableWidget {...ep('tachometer', 'Tachometer')}>
-            <div style={{ width: 420, height: 420 }}>
+            <div style={{ width: 480, height: 480 }}>
               <GaugePod
                 id="tach"
                 value={signals.rpm}
@@ -327,20 +293,38 @@ const BG_GRADIENT =
                 ticks={tachTicks}
                 unit="x1000r/min"
                 redlineStart={tach.redline}
+                /* The rpm figure belongs on the dial, below the
+                   needle and above the x1000r/min label - which is
+                   where the owner asked for it and where a factory
+                   cluster puts it. It used to be a separate widget
+                   floating in the gap between the two pods, and once
+                   the telltales moved to the top it collided with the
+                   GEAR label, because it is a sibling of the gauges
+                   rather than of the centre column and so did not
+                   move with it. */
+                showDigitalValue
                 vtecState={vtecState}
                 vtecColor={vtecColor}
               />
             </div>
           </EditableWidget>
 
-          {/* RPM Digital Readout — separate draggable widget */}
-          <EditableWidget {...ep('rpm-readout', 'RPM Readout')}>
-            <RpmReadout />
-          </EditableWidget>
+          {/* The centre channel.
+           *
+           * Reserved width rather than whatever is left over. The
+           * column that runs down the middle - speed, gear, turn
+           * arrows - is positioned absolutely and takes no part in
+           * this flex row, so the two pods used to be held apart only
+           * by the RPM widget that happened to sit between them.
+           * Moving that readout onto the tach face let the gauges
+           * close up until the tach's 7 and 8 were drawn through the
+           * gear numerals. 200px is the gear display at its widest
+           * plus room either side. */}
+          <div className="shrink-0" style={{ width: 200 }} aria-hidden="true" />
 
-          {/* Speedometer (PNG background + SVG overlay) */}
+          {/* Speedometer */}
           <EditableWidget {...ep('speedometer', 'Speedometer')}>
-            <div style={{ width: 420, height: 420 }}>
+            <div style={{ width: 480, height: 480 }}>
               {/* Scale, numerals, value and label all come from the
                   one call, so they cannot disagree. Before this the
                   dial was hardcoded to 160, ticks every 20, labelled
@@ -388,7 +372,18 @@ const BG_GRADIENT =
           lamps, so the cost is small - and the layout pass relocates
           the whole telltale row to the top anyway, which is when they
           should come out properly. */}
-      <div className="absolute bottom-3 left-0 right-0 z-20" data-testid="dashboard-telltales">
+      {/* The telltale row, across the top.
+       *
+       * It sat along the bottom, which is not where a cluster puts
+       * its warning lamps - they go in the top band, in the driver's
+       * upper field of view, above the dials rather than below them.
+       * Moving it also frees the whole bottom band, which is the only
+       * space on a twin-ring layout wide enough for the car graphic.
+       *
+       * Still outside the brightness dim: a telltale that fades with
+       * the cluster is a safety regression, which is why #134 took
+       * the dim off <html> to begin with. */}
+      <div className="absolute top-3 left-0 right-0 z-20" data-testid="dashboard-telltales">
         <div className="flex items-center justify-center px-10" style={{ gap: '16px' }}>
           {WARNING_KEYS.map((warnKey) => (
             <EditableWidget key={warnKey} {...ep(`warn-${warnKey}`, warnKey.replace(/_/g, ' '))}>

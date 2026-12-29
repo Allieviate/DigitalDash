@@ -96,8 +96,14 @@ describe('with nothing arriving', () => {
   });
 
   it('dashes the RPM readout rather than printing a zero', () => {
+    /* The readout moved onto the tach face - below the needle, above
+       the x1000r/min label - when the telltales went to the top and
+       the floating widget started colliding with the GEAR label. The
+       honesty behaviour has to survive the move, which is the point
+       of still asserting it here rather than deleting the test with
+       the widget. */
     const unmount = mount(false);
-    const el = container.querySelector('[data-testid="rpm-readout"]');
+    const el = container.querySelector('[data-testid="tach-digital-readout"]');
     expect(el).not.toBeNull();
     expect(el.textContent).not.toMatch(/\b0\b/);
     expect(el.textContent).toContain('-');
