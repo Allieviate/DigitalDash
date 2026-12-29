@@ -949,6 +949,27 @@ export const DataGrid = ({ items, positions }) => (
  * there. When real switches feed this slot the tag comes off, because
  * then it is a measurement.
  */
+/* Where the car will go, once there is one.
+ *
+ * The owner's reference is a photograph of a factory cluster: a
+ * small car seen from directly above, the open door swung out from
+ * the body and filled red, and the message in plain words beside
+ * it.
+ *
+ * The plan view is the part worth recording, because it quietly
+ * solves the problem that sank the first attempt. Drawn in three
+ * quarter view the far doors are hidden by the roof at every angle
+ * worth using - that was measured, sweeping the camera from 30 to
+ * 75 degrees - which forced the far side to be drawn through the
+ * body. From directly above, all four doors, the hood and the trunk
+ * are visible at once and nothing occludes anything. Whatever ends
+ * up in this slot should be a plan view.
+ *
+ * Nothing is drawn here today. There is no asset, and there is no
+ * door switch wired to FRANK either, so a car in this slot would
+ * have nothing to report. The text is centred on its own and will
+ * re-centre as a pair when a car joins it, so nothing is reserved
+ * and standing empty in the meantime. */
 export const NotificationSlot = ({ cx = 960, cy = 568, note, simulated = true }) => {
   if (!note) return null;
   const colour = note.tone === 'alert' ? COLORS.red : COLORS.amber;
@@ -959,9 +980,12 @@ export const NotificationSlot = ({ cx = 960, cy = 568, note, simulated = true })
         fill="url(#cl-noticescrim)"
         data-testid="notification-scrim"
       />
+      {/* Letter spacing is for capitals. Title case does not need
+          it, and at six words it was the difference between a line
+          that fits the band and one that crowds its own edges. */}
       <text
-        x={cx} y={cy} fontFamily={FONT_UI} fontSize="34" fontWeight="600"
-        letterSpacing="3" textAnchor="middle" fill={colour}
+        x={cx} y={cy} fontFamily={FONT_UI} fontSize="38" fontWeight="600"
+        letterSpacing="0.5" textAnchor="middle" fill={colour}
         data-testid="notification-text"
       >
         {note.text}
