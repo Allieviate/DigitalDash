@@ -16,11 +16,6 @@ import { useUnit } from '../../lib/useUnit';
 import { speedoScale } from '../../cluster/speedoScale';
 import { FuelGauge, CoolantGauge, BatteryGauge, OilPressureGauge } from './InfoGauges';
 import EditableWidget from './EditableWidget';
-import CarPanels from '../../cluster/CarPanels';
-import { panelStates, panelsSensed } from '../../cluster/doorState';
-import { NavGuidance } from '../../cluster/NavGuidance';
-import { useNavigation } from '../../cluster/useNavigation';
-import { useSimulatedNotifications } from '../../cluster/useSimulatedNotifications';
 import EditModeLegend from './EditModeLegend';
 import { useLayoutStore } from '../../hooks/useLayoutStore';
 import { Settings, Activity, Pencil } from 'lucide-react';
@@ -55,28 +50,6 @@ const WARNING_KEYS = [
 /* Where the lamp row divides. Two and two now that four lamps have
    moved onto their gauges. */
 const LAMP_SPLIT = 2;
-
-/* FRAN's band in the centre.
- *
- * The channel between the two dials measures 494px, and the car
- * wants a margin either side so it does not look wedged in.
- *
- * Vertically it is not simply centred on the panel: centring puts
- * the roof into the GEAR label, and leaves the whole lower third
- * empty. CENTRE_TOP clears the gear block, and BOTTOM_BAND holds
- * back the strip the owner asked to keep for notifications and the
- * lower-priority apps - "a tracker or like a police scanner or like
- * Android Auto... down towards the bottom, where the notifications
- * and stuff would be, then that wouldn't block the turn by turn in
- * the center". The car centres in what is left.
- *
- * PANEL_H is the display itself: 1920x720, which is what every
- * cluster in this project draws into. */
-const PANEL_H = 720;
-const CENTRE_TOP = 268;
-const BOTTOM_BAND = 150;
-const CENTRE_H = PANEL_H - CENTRE_TOP - BOTTOM_BAND;
-const CAR_W = 455;
 
 /* The dial pod's box, and where the dial face actually sits inside
    it.
@@ -254,30 +227,6 @@ const BG_GRADIENT =
   const speedo = speedoScale(
     useSettingsSelector((st) => st.speedo_max), useUnit('speed'),
   );
-
-  /* What the centre knows about FRAN's panels.
-   *
-   * read() answers for one signal, and answers nothing at all when
-   * the snapshot has no such key - which is every door, the hood and
-   * the trunk today. panelStates turns that into UNKNOWN rather than
-   * CLOSED, which is the distinction the whole drawing rests on. The
-   * day backend/signals.py starts reporting door_fl_open, this
-   * starts telling the truth with nothing else changed.
-   *
-   * The demo notice can open a panel, and when it does the drawing
-   * is tagged SIMULATED, because an unmarked invented warning is the
-   * one thing this project will not ship. */
-  const readPanel = useCallback((name) => (
-    Object.prototype.hasOwnProperty.call(signals || {}, name)
-      ? { value: signals[name], available: true }
-      : undefined
-  ), [signals]);
-  const doorsSensed = panelsSensed(readPanel);
-  const notice = useSimulatedNotifications(
-    useSettingsSelector((st) => st.demo_notifications) === true,
-  );
-  const doorStates = panelStates(readPanel, notice);
-  const nav = useNavigation();
 
   // Shorthand for editable props
   const ep = (id, label) => ({
@@ -462,46 +411,7 @@ const BG_GRADIENT =
            * "bigger gauges give more room in the centre" means: not
            * that the dials make room, but that moving them apart
            * does. */}
-          {/* The centre: FRAN, with turn-by-turn over her.
-            *
-            * The owner picked this shape - the car always there as
-            * the middle's identity, navigation appearing in front of
-            * it when there is a turn to make rather than the car
-            * being swapped out for it. So the car is the constant
-            * and the nav is the interruption, which is also the way
-            * round that survives the nav saying nothing for an hour.
-            *
-            * Nothing feeds the panels yet: backend/signals.py has no
-            * door, hood or trunk signal, and no switch is wired. So
-            * every panel draws as unknown - a faint line - rather
-            * than as a tidy shut car, because crisp shut-lines would
-            * be a claim we cannot make. See doorState.js. */}
-          <div
-            className="flex-1 self-start relative flex items-center justify-center"
-            style={{ marginTop: CENTRE_TOP, height: CENTRE_H }}
-            data-testid="centre-stage"
-          >
-            <CarPanels states={doorStates} width={CAR_W} />
-            {Boolean(notice) && !doorsSensed && (
-              <div
-                className="absolute left-0 right-0 text-center"
-                style={{ bottom: -14, fontSize: 11, letterSpacing: 4, color: '#55555f' }}
-                data-testid="car-simulated"
-              >
-                SIMULATED
-              </div>
-            )}
-            {nav && nav.guidance && (
-              <div
-                className="absolute inset-0 flex items-center justify-center"
-                data-testid="centre-nav"
-              >
-                <svg width={CAR_W} height={110} viewBox="0 0 320 110">
-                  <NavGuidance cx={160} cy={55} nav={nav} />
-                </svg>
-              </div>
-            )}
-          </div>
+          <div className="flex-1" aria-hidden="true" />
 
           <div className="shrink-0 pr-3">
             <EditableWidget {...ep('turn-right', 'Right Arrow')}>
