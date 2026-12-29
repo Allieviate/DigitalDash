@@ -164,19 +164,27 @@ describe('nothing in the frontend blurs', () => {
    * shadow was deleted, because another element further down the same
    * file still had one - the same coincidence that made a source scan
    * for `useSignalIsAvailable` useless two PRs ago. */
+  /* The glow is a radial gradient now rather than a box-shadow,
+   * because a box-shadow paints outside the border box and left a
+   * ring floating around every lit lamp. jsdom drops gradients it
+   * cannot parse and returns an empty string, so the painted value
+   * is no longer readable here - the lamp publishes the fact as an
+   * attribute, and the shape of the gradient is checked in
+   * lampGlow.test.js where it can be, as a pure function. */
   it('still glows when lit, by cheaper means', () => {
     const unmount = draw('check_engine', true);
     const lamp = container.querySelector('.warning-light');
-    expect(lamp.style.boxShadow).not.toBe('');
-    expect(lamp.style.boxShadow).not.toBe('none');
+    expect(lamp.dataset.glow).toBe('on');
     expect(lamp.style.filter).toBe('');
+    expect(lamp.style.boxShadow).not.toMatch(/\dpx/);
     unmount();
   });
 
   it('does not glow when dark', () => {
     const unmount = draw('check_engine', false);
     const lamp = container.querySelector('.warning-light');
-    expect(lamp.style.boxShadow).toBe('none');
+    expect(lamp.dataset.glow).toBe('off');
+    expect(lamp.style.background).toBe('none');
     unmount();
   });
 

@@ -20,6 +20,7 @@ from media import media
 from navigation import navigation
 from odometer import Odometer, is_simulated
 import system_net
+import system_about
 from bt_agent import PairingAgent
 from signals import (
     COOLANT_WARN_C,
@@ -337,6 +338,31 @@ async def get_source_status():
         "age_seconds": snapshot.age_seconds,
         "sequence": snapshot.sequence,
     }
+
+@api_router.get("/system/about")
+async def get_system_about():
+    """What machine the dash is running on, for the About page.
+
+    Read-only and unprivileged: nothing here sets anything, nothing
+    needs a sudoers entry, and every field comes back None rather
+    than raising. The reason someone opens this page is usually that
+    something else is already wrong, so it must not be the second
+    thing that fails.
+
+    The build's own version and date are not here on purpose. They
+    are baked into the frontend bundle at compile time, because a
+    folder of static files on the Pi has no git history beside it to
+    ask - anything read here would describe the machine rather than
+    the build it is serving.
+    """
+    return system_about.about(
+        source_status={
+            "source": signal_source.status(),
+            "fresh": snapshot.is_fresh,
+            "age_seconds": snapshot.age_seconds,
+        }
+    )
+
 
 @api_router.get("/system/wifi")
 async def get_system_wifi():
