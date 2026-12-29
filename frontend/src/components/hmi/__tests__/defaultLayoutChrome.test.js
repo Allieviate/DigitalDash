@@ -227,18 +227,43 @@ describe('where the telltale row sits', () => {
     unmount();
   });
 
-  it('leaves the centre column clear of the top edge', () => {
-    // The 72px speed readout was clipped by the top edge even before
-    // the lamps arrived up there.
-    expect(src).toMatch(/flex flex-col items-center pt-24/);
+  it('splits the lamp row into two groups', () => {
+    /* This asserted `pt-24` on the centre column, which was how the
+       speed readout was kept clear of the top edge while the lamps
+       were a single centred row underneath it. The lamps are split
+       left and right now - the Track arrangement, so a driver does
+       not have to re-learn where the check-engine lamp is - and the
+       top centre is free, so the padding went back to almost nothing
+       and the old assertion failed.
+
+       It was testing the fix rather than the requirement. The
+       requirement is that the lamps leave the top centre open, which
+       is what the split does. */
+    expect(src).toMatch(/WARNING_KEYS\.slice\(0, LAMP_SPLIT\)/);
+    expect(src).toMatch(/WARNING_KEYS\.slice\(LAMP_SPLIT\)/);
+    expect(src).toMatch(/justify-between/);
   });
 
-  it('keeps a reserved channel between the two pods', () => {
-    /* The gear stack and the speed readout run down the middle in an
-       absolutely positioned column that takes no part in the gauge
-       row, so without a reserved width the pods close up and the
-       tach's 7 and 8 get drawn through the gear numerals. */
-    expect(src).toMatch(/className="shrink-0" style=\{\{ width: 200 \}\}/);
+  it('keeps the lamp row clear of the status cluster', () => {
+    // LIVE, the edit pencil and the cog live top right; symmetric
+    // padding ran BRAKE and ABS straight through them.
+    expect(src).toMatch(/pl-16 pr-56/);
+  });
+
+  it('gives the centre everything the dials do not use', () => {
+    /* Was a fixed 200px spacer, which is what the dials happened to
+       leave between them and is enough for a gear readout and
+       nothing else. The centre has to hold turn-by-turn and the car
+       graphic, so the dials are pushed out to the shoulders and the
+       middle takes the remainder - about 630px rather than 225.
+
+       Same lesson as the assertion above: the old one pinned the
+       literal 200, so it failed the moment the requirement was met
+       properly. */
+    expect(src).toMatch(/className="flex-1" aria-hidden="true"/);
+    expect(src).not.toMatch(/width: 200/);
+    // The row has to spread, or flex-1 has nothing to take.
+    expect(src).toMatch(/flex items-center justify-between px-6/);
   });
 
   it('puts the rpm figure on the dial rather than floating it', () => {

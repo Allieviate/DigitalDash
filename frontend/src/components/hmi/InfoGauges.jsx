@@ -17,10 +17,30 @@ import { LOW_FUEL_FRAC, FUEL_WARNING_FRAC } from '../../cluster/markerState';
  * InfoGauge - Modular info tile for vertical/horizontal bar displays
  * Used for: Fuel, Coolant Temp, Battery, Oil Pressure, etc.
  */
+/* The mark column's geometry and palette.
+ *
+ * Fourteen marks reads as a scale rather than a row of dashes, and at
+ * 4.5px with a 7px pitch they stay separate at arm's length on a
+ * 6.56 px/mm panel. Two marks at the business end are the danger
+ * zone. */
+const MARK_COUNT = 14;
+const DANGER_MARKS = 2;
+const GAUGE_W = 30;
+const GAUGE_H = 150;
+const MARK_INSET = 6;
+const MARK_ON = '#ffffff';
+const MARK_OFF = '#1e1e26';
+const DANGER_DIM = '#5a1a20';
+
 const InfoGauge = ({
   available = true,
   icon: Icon,
   label,
+  /* Which end of the scale is the bad one. Hot is the top of a
+     coolant gauge; empty is the bottom of a fuel gauge, and low is
+     the bottom of oil pressure and volts. Getting this wrong would
+     paint the danger marks at the end nothing goes wrong at. */
+  dangerEnd = 'top',
   value = 0,
   max = 100,
   // The number to print, when it differs from `value`. The bar still
@@ -78,33 +98,63 @@ const InfoGauge = ({
 
       {orientation === 'vertical' ? (
         <>
-          {/* Vertical bar container */}
-          <div
-            className="relative w-3 h-28 rounded-full overflow-hidden"
-            style={{
-              background: '#0c0c0e',
-              border: '1px solid #27272a',
-            }}
-          >
-            {/* Fill */}
-            <div
-              className="absolute bottom-0 left-0 right-0 rounded-full transition-all duration-150"
-              style={{
-                height: `${percentage}%`,
-                background: `linear-gradient(to top, ${barColor}, ${barColor}cc)`,
-                boxShadow: `0 0 8px ${barColor}50, inset 0 0 4px ${barColor}30`,
-              }}
-            />
+          {/* A column of marks, the way the edge gauges on Track are
+              drawn.
 
-            {/* Tick marks */}
-            {[25, 50, 75].map((tick) => (
-              <div
-                key={tick}
-                className="absolute left-0 right-0 h-px"
-                style={{ bottom: `${tick}%`, background: '#27272a' }}
-              />
-            ))}
-          </div>
+              It was a 12px rounded pill with a gradient fill and a
+              glow - the owner's words were that the side gauges "don't
+              fit... it's their style", and that is the whole of it.
+              Nothing else on this cluster is a glowing capsule. The
+              dials are drawn as marks and numerals on a dark face, so
+              these are too: discrete marks, lit to the level, unlit
+              above it. No gradient, no glow, no rounded ends on the
+              track.
+
+              Reading a level off counted marks is also easier at a
+              glance than judging the height of a continuous bar,
+              which is why instruments have used them for a century. */}
+          <svg
+            width={GAUGE_W}
+            height={GAUGE_H}
+            viewBox={`0 0 ${GAUGE_W} ${GAUGE_H}`}
+            data-testid={`info-gauge-marks-${label}`}
+          >
+            {Array.from({ length: MARK_COUNT }, (_, i) => {
+              /* i counts from the bottom, so mark i is lit once the
+                 reading reaches i/(n-1) of full scale. */
+              const frac = i / (MARK_COUNT - 1);
+              const y = GAUGE_H - MARK_INSET - frac * (GAUGE_H - MARK_INSET * 2);
+              const atDangerEnd = dangerEnd === 'top'
+                ? i >= MARK_COUNT - DANGER_MARKS
+                : i < DANGER_MARKS;
+
+              let col;
+              if (atDangerEnd) {
+                /* The danger marks are always there, dim, so you can
+                   see where the limit is before you reach it - and
+                   they go full red only when the reading actually
+                   says so. */
+                col = alert ? barColor : DANGER_DIM;
+              } else if (!available) {
+                col = MARK_OFF;
+              } else {
+                col = frac <= percentage / 100 + 1e-9 ? MARK_ON : MARK_OFF;
+              }
+
+              return (
+                <line
+                  key={i}
+                  x1={MARK_INSET}
+                  y1={y}
+                  x2={GAUGE_W - MARK_INSET}
+                  y2={y}
+                  stroke={col}
+                  strokeWidth="4.5"
+                  strokeLinecap="round"
+                />
+              );
+            })}
+          </svg>
 
           {/* Value */}
           <div className="text-center">
@@ -203,6 +253,7 @@ export const FuelGauge = ({ visible, className = '' }) => {
     <InfoGauge
       icon={Fuel}
       label="FUEL"
+      dangerEnd="bottom"
       available={available}
       value={fuelPct * 100}
       max={100}
@@ -235,6 +286,7 @@ export const CoolantGauge = ({ visible, className = '' }) => {
     <InfoGauge
       icon={Thermometer}
       label="COOLANT"
+      dangerEnd="top"
       available={available}
       value={coolantTemp}
       max={GAUGE_MAX.coolant}
@@ -262,6 +314,7 @@ export const BatteryGauge = ({ visible, className = '' }) => {
     <InfoGauge
       icon={Zap}
       label="BATTERY"
+      dangerEnd="bottom"
       available={available}
       value={batteryVoltage}
       max={15}
@@ -296,6 +349,7 @@ export const OilPressureGauge = ({ visible, className = '' }) => {
     <InfoGauge
       icon={Droplet}
       label="OIL PRESSURE"
+      dangerEnd="bottom"
       available={available}
       value={oilPressure}
       displayValue={formatValue('pressure', oilPressure, oilUnit)}
