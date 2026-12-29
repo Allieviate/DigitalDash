@@ -25,6 +25,7 @@ import { gearSlots, GEAR_COUNT_DEFAULT } from '../gearStack';
 import { dimStyle } from '../../lib/brightness';
 import { useNavigation } from '../useNavigation';
 import { useSimulatedNotifications } from '../useSimulatedNotifications';
+import { NOTICE_DIM, NOTICE_FADE_MS } from '../notifications';
 import { useMedia } from '../useMedia';
 import { useScreenHandoff } from '../useScreenHandoff';
 import { takeScreen } from '../takeScreen';
@@ -687,6 +688,37 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
       />
 
       <LowerZone>
+        {/* Everything the notice covers, in one group that fades.
+          *
+          * The scrim alone could not do this. Measured against a
+          * live notice, it is already 85% black over the readout
+          * chips - and 15% of a near-white glyph on a black panel is
+          * still perfectly readable, so ECT, TPS, OIL P and MAP sat
+          * right through "REAR RIGHT DOOR OPEN" and the SIMULATED
+          * tag was lost among them. Pushing the scrim to fully
+          * opaque would stop being a scrim and start being a box
+          * dropped on the dash; the soft edge is what makes it look
+          * like part of the cluster.
+          *
+          * So the band's own content steps back instead. That is
+          * also closer to what was asked for - "kind of blur it out,
+          * show the notification, and then when it goes away it
+          * returns back to the way it was" - except done with
+          * opacity, since this project draws no blur anywhere.
+          *
+          * It does hide live readings behind a notice, which is
+          * worth being plain about. Two things make that the right
+          * trade: it only happens when the demo is deliberately
+          * switched on, since these notices are invented and off by
+          * default; and a real car does exactly this - a door-open
+          * warning takes the display and gives it straight back. */}
+        <g
+          style={{
+            opacity: notice ? NOTICE_DIM : 1,
+            transition: `opacity ${NOTICE_FADE_MS}ms ease`,
+          }}
+          data-testid="lower-zone-content"
+        >
         {/* Navigation takes this slot while it has something to
             say, and gives it straight back when it does not. Both
             are "what is my phone doing", and a turn beats a track -
@@ -709,10 +741,14 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
             : null}
         />
 
+        </g>
+
         {/* Last in the zone, so it draws over the media slot, the
             clock, the readouts and the trip block - all of which it
             is deliberately covering. The band returns exactly as it
-            was when the notice clears, which is what was asked for. */}
+            was when the notice clears, which is what was asked for.
+            Outside the fading group, so the notice itself stays at
+            full strength. */}
         <NotificationSlot note={notice} />
       </LowerZone>
       </g>
