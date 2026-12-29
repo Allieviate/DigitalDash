@@ -8,9 +8,9 @@ import { vtecIndicatorState } from '../../cluster/markerState';
 import { vtecLitColor } from '../../cluster/theme';
 import { useSettingsSelector } from '../../contexts/SettingsContext';
 import { GaugePod } from './Retro89Cluster';
+import { useGaugeNotice } from '../../cluster/gaugeNotice';
 import { ShiftLightsBar, DigitalSpeed, GearDisplay } from './DashWidgets';
 import { WarningLight, TurnArrow } from './WarningPanel';
-import { CriticalWarningBanner } from './CriticalWarningBanner';
 import { dimStyle } from '../../lib/brightness';
 import { unitLabel } from '../../lib/units';
 import { useUnit } from '../../lib/useUnit';
@@ -368,6 +368,16 @@ const BG_GRADIENT =
   const ecuLit = ecuLinkState(sourceStatus) !== 'off';
   const ecuLabel = ecuLinkLabel(sourceStatus);
 
+  /* The warning printed across the speedometer's face.
+   *
+   * The speedometer and not the tachometer, because of what the fade
+   * costs on each. On the speedo it hides a repeat - the big digital
+   * speed is already up in the top stack - whereas the tach's own
+   * centre carries the rpm figure, which appears nowhere else. Fading
+   * that one would take a reading off the cluster to print a message,
+   * which is the trade this design exists to avoid. */
+  const gaugeNotice = useGaugeNotice(signals);
+
   // Shorthand for editable props
   const ep = (id, label) => ({
     id, label, editing: editMode, transform: getWidgetTransform(id),
@@ -379,7 +389,24 @@ const BG_GRADIENT =
       {/* Background */}
       <div className="absolute inset-0" style={{ background: BG_GRADIENT, ...dim }} data-testid="dashboard-bg" />
 
-      <CriticalWarningBanner />
+      {/* The red bar across the top is gone from this layout.
+          It said CHECK ENGINE in a full-width band at the same
+          moment the speedometer said "Engine management problem"
+          with the symbol over it - the same fault announced twice,
+          and the louder of the two was the one the owner had just
+          called too in-your-face. None of Honda's clusters carry
+          such a bar; the message lives in the dial.
+
+          Nothing is hidden by this. The telltale still lights on the
+          band, the dial now carries the symbol and the words, and
+          the two faults that mean stop the car say so in the notice
+          itself. The banner was the only one of those four channels
+          that could not say WHICH fault had fired without reading
+          its own list, and the only one that never checked whether
+          anything was monitoring the signal it shouted about.
+
+          The component is still there and still tested; put this
+          line back to restore it. */}
 
       {/* Edit mode overlay tint */}
       {editMode && <div className="absolute inset-0 z-10 pointer-events-none" style={{ background: 'rgba(0,0,0,0.15)', border: '2px solid rgba(59,130,246,0.3)' }} />}
@@ -581,6 +608,7 @@ const BG_GRADIENT =
                 max={speedo.max}
                 ticks={speedo.ticks}
                 unit={unitLabel('speed', speedo.unit).toLowerCase()}
+                notice={gaugeNotice}
               />
             </div>
           </EditableWidget>

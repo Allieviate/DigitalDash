@@ -3,6 +3,7 @@ import {
   GAUGE_START_ANGLE, GAUGE_END_ANGLE, GAUGE_FACE,
   gaugeArcPath, gaugeBandR, gaugeBandW, gaugeBandStops,
 } from '../../cluster/analogGauge';
+import { GaugeNotice } from '../../cluster/gaugeNotice';
 
 const DEG = Math.PI / 180;
 const polar = (cx, cy, r, angleDeg) => ({
@@ -104,6 +105,13 @@ function GaugePod({
    * gauge with no opinion should read normally rather than appear
    * broken. */
   live = true,
+  /* The warning message printed across the dial's face, or null.
+   *
+   * Taken as a prop rather than read from settings here, because the
+   * pod has no idea which lamps are lit and should not learn: two of
+   * these are on screen at once and only one of them carries the
+   * message. The cluster decides, the pod draws. */
+  notice = null,
 }) {
   // Needle angle
   const clamped = Math.min(Math.max(value, 0), max);
@@ -345,6 +353,14 @@ function GaugePod({
 
       {/* Center hub cap */}
       <circle cx={CX} cy={CY} r={3.5} fill="#333" stroke="#555" strokeWidth="0.4" />
+
+      {/* Last, so it fades what is under it.
+          Order is the mechanism here, not an accident of where the
+          line sits: the needle and hub are already drawn, so the fade
+          falls over their inner portion and the needle emerges from
+          it past r=28 with the scale untouched beyond that. Move this
+          above the needle and the needle paints over the message. */}
+      <GaugeNotice notice={notice} cx={CX} cy={CY} idSuffix={id} />
     </svg>
   );
 }

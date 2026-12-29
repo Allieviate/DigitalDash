@@ -513,3 +513,23 @@ export const useSignalAvailability = (signalKey) => {
  */
 export const useSignalIsAvailable = (signalKey) =>
   useSignalAvailability(signalKey) !== AVAILABILITY.UNAVAILABLE;
+
+/**
+ * The same question asked about several signals at once.
+ *
+ * One context read and then plain mapping, rather than a hook call
+ * per key: a caller choosing between eight possible warnings would
+ * otherwise have to call a hook inside a loop, which is a lint error
+ * even where the array is a fixed-length constant and the call order
+ * never varies.
+ *
+ * Returns booleans in the order asked, matching useSignalIsAvailable
+ * one for one - simulated and not-yet-known both count as available,
+ * for the reasons given there.
+ */
+export const useSignalsAreAvailable = (signalKeys) => {
+  const context = useVehicleContext('useSignalsAreAvailable');
+  return signalKeys.map(
+    (k) => context.availabilityFor(k) !== AVAILABILITY.UNAVAILABLE
+  );
+};
