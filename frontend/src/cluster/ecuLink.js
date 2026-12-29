@@ -35,8 +35,19 @@ export function ecuLinkState(status) {
   // the mode at the top level is exactly the shape the old code
   // assumed, so anything still producing it must not read as fine.
   if (!status || !status.source) return 'on';
-  const mode = status.source.mode;
-  if (mode === 'simulation') return 'sim';
+  const { name, mode } = status.source;
+  /* By name as well as by mode, for the reason given on
+   * ecuLinkLabel below: the plain simulation source reports a name
+   * and no mode at all. Reading mode alone sent it to `return
+   * 'off'` - a dark lamp, which on this one means a healthy live
+   * link. So the dash sat there claiming a live ECU while the
+   * simulator fed it.
+   *
+   * That is worse than the missing word underneath, and it was
+   * found by a test asserting the lamp and the word cannot
+   * disagree about one source - written while fixing the word, and
+   * it failed on the first run. */
+  if (name === 'simulation' || mode === 'simulation') return 'sim';
   if (mode === 'stale') return 'on';           // latched, then lost
   return 'off';
 }
@@ -66,9 +77,28 @@ export function ecuLinkState(status) {
  */
 export function ecuLinkLabel(status) {
   if (!status || !status.source) return null;
-  switch (status.source.mode) {
-    case 'simulation':
-      return { text: 'SIM', tone: 'sim' };
+  const { name, mode } = status.source;
+
+  /* The simulator names itself and reports no mode at all.
+   *
+   * Only LatchingCanSource carries a mode; the plain simulation
+   * source reports `{ name: 'simulation' }` and nothing else, so
+   * reading mode alone sent it to the default and the dash said
+   * nothing - which meant simulated numbers were on screen with no
+   * SIM beside them, on BOTH clusters. Found by rendering Track and
+   * the Default Layout against a running simulator and looking for
+   * the label, which was absent on each.
+   *
+   * availabilityOf in VehicleDataContext has always tested both
+   * fields for exactly this reason. This is the other half of that,
+   * catching up.
+   *
+   * It does not loosen the rule below it: a source we cannot name
+   * still returns null. Naming the simulator is not a guess. */
+  if (name === 'simulation' || mode === 'simulation') {
+    return { text: 'SIM', tone: 'sim' };
+  }
+  switch (mode) {
     case 'stale':
       return { text: 'STALE', tone: 'warn' };
     case 'live':

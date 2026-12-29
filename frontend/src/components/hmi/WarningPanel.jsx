@@ -23,6 +23,17 @@ import { UNMONITORED_OPACITY } from '../../cluster/theme';
  * the same table, so the two clusters now draw one symbol set.
  */
 export const WARNING_CONFIG = {
+  /* Same lamp Track carries, in the same catalogue position - the
+     owner asked for the two clusters to say this the same way
+     rather than one having a green LIVE tag in the corner and the
+     other a telltale. Amber, because an ECU link that has gone is a
+     caution, not a failure of the engine. */
+  ecu_link: {
+    icon: 'ecu',
+    label: 'ECU LINK',
+    color: '#F59E0B',
+    critical: false,
+  },
   check_engine: {
     icon: 'mil',
     label: 'CHECK ENGINE',
@@ -90,6 +101,13 @@ export const PERMANENT_LAMPS = new Set([
   'oil_pressure_warning',
   'high_coolant',
   'brake_warning',
+  /* Track has always marked this one permanent. Now that this
+     cluster carries it too, the two tables have to say the same
+     thing - and a cross-check between them failed the moment the
+     lamp was added here, which is what it is for. A lamp that
+     reports what is feeding the dash is the last one you would want
+     hideable. */
+  'ecu_link',
 ]);
 
 /*

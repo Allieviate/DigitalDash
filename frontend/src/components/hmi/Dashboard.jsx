@@ -17,6 +17,9 @@ import { speedoScale } from '../../cluster/speedoScale';
 import { FuelGauge, CoolantGauge, BatteryGauge, OilPressureGauge } from './InfoGauges';
 import EditableWidget from './EditableWidget';
 import DefaultLowerZone from './DefaultLowerZone';
+import { ecuLinkLabel, ecuLinkState } from '../../cluster/ecuLink';
+import { TONE_COLOR } from '../../cluster/chrome';
+import { useSourceStatus } from '../../contexts/VehicleDataContext';
 import EditModeLegend from './EditModeLegend';
 import { useLayoutStore } from '../../hooks/useLayoutStore';
 import { Settings, Activity, Pencil } from 'lucide-react';
@@ -46,6 +49,13 @@ const WARNING_KEYS = [
    * What stays here is what has no gauge of its own: check engine,
    * service, brake and ABS. */
   'check_engine', 'maintenance', 'brake_warning', 'abs_warning',
+  /* Track has carried this one all along, with LIVE, SIM or STALE
+     printed under it. This cluster had a green LIVE tag off in the
+     top corner instead, which is a second way of saying the same
+     thing in a different place - the owner asked for them to match.
+     It reads off the same two helpers Track uses, so there is no
+     second opinion about what the link is doing. */
+  'ecu_link',
 ];
 
 /* Where the lamp row divides. Two and two now that four lamps have
@@ -246,6 +256,40 @@ const BG_GRADIENT =
     useSettingsSelector((st) => st.speedo_max), useUnit('speed'),
   );
 
+  /* The ECU link lamp and its word, both from the helpers Track
+     reads. ecuLinkState says whether the lamp is lit; ecuLinkLabel
+     says what to print under it, and returns null for a mode it
+     does not recognise rather than guessing - printing LIVE beside
+     numbers whose origin cannot be named is the lie the lamp exists
+     to prevent. */
+  const sourceStatus = useSourceStatus();
+  const ecuLit = ecuLinkState(sourceStatus) !== 'off';
+  const ecuLabel = ecuLinkLabel(sourceStatus);
+
+  /* A lamp, and under the ECU link one, the word. Track prints it
+     centred under its lamp; this keeps them the same. */
+  const LampWithWord = ({ warnKey }) => (
+    warnKey === 'ecu_link' ? (
+      <div className="flex flex-col items-center">
+        <WarningLight type="ecu_link" active={ecuLit} />
+        {ecuLabel && (
+          <span
+            className="font-orbitron"
+            style={{
+              fontSize: 11, letterSpacing: 1.5, marginTop: -2,
+              color: TONE_COLOR[ecuLabel.tone] || '#F59E0B',
+            }}
+            data-testid="ecu-link-label"
+          >
+            {ecuLabel.text}
+          </span>
+        )}
+      </div>
+    ) : (
+      <WarningLight type={warnKey} active={signals[warnKey]} />
+    )
+  );
+
   // Shorthand for editable props
   const ep = (id, label) => ({
     id, label, editing: editMode, transform: getWidgetTransform(id),
@@ -266,15 +310,6 @@ const BG_GRADIENT =
       {/* Top-right: AA logo + status + edit + settings */}
       <div className="absolute top-4 right-4 z-40 flex items-center gap-3">
         <AALogoIndicator visible={dhuRunning} onStop={handleStopAA} />
-
-        <EditableWidget {...ep('status', 'Status')}>
-          <div className="flex items-center gap-2">
-            <Activity size={14} className={isConnected ? 'text-green-500 animate-pulse' : 'text-red-500'} />
-            <span className={`text-xs uppercase tracking-wider font-orbitron ${isConnected ? 'text-zinc-500' : 'text-red-400'}`}>
-              {isConnected ? 'LIVE' : 'OFFLINE'}
-            </span>
-          </div>
-        </EditableWidget>
 
         <button
           onClick={editMode ? saveAndExit : enterEditMode}
@@ -542,14 +577,14 @@ const BG_GRADIENT =
           <div className="flex items-start" style={{ gap: '16px' }}>
             {WARNING_KEYS.slice(0, LAMP_SPLIT).map((warnKey) => (
               <EditableWidget key={warnKey} {...ep(`warn-${warnKey}`, warnKey.replace(/_/g, ' '))}>
-                <WarningLight type={warnKey} active={signals[warnKey]} />
+                <LampWithWord warnKey={warnKey} />
               </EditableWidget>
             ))}
           </div>
           <div className="flex items-start" style={{ gap: '16px' }}>
             {WARNING_KEYS.slice(LAMP_SPLIT).map((warnKey) => (
               <EditableWidget key={warnKey} {...ep(`warn-${warnKey}`, warnKey.replace(/_/g, ' '))}>
-                <WarningLight type={warnKey} active={signals[warnKey]} />
+                <LampWithWord warnKey={warnKey} />
               </EditableWidget>
             ))}
           </div>
