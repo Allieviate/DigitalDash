@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Battery, ChevronLeft, ChevronRight, Droplets, Wrench } from 'lucide-react';
-import { GaugePod } from './Retro89Cluster';
+import { GaugePod, needleAngleFor } from './Retro89Cluster';
 import { useShiftPoints } from '../../cluster/useShiftPoints';
 import { tachNumerals } from '../../cluster/tachScale';
 import { speedoScale } from '../../cluster/speedoScale';
@@ -36,7 +36,7 @@ const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
  * The bulb check exists to show you the instruments work. An
  * instrument check that sweeps a needle across the wrong scale is
  * checking something other than the instrument. */
-const SequenceGauge = ({ size, id, value, max, ticks, unit, redlineStart }) => (
+const SequenceGauge = ({ size, id, value, max, ticks, unit, redlineStart, needleRef }) => (
   <div className="relative" style={{ width: size, height: size }} data-testid={`sequence-gauge-${id}`}>
     <GaugePod
       id={id}
@@ -45,6 +45,7 @@ const SequenceGauge = ({ size, id, value, max, ticks, unit, redlineStart }) => (
       ticks={ticks}
       unit={unit}
       redlineStart={redlineStart}
+      needleRef={needleRef}
     />
   </div>
 );
@@ -59,8 +60,19 @@ const Indicator = ({ icon: Icon, label }) => (
 );
 
 export const BulbCheckSequence = ({ onComplete }) => {
-  const [rpmValue, setRpmValue] = useState(0);
-  const [speedValue, setSpeedValue] = useState(0);
+  /* The sweep is written straight onto the needles.
+   *
+   * It used to be two useState values set inside
+   * requestAnimationFrame: a hundred and twenty state updates a
+   * second, each re-rendering both pods in full - face, ticks,
+   * numerals, the lot - to rotate two lines. On a Pi already driving
+   * 1920x720 that stutters, and it stutters on the very first thing
+   * anybody sees.
+   *
+   * Refs instead. React renders the pods once; the frame loop sets a
+   * transform on the needle nodes and touches nothing else. */
+  const rpmNeedle = useRef(null);
+  const speedNeedle = useRef(null);
   const [isFadingOut, setIsFadingOut] = useState(false);
   const completedRef = useRef(false);
 
@@ -97,22 +109,33 @@ export const BulbCheckSequence = ({ onComplete }) => {
     let frameId;
     const startTime = performance.now();
 
+    /* The transition on the pod's needle is for live data arriving
+       every 70ms or so; against a 60fps sweep it fights the frame
+       loop and smears. Cleared once, here, rather than per frame. */
+    const point = (node, value, max) => {
+      if (!node) return;
+      node.style.transition = 'none';
+      node.style.transform = `rotate(${needleAngleFor(value, max)}deg)`;
+    };
+
     const animate = (now) => {
       const elapsed = now - startTime;
 
+      let fraction;
       if (elapsed <= SWEEP_UP_MS) {
-        const t = easeOutCubic(clamp01(elapsed / SWEEP_UP_MS));
-        setRpmValue(tops.current.rpm * t);
-        setSpeedValue(tops.current.speed * t);
+        fraction = easeOutCubic(clamp01(elapsed / SWEEP_UP_MS));
       } else if (elapsed <= SWEEP_UP_MS + SWEEP_DOWN_MS) {
-        const downElapsed = elapsed - SWEEP_UP_MS;
-        const t = easeOutCubic(clamp01(downElapsed / SWEEP_DOWN_MS));
-        setRpmValue(tops.current.rpm * (1 - t));
-        setSpeedValue(tops.current.speed * (1 - t));
+        fraction = 1 - easeOutCubic(clamp01((elapsed - SWEEP_UP_MS) / SWEEP_DOWN_MS));
       } else {
-        setRpmValue(0);
-        setSpeedValue(0);
+        fraction = 0;
       }
+
+      /* The pod's own formula, imported rather than repeated. Two
+         copies of this arithmetic would be two things that have to
+         agree, and the sweep would drift from the dial it is sweeping
+         across the moment either changed. */
+      point(rpmNeedle.current, tops.current.rpm * fraction, tops.current.rpm);
+      point(speedNeedle.current, tops.current.speed * fraction, tops.current.speed);
 
       if (elapsed < SWEEP_UP_MS + SWEEP_DOWN_MS + SWEEP_REST_MS) {
         frameId = requestAnimationFrame(animate);
@@ -157,7 +180,8 @@ export const BulbCheckSequence = ({ onComplete }) => {
           <SequenceGauge
             size={430}
             id="tach"
-            value={rpmValue}
+            value={0}
+            needleRef={rpmNeedle}
             max={tach.maxRpm}
             ticks={tachTicks}
             unit="x1000r/min"
@@ -171,7 +195,8 @@ export const BulbCheckSequence = ({ onComplete }) => {
           <SequenceGauge
             size={430}
             id="speedo"
-            value={speedValue}
+            value={0}
+            needleRef={speedNeedle}
             max={speedo.max}
             ticks={speedo.ticks}
             unit={unitLabel('speed', speedo.unit).toLowerCase()}

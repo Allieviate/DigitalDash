@@ -89,6 +89,18 @@ const GaugeFace = ({ id }) => {
   );
 };
 
+/* Where the needle points, as one exported formula.
+ *
+ * The bulb-check sweep drives its needles imperatively and needs the
+ * same arithmetic. Copying it there would be two formulas that have
+ * to agree - the shape this project has been bitten by repeatedly,
+ * most recently the bulb check's own SPEED_RANGE carrying a third
+ * copy of a number that was already a setting. */
+export function needleAngleFor(value, max) {
+  const clamped = Math.min(Math.max(value, 0), max);
+  return START_ANGLE + (clamped / max) * SWEEP;
+}
+
 function GaugePod({
   value, max, ticks, unit, redlineStart, id, showDigitalValue,
   /* Hidden unless a caller asks for it. Without this default the
@@ -105,6 +117,18 @@ function GaugePod({
    * gauge with no opinion should read normally rather than appear
    * broken. */
   live = true,
+  /* A handle on the needle, for callers that animate it themselves.
+   *
+   * The startup sweep moves this sixty times a second. Through
+   * `value` that is two React state updates and a full re-render of
+   * the pod per frame - ticks, numerals and all - for the sake of
+   * rotating one line, and the stutter lands on the very first thing
+   * anybody sees. With the node in hand the caller writes the
+   * transform straight onto it and React renders once.
+   *
+   * Optional, and every other caller passes nothing and is
+   * unaffected. */
+  needleRef = null,
   /* The warning message printed across the dial's face, or null.
    *
    * Taken as a prop rather than read from settings here, because the
@@ -113,9 +137,7 @@ function GaugePod({
    * message. The cluster decides, the pod draws. */
   notice = null,
 }) {
-  // Needle angle
-  const clamped = Math.min(Math.max(value, 0), max);
-  const needleAngle = START_ANGLE + (clamped / max) * SWEEP;
+  const needleAngle = needleAngleFor(value, max);
 
   // Ticks never move. They were being rebuilt on every render, which
   // at streaming rates meant roughly 50 SVG nodes per gauge recreated
@@ -347,6 +369,7 @@ function GaugePod({
           transition: 'transform 100ms ease-out',
           willChange: 'transform',
         }}
+        ref={needleRef}
         data-testid={`${id}-needle`}
       />
       )}
