@@ -423,7 +423,7 @@ export const TONE_COLOR = {
  * So: available and off still draws, dark, because knowing where the
  * high beam telltale lives is useful before you switch it on.
  * Unavailable draws nothing. */
-const overflowVisible = (st) => Boolean(st) && st !== 'unavailable';
+export const overflowVisible = (st) => Boolean(st) && st !== 'unavailable';
 
 const LampSlot = ({
   x, y, icon, color, border,

@@ -18,7 +18,10 @@ import { FuelGauge, CoolantGauge, BatteryGauge, OilPressureGauge } from './InfoG
 import EditableWidget from './EditableWidget';
 import DefaultLowerZone from './DefaultLowerZone';
 import { ecuLinkLabel, ecuLinkState } from '../../cluster/ecuLink';
-import { TONE_COLOR } from '../../cluster/chrome';
+import {
+  TONE_COLOR, LAMP_OVERFLOW_CATALOGUE, overflowVisible,
+} from '../../cluster/chrome';
+import { useLampStates } from '../../cluster/useLampStates';
 import { useSourceStatus } from '../../contexts/VehicleDataContext';
 import EditModeLegend from './EditModeLegend';
 import { useLayoutStore } from '../../hooks/useLayoutStore';
@@ -75,6 +78,32 @@ const LAMP_SPLIT = 2;
  * anchored to the top of the row with its content centred, puts the
  * arrow on this line whatever size the arrow is. */
 const ARROW_CENTRE_Y = 200;
+
+/* The overflow slots, inboard of the fixed lamps.
+ *
+ * The owner: "have them light up that empty space between the RPM,
+ * the shift lights, and like in that little void. Because I think
+ * we can add maybe about four more on both sides."
+ *
+ * Same catalogue Track reads, so the two clusters cannot end up
+ * disagreeing about which lamps exist. Every one of these is body
+ * electrical and none of it is wired yet.
+ *
+ * What draws is decided by overflowVisible, which is a stricter
+ * rule than the fixed eight get. A dark slot among the eight says
+ * "I am watching this and it is fine", and that is worth the space.
+ * A dark slot here would say the same about a sender that is not
+ * connected - so an unavailable overflow lamp draws nothing at all,
+ * and the row looks exactly as it did before.
+ *
+ * Against the simulator they do draw, because it reports every
+ * field including the body ones. Against the CAN source on the Pi
+ * they will not, until the loom lands - which is the behaviour that
+ * matters and the one Track already has.
+ *
+ * The slots fill toward the centre as the wiring arrives, one at a
+ * time, and the void takes as many as get defined. */
+const OVERFLOW_PER_SIDE = 4;
 
 /* The dial pod's box, and where the dial face actually sits inside
    it.
@@ -139,6 +168,47 @@ const GridOverlay = ({ gridSize }) => {
  * dash updating ten times a second means this lamp was being torn
  * down and rebuilt ten times a second, losing any transition with
  * it. */
+/* Whatever overflow lamps have a sender behind them, on one side.
+ *
+ * Nothing draws until a signal is actually being fed, which is what
+ * WarningLight's own availability check already decides - so this
+ * just picks the half and caps how many the void takes. */
+const OverflowSlots = ({ half }) => {
+  /* Track's own resolver, not a second reading of the signals.
+   *
+   * The first attempt let WarningLight decide, and WarningLight
+   * checks availability by the LAMP's id - so it asked whether a
+   * signal called "low_beam" was arriving when the sender is called
+   * "headlights". A name nothing reports comes back unknown, and
+   * unknown counts as available on purpose so the dash does not
+   * blank on its first poll. Today that draws the same thing either
+   * way; on the Pi, where the CAN source marks unwired fields
+   * unavailable, the wrong key would keep the lamp at full strength
+   * after the right one had gone dark.
+   *
+   * useLampStates keys off each lamp's real source, and
+   * overflowVisible is the rule Track draws by: available and off
+   * still draws, dark, because knowing where the high beam lamp
+   * lives is useful before you switch it on; unavailable draws
+   * nothing at all. Both clusters now decide this in one place. */
+  const states = useLampStates();
+  const lamps = LAMP_OVERFLOW_CATALOGUE
+    .filter((l) => l.half === half && overflowVisible(states[l.id]))
+    .slice(0, OVERFLOW_PER_SIDE);
+  if (lamps.length === 0) return null;
+  return (
+    <div
+      className="flex items-start"
+      style={{ gap: '16px', marginLeft: half === 'left' ? 16 : 0, marginRight: half === 'right' ? 16 : 0 }}
+      data-testid={`overflow-slots-${half}`}
+    >
+      {lamps.map((l) => (
+        <WarningLight key={l.id} type={l.id} active={states[l.id] === 'on'} />
+      ))}
+    </div>
+  );
+};
+
 const LampWithWord = ({ warnKey, signals, ecuLit, ecuLabel }) => (
   warnKey === 'ecu_link' ? (
     <div className="flex flex-col items-center">
@@ -592,8 +662,10 @@ const BG_GRADIENT =
                 />
               </EditableWidget>
             ))}
+            <OverflowSlots half="left" />
           </div>
           <div className="flex items-start" style={{ gap: '16px' }}>
+            <OverflowSlots half="right" />
             {WARNING_KEYS.slice(LAMP_SPLIT).map((warnKey) => (
               <EditableWidget key={warnKey} {...ep(`warn-${warnKey}`, warnKey.replace(/_/g, ' '))}>
                 <LampWithWord
