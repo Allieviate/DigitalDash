@@ -661,8 +661,25 @@ const BG_GRADIENT =
       {/* Same shape as the stack above: full-bleed, stacked, and
           purely for position. Nothing editable sits under it today,
           but it is the same trap one layout change away. */}
+      {/* Hard against the top, because the labels were landing on
+          the dials.
+          
+          Measured rather than eyeballed: the words sat at y73-88 and
+          the tach's outer ring reaches y96 at the x where HEADLIGHTS
+          sits, so there were eight pixels between a word and a gauge
+          arc. Not an overlap, which is why it survived - but it read
+          as cramped, which is what the owner saw: "they're almost
+          clipping the gauges."
+          
+          Twelve pixels is all this row owns. Everything below it -
+          the 8px padding, the 46px glow box, the 6px gap above the
+          word - lives in WarningLight, which Track draws too, and
+          the padding is also what every saved widget position in
+          frank-dash-layout was measured against. Trimming any of it
+          to buy room here would move Track's lamps and shift saved
+          layouts sideways for a cosmetic fix on one cluster. */}
       <div
-        className="absolute top-3 left-0 right-0 z-20 pointer-events-none"
+        className="absolute top-0 left-0 right-0 z-20 pointer-events-none"
         data-testid="dashboard-telltales"
       >
         {/* Split into halves, the way Track's lamp band is.
