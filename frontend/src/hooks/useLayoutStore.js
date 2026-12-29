@@ -2,6 +2,23 @@ import { useState, useCallback, useEffect, useRef } from 'react';
 
 const STORAGE_KEY = 'frank-dash-layout';
 
+/* Bumped to throw away a saved layout once.
+ *
+ * The owner had dragged widgets around while testing that saving
+ * worked, and those offsets then rode through every update - one of
+ * them was a 1.14 scale on the dials that looked for a while like a
+ * rendering bug. His call: "I'm not worried about the layout being
+ * saved. That should be up to the user. I was only testing the saved
+ * layout to make sure it still functioned properly... any saved
+ * layout nonsense that you see, go ahead and purge it."
+ *
+ * Saving still works and is still the user's to use. This only
+ * discards what is stored when the version it was written under is
+ * not the current one, so it happens once per bump rather than every
+ * boot - and the next drag after it saves normally. */
+const LAYOUT_VERSION = 2;
+const VERSION_KEY = 'frank-dash-layout-version';
+
 // localStorage.setItem is synchronous and blocks the main thread. The
 // previous version wrote inside updateWidget, which EditableWidget
 // calls on every pointer move, so a drag meant a JSON.stringify of the
@@ -38,6 +55,16 @@ const writeLayout = (layout) => {
 export function useLayoutStore() {
   const [layout, setLayout] = useState(() => {
     try {
+      const storedVersion = Number(localStorage.getItem(VERSION_KEY));
+      if (storedVersion !== LAYOUT_VERSION) {
+        /* Written before the discard, not after. If the removal
+           throws - storage full, private mode - the version is
+           already current, so this cannot turn into a layout that
+           gets wiped on every single boot. */
+        localStorage.setItem(VERSION_KEY, String(LAYOUT_VERSION));
+        localStorage.removeItem(STORAGE_KEY);
+        return DEFAULT_LAYOUT;
+      }
       const saved = localStorage.getItem(STORAGE_KEY);
       return saved ? JSON.parse(saved) : DEFAULT_LAYOUT;
     } catch {

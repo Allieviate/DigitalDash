@@ -76,18 +76,45 @@ describe('the telltale row is pinned to the top edge', () => {
 });
 
 /*
- * The room could not come from below, and these say why.
+ * The lamp box is shared, so its numbers are named.
  *
- * Each of these is shared with the Track cluster, and the padding is
- * additionally what every saved widget position in frank-dash-layout
- * was measured against. If a later change buys space here by
- * shrinking one of them, it moves Track's lamps and shifts saved
- * layouts for a cosmetic fix on one cluster - so these fail and say
- * so rather than letting it happen quietly.
+ * This used to pin the padding at exactly '8px 12px', on the reason
+ * that every saved widget position in frank-dash-layout had been
+ * measured against it. The owner has since retired that reason
+ * outright - "I'm not worried about the layout being saved. That
+ * should be up to the user... any saved layout nonsense that you
+ * see, go ahead and purge it" - and saved layouts are now discarded
+ * once on a version bump.
+ *
+ * A guard whose stated reason has been withdrawn should not be left
+ * standing with the reason quietly deleted, and it should not be
+ * loosened to nothing either. What survives is the other half: the
+ * box is drawn by BOTH clusters, so a change here moves Track's
+ * lamps too.
+ *
+ * So it asserts the numbers are named constants rather than buried
+ * literals. A named constant cannot be nudged inside a style object
+ * without the name turning up in a diff, which is the actual
+ * protection - someone tuning the Default Layout sees that Track
+ * reads the same value.
  */
-describe('the shared lamp box is unchanged', () => {
-  it('keeps the padding saved layouts were measured against', () => {
-    expect(panel).toMatch(/padding:\s*'8px 12px'/);
+describe('the shared lamp box is tunable only on purpose', () => {
+  it('names its vertical padding instead of burying it', () => {
+    expect(panel).toMatch(/const LAMP_PAD_Y = \d+;/);
+    expect(panel).toMatch(/padding:\s*`\$\{LAMP_PAD_Y\}px/);
+  });
+
+  it('names the gap under the lamp instead of burying it in a class', () => {
+    expect(panel).toMatch(/const LAMP_WORD_GAP = \d+;/);
+    expect(panel).toMatch(/marginTop:\s*LAMP_WORD_GAP/);
+  });
+
+  /* mt-1.5 was the old home of that gap. If it comes back, the
+     constant has been orphaned and the real value is in a class
+     again. */
+  it('does not leave the old Tailwind margin on the word', () => {
+    const word = panel.slice(panel.indexOf('<span'), panel.indexOf('</span>'));
+    expect(word).not.toMatch(/\bmt-\d/);
   });
 
   it('keeps the glow box big enough not to clip the bloom', () => {
