@@ -43,6 +43,26 @@ const HMIApp = () => {
     return () => clearInterval(id);
   }, []);
 
+  /* The keyboard and mouse routes to the same zoom.
+   *
+   * The viewport meta and touch-action between them cover touch.
+   * Ctrl with the wheel, and the pinch gesture a trackpad reports,
+   * are separate paths that neither one closes - and the bench runs
+   * on a desktop with both. Passive is off on purpose: a passive
+   * listener cannot preventDefault, which is the entire point. */
+  useEffect(() => {
+    const stopZoom = (e) => { if (e.ctrlKey) e.preventDefault(); };
+    const stopGesture = (e) => e.preventDefault();
+    window.addEventListener('wheel', stopZoom, { passive: false });
+    window.addEventListener('gesturestart', stopGesture);
+    window.addEventListener('gesturechange', stopGesture);
+    return () => {
+      window.removeEventListener('wheel', stopZoom);
+      window.removeEventListener('gesturestart', stopGesture);
+      window.removeEventListener('gesturechange', stopGesture);
+    };
+  }, []);
+
   const canvasWidth = settings.canvas_width;
   const canvasHeight = settings.canvas_height;
   const scale = useCanvasScale(canvasWidth, canvasHeight);

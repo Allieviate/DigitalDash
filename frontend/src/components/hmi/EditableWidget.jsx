@@ -7,6 +7,25 @@ function getXY(e) {
   return { x: e.clientX, y: e.clientY };
 }
 
+/* How far a widget may be scaled.
+ *
+ * It was 0.3 to 3. A dial at 3x is 1680px tall on a 720px panel -
+ * not a nudge, a demolition, and it saves silently with nothing on
+ * screen to say what happened.
+ *
+ * Worth being straight about what this does and does not fix. The
+ * owner's dash came in with the two big dials at about 1.14, which
+ * is inside this range and still crowded the lamps and the band, so
+ * a tighter clamp would not have saved him. What it does is bound
+ * how bad it can get, and keep a widget from growing until it
+ * swallows the panel or pushes its neighbours off the edge. The
+ * cure for a layout already askew is Reset, in the edit bar.
+ *
+ * Scaling is a nudge here, not a redesign: the cluster is laid out
+ * for 1920x720 and everything is sized against everything else. */
+const SCALE_MIN = 0.6;
+const SCALE_MAX = 1.25;
+
 function snap(val, gridSize) {
   if (!gridSize || gridSize <= 0) return val;
   return Math.round(val / gridSize) * gridSize;
@@ -74,7 +93,7 @@ export default function EditableWidget({ id, editing, transform, onUpdate, child
       const { x: mx, y: my } = getXY(ev);
       const dist = Math.hypot(mx - cx, my - cy);
       const ratio = dist / Math.max(startDist, 1);
-      const newScale = Math.max(0.3, Math.min(3, origScale * ratio));
+      const newScale = Math.max(SCALE_MIN, Math.min(SCALE_MAX, origScale * ratio));
       onUpdate(id, { scale: Math.round(newScale * 100) / 100 });
     };
 

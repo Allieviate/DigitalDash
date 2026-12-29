@@ -225,6 +225,17 @@ img {
  * If something needs to look like frosted glass, a flat rgba
  * background over a gradient gives the same impression for free. */
 
+/* Pinch-zoom off, panning left alone.
+ *
+ * The viewport meta covers this on its own in most builds, but
+ * Chromium has shipped releases that honour the CSS and ignore the
+ * meta, so both are set. `pan-x pan-y` rather than `none`: scrolling
+ * a settings list has to keep working, and the owner was explicit
+ * that dragging in edit mode must too. */
+html, body, #root {
+  touch-action: pan-x pan-y;
+}
+
 /* Touch-friendly buttons */
 .touch-btn {
   min-height: 48px;
