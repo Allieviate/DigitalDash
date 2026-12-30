@@ -1,0 +1,351 @@
+# The Neoclassical '89 cluster — the spec
+
+Everything decided for the three-dial cluster that reads as a 1989
+Accord.
+
+**Status: partly built.** It rendered for the first time in #240 and
+has been corrected against the owner's photograph in #241, #242 and
+#243. This document is still the brief; `project-state.md` carries
+what actually exists.
+
+Companion to `project-state.md` and to `comfort-layout.md`, which is
+the other unbuilt plan.
+
+Written 2026-12-28, in the early hours, off the owner's own cluster
+photograph and a long call.
+
+---
+
+## Correction, 2026-12-29
+
+**This document used to be titled "The Default Layout's '89 styling
+pass" and described reshaping the Default Layout into the '89
+cluster. That framing was wrong and the owner corrected it on the
+call.**
+
+His words: *"the default layout is the same as the twin ring layout,
+not the Neoclassic 89. The Neoclassic 89 is a three dial cluster."*
+And: *"the twin ring is the default layout... the 3 dial 89 is the
+neoclassical that is at the bottom of the list."*
+
+So:
+
+| cluster | what it is |
+|---|---|
+| **Default Layout** | the Twin Ring — two large dials, built and shipping |
+| **Neoclassical** | the three-dial '89 — this spec, built as of #240 |
+
+Everything below is the brief for the **Neoclassical**. It is not a
+plan to change the Default Layout, which has gone a different way
+entirely — see "What the Default Layout actually got" at the end.
+
+---
+
+## The governing rule
+
+**The '89 cluster tells us how it should look. It never tells us what
+the numbers are.**
+
+Typeface, tick spacing, needle shape, colours, proportions, where the
+telltales sit, how the fuel and temp needles sweep — all of that
+comes from the stock car. Scale maxima, redline position and shift
+points follow the *engine*, through settings.
+
+This is #177's lesson restated. That change found a gauge face
+painted to 8000 with red from 6950 sitting under a scale that went to
+12000, each saying something different. The stock car's redline is
+about 6,500 because it had an A20; FRAN has a K24A2. Drawing 6,500
+would be perfectly period-accurate and wrong about the car.
+
+---
+
+## The reference
+
+The owner's own photograph of a third-gen cluster — automatic, so it
+carries the Prindle the manual does not. Read off it directly:
+
+### Measured geometry
+
+Set by eye first and **wrong in both directions** — far too large,
+then too small — across two PRs. Measuring the photograph settled it:
+
+| | measured | as a fraction of face height |
+|---|---|---|
+| face | 955 × 445 | — |
+| speedometer | 255 across | 0.573 |
+| tachometer | 240 | 0.539 |
+| fuel / temp | 225 | 0.506 |
+| centre spacing | 287 | 0.645 |
+
+**Height is the constraint.** The housing is 2.15:1 and the canvas
+2.67:1, so a fraction taken against width puts the dials 17%
+oversize.
+
+### Speedometer
+- **Two scales printed at once.** mph outer in white to **130**,
+  numbered every 10. km/h inner in **amber** to **200**.
+- An **amber 55** between 50 and 60 — the old US national limit,
+  marked on the face. It rides on the inner ring.
+- Mechanical odometer drum, white digits, **tenth on an orange drum**.
+  Trip below it. Reset knob bottom right.
+- "UNLEADED FUEL ONLY" printed beside the knob.
+
+**The dual scale is better than what we do now.** We convert and
+relabel, so a km/h driver never sees mph again. The factory just
+printed both. Worth copying.
+
+### Tachometer
+- Counts **0–8**, `x1000r/min` underneath.
+- Band starts about **6.5** and runs past 8, and it is **orange, not
+  red**.
+
+### Fuel and temperature
+- **One combined unit**, not two gauges.
+- Needles pivot at the **outer edges and sweep inward** — this is the
+  '88–89 arrangement; '86–87 pivot centrally and sweep out.
+- F and E on the left with the pump icon, H on the right.
+- Red marks at the **bottom** of the fuel arc and the **top** of the
+  temp arc.
+
+### Colours
+- Face is a **dark warm grey**, not black. `#2a2724`.
+- Numerals **white**.
+- Needles a **warm off-white** — the owner picked `#F5EFE3` from five
+  candidates, rejecting pure white as "too blech".
+- High beam **blue**, turn arrows **green**.
+- Unlit telltale squares a **dark maroon**.
+
+**Why maroon, and it matters for drawing:** the owner's insight. The
+stock lamps are a white bulb behind a coloured lens. Unlit, you are
+looking at the lens itself. So an unlit telltale is not neutral grey
+— it is its own colour at low value. Our `COLORS.lampOff` is one flat
+tone for every lamp; the stock look tints each one toward its own
+lens.
+
+### Night illumination
+**Green.** Sourced from an owner describing his dash as "stock green"
+before converting it. This settles the night-mode glow colour.
+
+---
+
+## Decisions taken on the call
+
+### No Prindle stack
+He liked it until the comparison, then reversed: *"the more I think
+about it, the more it doesn't make sense to have it there."* A manual
+cluster has no selector stack; there was nothing to select. The gear
+is a plain numeral in that spot, not too big.
+
+Superseded the earlier plan, which had the engaged gear lit in a
+vertical **R N 1 2 3 4 5** stack as a callback to P R N D4 D3 2.
+Recorded because the reasoning behind the reversal is the useful part:
+a callback to a thing the factory built only works if the factory
+would have built it for *this* car.
+
+### Needle colour
+**`#F5EFE3`, warm white.** Picked from a swatch sheet rather than
+from an adjective.
+
+### New or aged — a setting
+Both, the owner's choice at runtime. His reasoning: *"it might just
+be a mood for the day of just having the dash look old instead of
+new."*
+
+Worth noting that **every "old white" in any photograph is 36 years
+of UV**, not what Honda fitted. So the two presets are:
+
+| preset | what it is |
+|---|---|
+| **New** | as it left the factory. Needles `#F5EFE3`, numerals near-white |
+| **Aged** | as a sunned car reads today. Everything shifted warmer and duller |
+
+**Scope: palette only, not texture.** Aged means the whites go
+toward bone and the face dulls — a colour shift across the needles,
+numerals, lettering and face together. It does **not** mean drawn
+scratches, uneven yellowing or lens haze. Those are texture work,
+they fight the no-blur and cheap-rendering rules, and on a Pi driving
+1920×720 they are exactly the cost nobody budgets for.
+
+**Watch the setting count.** This is the second look-toggle for one
+cluster, alongside words-or-symbols, and they multiply into a matrix
+rather than adding. #163 deleted five settings that nothing read. If
+a third appears, the right move is probably one "finish" preset
+rather than three independent switches.
+
+**Not drawn yet — wants his eyes.**
+
+### Words or symbols — a setting
+The stock cluster **mixes them**: BRAKE and CRUISE CONTROL are
+printed words in boxes; engine, battery, oil, high beam, turns, seat
+belt and fuel are symbols.
+
+The owner's reasoning for making it a choice: *"especially if you
+don't know what the hell that picture is."*
+
+**Two coherent presets, not a free choice per lamp:**
+
+| preset | what it does |
+|---|---|
+| **Stock mix** | words where Honda printed words, symbols elsewhere |
+| **All ISO** | what Track does today |
+
+**"All words" is not an option** and should not be offered. Only two
+or three lamps ever had text; the rest would need words Honda never
+printed, which is not the factory look — it is a third look nobody
+asked for.
+
+Proposed defaults: the Neoclassical opens on **Stock mix**, Track
+stays **All ISO**. Both clusters read the same setting, per the
+standing no-divergence rule.
+
+The trade is genuine and that is exactly what makes it a setting
+rather than a decision: a symbol you know reads faster at a glance,
+and a word needs no learning at all. Note this does **not** reopen
+#150 — words for BRAKE are English, not a private vocabulary.
+
+**Not drawn yet — wants his eyes.**
+
+### The odometer sits under the needle
+Between the hub and the numerals, with the needle passing **over** it,
+because that is how the original reads. Draw order is the mechanism:
+odometer at `CY - 26` and trip at `CY + 84`, both drawn before the
+needle.
+
+### Night mode
+Off the `headlights` signal: numerals and needles take the green
+glow, background goes dark. Same signal that raises the car graphic's
+pop-up headlights in the Comfort plan — one signal, two behaviours.
+
+---
+
+## Settings this pass needs
+
+### `speedo_max` — **built**
+
+The speedometer reads `speedo_max` through `speedoScale()`, honours
+`units_speed`, and converts at the point of display rather than
+storing per-unit.
+
+The reasoning behind the default is worth keeping whole, because it
+is an honesty argument rather than an aesthetic one.
+
+**Default: 160.** 140 was proposed first on the grounds that it
+wastes less sweep. The owner rejected it: **a dial that stops short
+of what the car can do is a lie of exactly the kind this project
+keeps removing.** Peg the needle at 140 while the car is still
+accelerating and it reads as a limiter — the dash claiming a governor
+that is not there. *"Don't want to tell any lies, so let's just tell
+them up front."*
+
+160 is also the number Honda themselves printed on the car this
+engine came out of: the 2004–08 TSX speedometer runs 0–160. So it is
+a callback to what is actually in the bay rather than to the A20 the
+shell was born with.
+
+**It lines up with the tach for free.** A TSX owner's explanation for
+the 160 was that it matches the rev counter tick for tick, where 140
+would leave the two gauges uneven. With `tach_max_rpm` defaulting to
+8000 and the speedo numbered every 20, both dials carry eight
+intervals. Two round gauges side by side with matching tick counts is
+most of what makes a cluster look deliberate.
+
+### Gear count — still outstanding
+`MAX_FORWARD_GEARS = 6` is a hardcoded constant in
+`backend/hondata_can.py`. Make it a setting.
+
+**Auto-detection does not work, and the reason is worth keeping.**
+KPro does not sense the gear — it *calculates* it from the rpm/speed
+ratio against a table configured in KManager. Our own comment says
+so. The owner's KPro came out of an RSX, so until that table matches
+whatever box goes in, **every forward gear it reports will be
+wrong**, and `translate_gear` will not catch it: it rejects
+*unrecognised* raw values, and a wrong-but-plausible gear passes
+every check we have.
+
+Neutral and reverse are different — they come from real switches on
+the box, and the ECU overrides its calculation when either closes.
+**So N and R are measured; 1..n are inferred.** The dash currently
+treats all of them as equally real.
+
+The weaker objection also stands: highest-gear-seen is a floor, not a
+count. A drive that never leaves 4th would have the dash conclude
+4-speed and then revise itself. A number that changes its mind is
+worse than one that is merely wrong.
+
+**So: the setting is the truth, the observation is a check.** Told
+five and then see a six, say so — either the setting is wrong or the
+ratio table is. Same "learn once, then verify" shape as the source
+discovery plan.
+
+One display consequence: a 10-speed needs two digits where a 5-speed
+needs one. Size for it at the start.
+
+---
+
+## Still visibly wrong on the built cluster
+
+- Numerals crowd at 90/100.
+- The dials sit high, with dead space below them.
+- **The telltale row across the top of the real housing is not drawn
+  at all.**
+- The car-model box is drawn and held empty, waiting on the Meshy
+  download.
+
+Known and inherited from the Default Layout: **the needle crosses the
+numerals** at some angles, which can make `8` read as `0`. Fixing it
+means moving the numeral radius or the needle length — a look
+decision, so it belongs in this pass.
+
+---
+
+## What the research could not settle
+
+A background search covering parts catalogues, auction records and
+owner forums answered the structural questions and almost none of the
+visual ones, because it could not see photographs. The owner's own
+photo closed most of that gap. What it confirmed and is worth keeping:
+
+- **The '89 LX sedan had a tachometer** — part 78125-SE3 is listed
+  for every sedan trim across four model years. No source anywhere
+  says a US third-gen trim lacked one.
+- **For '88–89 four-doors every trim shares the same cluster
+  hardware**, so an LX cluster and an SE-i cluster are the same
+  parts. There is no LX-versus-LX-i styling decision to make.
+- **'86–87 differ** — the LX-i used a different speedometer head from
+  DX/LX. What differed is unestablished. By '88 the split is gone.
+- **Sedan, coupe and hatchback use different speedometer heads and
+  cases.** Do not use coupe photographs as reference for a sedan.
+- Two suppliers, **Nippon Seiki and Denso**, named at the bottom of
+  the speedometer face.
+- **Twelve indicator squares.** Nine identified: engine check,
+  battery, oil, high beam, hazard, parking brake, low fuel, left and
+  right turn. The remaining three are disputed on the forums.
+- The **1986–89 owner's manual** would settle most of the remaining
+  detail at once. Online archives start at 1990; a reprint is sold by
+  Faxon Auto Literature.
+
+---
+
+## What the Default Layout actually got
+
+Recorded here so nobody reads this spec and assumes the Default
+Layout is waiting for it. It went a different way, over roughly
+twenty PRs on 28–29 December:
+
+- The **Twin Ring** rebuild: two large dials with NSX-style round
+  side gauges (coolant and oil left, fuel and battery right), each
+  carrying the warning its own thresholds used to raise.
+- A **bottom band** reusing Track's lower zone — media slot, trip
+  block, notification slot, Android Auto mark — with the clock moving
+  between the centre and the media column depending on whether a
+  phone is connected.
+- **Warnings printed on the speedometer face**, Honda 10th-gen style:
+  the centre of the dial fades, the ISO symbol and the words appear,
+  the numerals stay bright and the needle tip shows past the fade.
+  See the notes in `cluster/gaugeNotice.jsx`.
+- **Quarter marks** on the fluid gauges, ISO symbols under the needle
+  pivots, telltale slots between the side gauges, arrows on the gear
+  line.
+- A **startup self-test**: needles sweep, every telltale lights.
+
+None of that moves this spec. The Neoclassical remains three dials.
