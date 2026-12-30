@@ -42,3 +42,34 @@ export const SELF_TEST_HOLD_MS = 1900;
    and the 100ms the pod uses for ordinary updates is tuned for small
    changes between frames, not for a full-dial journey from rest. */
 export const SELF_TEST_SETTLE_MS = 800;
+
+/*
+ * The swept fill fraction, for clusters whose gauges are segmented
+ * bars rather than needles.
+ *
+ * Track has no pivoting needle: its coolant and fuel gauges are rows
+ * of marks that light as a fraction passes them. #239 gave it the
+ * bulb check and left the sweep out, because there was nothing to
+ * rotate - but a bar can sweep perfectly well by running its fill up
+ * and back, which is what the real thing does at key-on.
+ *
+ * A separate context from the boolean above rather than widening
+ * that one, so WarningLight and the lamp band keep reading a plain
+ * flag and nothing else has to change.
+ *
+ * Defaults to null, meaning "not sweeping, use the real reading".
+ */
+export const SelfTestSweepContext = createContext(null);
+
+export const useSelfTestSweep = () => useContext(SelfTestSweepContext);
+
+/* 50ms, not a frame.
+ *
+ * The standing rule is no setState inside requestAnimationFrame -
+ * written for a gauge pod being redrawn 120 times a second to rotate
+ * one line. This is a different shape: a dozen short <line>s whose
+ * stroke changes, and at 20 steps a second the whole sweep costs
+ * thirty renders of a small group rather than ninety of a large one.
+ * Stepped rather than smooth is also what a segmented bar does
+ * anyway - it has no in-between states to show. */
+export const SELF_TEST_SWEEP_STEP_MS = 50;

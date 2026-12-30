@@ -13,7 +13,8 @@ import { useEffect, useRef, useState } from 'react';
  * or a non-finite value, where needleAngleFor divides straight
  * through and returns NaN. */
 import { gaugeAngle } from './analogGauge';
-import { SELF_TEST_SWEEP_MS, SELF_TEST_HOLD_MS, SELF_TEST_SETTLE_MS } from './selfTest';
+import { SELF_TEST_SWEEP_MS, SELF_TEST_HOLD_MS, SELF_TEST_SETTLE_MS,
+  SELF_TEST_SWEEP_STEP_MS } from './selfTest';
 
 /*
  * The cluster proving itself, on the cluster you actually drive with.
@@ -50,6 +51,10 @@ import { SELF_TEST_SWEEP_MS, SELF_TEST_HOLD_MS, SELF_TEST_SETTLE_MS } from './se
  */
 export const useStartupSelfTest = () => {
   const [active, setActive] = useState(true);
+  /* The same out-and-back journey the needles make, as a fraction,
+     for clusters whose gauges are segmented bars. null once the
+     sweep is over, which puts the real readings back. */
+  const [sweepFrac, setSweepFrac] = useState(0);
   const tachNeedle = useRef(null);
   const speedoNeedle = useRef(null);
 
@@ -83,6 +88,18 @@ export const useStartupSelfTest = () => {
     };
     frame = requestAnimationFrame(animate);
 
+    /* Stepped at 50ms rather than per frame - see the note on
+       SELF_TEST_SWEEP_STEP_MS. A segmented bar has no in-between
+       states, so a smooth drive would be redrawing it to show the
+       same thing. */
+    const stepStart = Date.now();
+    const stepper = setInterval(() => {
+      const progress = Math.min((Date.now() - stepStart) / SELF_TEST_SWEEP_MS, 1);
+      const leg = progress < 0.5 ? progress * 2 : 1 - (progress - 0.5) * 2;
+      setSweepFrac(1 - Math.pow(1 - leg, 3));
+      if (progress >= 1) clearInterval(stepper);
+    }, SELF_TEST_SWEEP_STEP_MS);
+
     const done = setTimeout(() => {
       /*
        * Travel to the live reading, rather than letting go of it.
@@ -107,6 +124,7 @@ export const useStartupSelfTest = () => {
         if (Number.isFinite(live)) n.style.transform = `rotate(${live}deg)`;
       });
       setActive(false);
+      setSweepFrac(null);
 
       /* Once it has arrived, ordinary updates take their own timing
          back. Leaving the long transition in place would make every
@@ -119,6 +137,7 @@ export const useStartupSelfTest = () => {
     return () => {
       if (frame !== null) cancelAnimationFrame(frame);
       clearTimeout(done);
+      clearInterval(stepper);
       if (settle !== null) clearTimeout(settle);
       /* Unmount is the one case where clearing IS right: the pods are
          going away with it, so there is no React angle to agree with
@@ -131,5 +150,5 @@ export const useStartupSelfTest = () => {
     };
   }, []);
 
-  return { active, tachNeedle, speedoNeedle };
+  return { active, sweepFrac, tachNeedle, speedoNeedle };
 };

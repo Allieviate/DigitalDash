@@ -93,7 +93,16 @@ describe('the needles are the real ones', () => {
     const src = code('cluster', 'useStartupSelfTest.js');
     expect(src).toMatch(/requestAnimationFrame/);
     expect(src).toMatch(/style\.transform = /);
-    expect(src).not.toMatch(/setAngle|useState\(0\)/);
+    /* Scoped to the frame loop rather than banning useState from the
+       whole file, which is what this did first. Track's segmented
+       bars legitimately sweep through state - they have no node to
+       rotate - and that broke an assertion aimed at the needles.
+       What matters is that nothing inside the rAF loop sets state. */
+    const loop = src.slice(src.indexOf('const animate = (now)'),
+                           src.indexOf('frame = requestAnimationFrame(animate);'));
+    expect(loop.length).toBeGreaterThan(50);
+    expect(loop).not.toMatch(/set[A-Z]/);
+    expect(loop).toMatch(/point\(/);
   });
 
   /* Leaving the inline transform behind would freeze both needles at
@@ -215,5 +224,85 @@ describe('the self-test reaches Track as well', () => {
   it('does not pretend Track has needles to sweep', () => {
     const src = code('cluster', 'layouts', 'Hybrid.jsx');
     expect(src).not.toMatch(/needleRef=\{selfTest/);
+  });
+});
+
+describe('Track sweeps its gauges too', () => {
+  /*
+   * #239 gave Track the bulb check and left the sweep out, on the
+   * grounds that it has no needles to rotate. True, and not the
+   * whole question: its coolant and fuel gauges are rows of marks
+   * that light as a fraction passes them, and a bar sweeps perfectly
+   * well by running its fill up and back - which is what the real
+   * thing does at key-on.
+   */
+  it('the hook offers a swept fraction, not only a flag', () => {
+    const src = code('cluster', 'useStartupSelfTest.js');
+    expect(src).toMatch(/const \[sweepFrac, setSweepFrac\] = useState\(0\);/);
+    expect(src).toMatch(/return \{ active, sweepFrac,/);
+  });
+
+  /* null means "not sweeping, use the real reading" - so the gauges
+     go back to the car rather than sticking wherever the sweep
+     ended. */
+  it('clears to null when the sweep finishes', () => {
+    expect(code('cluster', 'useStartupSelfTest.js'))
+      .toMatch(/setSweepFrac\(null\);/);
+  });
+
+  /* Stepped at 50ms rather than per frame. The standing no-setState-
+     in-rAF rule was written for a gauge pod redrawn 120 times a
+     second; a dozen short lines at 20 steps a second is a different
+     shape, and a segmented bar has no in-between states to show
+     anyway. */
+  it('steps rather than driving a frame loop', () => {
+    const src = code('cluster', 'useStartupSelfTest.js');
+    expect(src).toMatch(/setInterval\(/);
+    expect(src).toMatch(/SELF_TEST_SWEEP_STEP_MS/);
+    const { SELF_TEST_SWEEP_STEP_MS } = require('../selfTest');
+    expect(SELF_TEST_SWEEP_STEP_MS).toBeGreaterThanOrEqual(30);
+  });
+
+  it('clears its interval on unmount', () => {
+    /* Scoped to the cleanup return, because clearInterval(stepper)
+       is named twice - the stepper also stops itself at the end of
+       the sweep, and an assertion on the whole file was satisfied by
+       that one with the cleanup deleted. Fifth instance of this
+       shape in the project; see verification-lessons. */
+    const src = code('cluster', 'useStartupSelfTest.js');
+    const cleanup = src.slice(src.indexOf('return () => {'));
+    expect(cleanup.length).toBeGreaterThan(50);
+    expect(cleanup).toMatch(/clearInterval\(stepper\)/);
+  });
+
+  /* A separate context rather than widening the boolean one, so
+     WarningLight and the lamp band keep reading a plain flag. */
+  it('rides a context of its own', () => {
+    const src = code('cluster', 'selfTest.js');
+    expect(src).toMatch(/SelfTestSweepContext = createContext\(null\)/);
+    expect(code('cluster', 'layouts', 'Hybrid.jsx'))
+      .toMatch(/<SelfTestSweepContext\.Provider/);
+  });
+
+  it('the edge gauges prefer the swept fraction while it runs', () => {
+    const src = code('cluster', 'chrome.jsx');
+    expect(src).toMatch(/const frac = sweep === null \? realFrac : sweep;/);
+  });
+
+  /* The danger marks light through the sweep for the same reason the
+     lamps do: a bulb check claims the mark CAN light, not that
+     anything is wrong. */
+  it('lights the danger marks during the sweep', () => {
+    expect(code('cluster', 'chrome.jsx'))
+      .toMatch(/const alarm = sweep !== null \|\|/);
+  });
+
+  /* An unfed gauge draws its marks dark the rest of the time - the
+     honesty rule. During the sweep that has to yield, or a cluster
+     with no CAN would sweep nothing at all and look broken rather
+     than disconnected. */
+  it('sweeps even when the real reading is unavailable', () => {
+    expect(code('cluster', 'chrome.jsx'))
+      .toMatch(/else if \(sweep === null && !known\)/);
   });
 });
