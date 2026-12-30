@@ -1,5 +1,5 @@
 /**
- * The boot sweep and the bulb check draw real gauges now.
+ * The boot sweep draws real gauges, and lights the real lamps.
  *
  * Both were stacks of 800x800 PNGs - five layers per gauge on the
  * bulb check, four on the boot sweep, with rpm-gauge.png and
@@ -21,6 +21,21 @@
  *
  * These tests exist because converting both files changed the suite
  * count by zero - nothing had ever touched either screen.
+ *
+ * BulbCheckSequence.jsx is gone, and most of what this file used to
+ * assert went with it. It was imported by nothing: the startup check
+ * never ran on the car. Its tests passed for a year against a
+ * component no boot ever mounted, which is why a test that a thing
+ * works is worth less than a test that the thing is reached.
+ *
+ * It was also wrong in a way worth recording. It swept its own
+ * gauges, duplicating the sweep BootSequence already performs, and
+ * its lamps were lucide icons - a wrench for check engine, a droplet
+ * for oil, a triangle labelled "Shift Lights" - none of which are
+ * the symbols this dash shows. The bulb check now rides along with
+ * the existing sweep, costs no extra boot time, and draws the lamps
+ * straight out of WARNING_CONFIG so it cannot show a set the dash
+ * does not carry.
  */
 
 import React from 'react';
@@ -29,9 +44,11 @@ import { createRoot } from 'react-dom/client';
 import fs from 'fs';
 import path from 'path';
 
-import { BulbCheckSequence } from '../BulbCheckSequence';
 import { SettingsProvider } from '../../../contexts/SettingsContext';
 import { stripComments } from '../../../lib/stripComments';
+import { BootSequence, BulbCheckRow } from '../BootSequence';
+import { WARNING_CONFIG } from '../WarningPanel';
+import { ISO_LAMP_ICONS } from '../../../cluster/isoIcons';
 import {
   GAUGE_START_ANGLE, GAUGE_END_ANGLE,
 } from '../../../cluster/analogGauge';
@@ -59,21 +76,6 @@ beforeEach(() => {
 
 afterEach(() => { container.remove(); container = null; });
 
-const mountBulbCheck = (settings) => {
-  if (settings) {
-    localStorage.setItem(KEY, JSON.stringify({ version: 2, ...settings }));
-  }
-  const root = createRoot(container);
-  act(() => {
-    root.render(
-      <SettingsProvider>
-        <BulbCheckSequence onComplete={() => {}} />
-      </SettingsProvider>,
-    );
-  });
-  return () => act(() => { root.unmount(); });
-};
-
 const labelIn = (testid) => {
   const wrap = container.querySelector(`[data-testid="${testid}"]`);
   return wrap ? wrap.textContent.toLowerCase() : '';
@@ -88,7 +90,7 @@ const numeralsIn = (testid) => {
 };
 
 describe('the gauge artwork is gone from both screens', () => {
-  for (const file of ['BootSequence.jsx', 'BulbCheckSequence.jsx']) {
+  for (const file of ['BootSequence.jsx']) {
     it(`${file} loads no gauge image`, () => {
       const src = read(file);
       expect(src).not.toMatch(/rpm-gauge\.png/);
@@ -122,71 +124,6 @@ describe('the gauge artwork is gone from both screens', () => {
   });
 });
 
-describe('the bulb check draws two real dials', () => {
-  it('renders both gauges', () => {
-    const unmount = mountBulbCheck();
-    expect(container.querySelector('[data-testid="sequence-gauge-tach"]')).not.toBeNull();
-    expect(container.querySelector('[data-testid="sequence-gauge-speedo"]')).not.toBeNull();
-    unmount();
-  });
-
-  it('renders no img elements at all', () => {
-    const unmount = mountBulbCheck();
-    expect(container.querySelectorAll('img')).toHaveLength(0);
-    unmount();
-  });
-
-  it('counts the tach to whatever the tach is set to', () => {
-    /* The hardcoded 8000 is the thing being removed. With the dial
-       set to 10000 the old screen still swept painted numerals
-       ending at 8. */
-    const unmount = mountBulbCheck({ tach_max_rpm: 10000 });
-    expect(numeralsIn('sequence-gauge-tach')).toContain(10);
-    unmount();
-  });
-
-  it('counts the speedo to the speedo setting, not to 170', () => {
-    const unmount = mountBulbCheck({ speedo_max: 140, units_speed: 'mph' });
-    const nums = numeralsIn('sequence-gauge-speedo');
-    expect(nums).toContain(140);
-    expect(nums).not.toContain(170);
-    unmount();
-  });
-
-  it('follows the unit picker like every other gauge', () => {
-    const unmount = mountBulbCheck({ speedo_max: 160, units_speed: 'kph' });
-    expect(numeralsIn('sequence-gauge-speedo')).toContain(270);
-    // And says so. Swapping the label back to a hardcoded "mph" went
-    // unnoticed until this line existed - the numerals test reads
-    // tick text and never looked at the unit.
-    expect(labelIn('sequence-gauge-speedo')).toMatch(/km\/h/);
-    expect(labelIn('sequence-gauge-speedo')).not.toMatch(/mph/);
-    unmount();
-  });
-
-  it('redraws when the settings change', () => {
-    // A single-value assertion passes against a hardcoded dial by
-    // coincidence; two different settings cannot.
-    const first = (() => {
-      const unmount = mountBulbCheck({ tach_max_rpm: 9000 });
-      const n = numeralsIn('sequence-gauge-tach');
-      unmount();
-      return n;
-    })();
-
-    container.remove();
-    container = document.createElement('div');
-    document.body.appendChild(container);
-    localStorage.removeItem(KEY);
-
-    const unmount = mountBulbCheck({ tach_max_rpm: 12000 });
-    const second = numeralsIn('sequence-gauge-tach');
-    expect(second).not.toEqual(first);
-    expect(second).toContain(12);
-    unmount();
-  });
-});
-
 describe('the dials are handed the scale, not just the numerals', () => {
   /* Source assertions, and the reason they are here rather than in a
      render: `max` governs needle POSITION, not tick text. Swapping
@@ -196,26 +133,11 @@ describe('the dials are handed the scale, not just the numerals', () => {
      test, the needle is at rest either way. Three breaks went
      unnoticed on exactly that. */
 
-  it('the bulb check tach takes the real rpm top', () => {
-    expect(read('BulbCheckSequence.jsx')).toMatch(/max=\{tach\.maxRpm\}/);
-    expect(read('BulbCheckSequence.jsx')).not.toMatch(/max=\{8000\}/);
-  });
-
-  it('the bulb check speedo takes the real dial top', () => {
-    expect(read('BulbCheckSequence.jsx')).toMatch(/max=\{speedo\.max\}/);
-    expect(read('BulbCheckSequence.jsx')).not.toMatch(/max=\{170\}/);
-  });
-
   it('the boot sweep pod takes the real rpm top', () => {
     expect(read('BootSequence.jsx')).toMatch(/max=\{tach\.maxRpm\}/);
     expect(read('BootSequence.jsx')).not.toMatch(/max=\{8000\}/);
   });
 
-  it('the sweep runs to the same top the pod is drawn to', () => {
-    // Otherwise the needle stops short of, or past, the last numeral.
-    const src = read('BulbCheckSequence.jsx');
-    expect(src).toMatch(/tops\.current = \{ rpm: tach\.maxRpm, speed: speedo\.max \}/);
-  });
 });
 
 describe('the boot sweep goes to the end of its own dial', () => {
@@ -264,5 +186,95 @@ describe('the boot sweep goes to the end of its own dial', () => {
     // A 100ms ease chasing a per-frame write fights the animation
     // rather than smoothing it.
     expect(read('BootSequence.jsx')).toMatch(/node\.style\.transition = 'none'/);
+  });
+});
+
+describe('the bulb check', () => {
+  const renderRow = () => {
+    const root = createRoot(container);
+    act(() => { root.render(<BulbCheckRow />); });
+    return () => act(() => { root.unmount(); });
+  };
+
+  it('lights every lamp the dash actually carries', () => {
+    const unmount = renderRow();
+    const expected = Object.entries(WARNING_CONFIG)
+      .filter(([, cfg]) => ISO_LAMP_ICONS[cfg.icon])
+      .map(([key]) => key);
+    expect(expected.length).toBeGreaterThan(8);
+    for (const key of expected) {
+      expect(container.querySelector(`[data-testid="boot-bulb-${key}"]`)).not.toBeNull();
+    }
+    unmount();
+  });
+
+  /* The old one hand-wrote six, and the list had gone stale: no ABS,
+     no SRS, no brake, no coolant, no maintenance, neither beam - and
+     an entry for shift lights, which are not a telltale. Reading the
+     table is what stops that happening again, so a lamp added to
+     WARNING_CONFIG has to turn up here without anyone editing this
+     screen. */
+  it('is driven from the lamp table, not a list written here', () => {
+    const src = read('BootSequence.jsx');
+    expect(src).toMatch(/Object\.entries\(WARNING_CONFIG\)/);
+    const row = src.slice(src.indexOf('export const BulbCheckRow'),
+                          src.indexOf('export const BootSequence'));
+    expect(row).not.toMatch(/check_engine|oil_pressure|abs_warning/);
+  });
+
+  it('draws each lamp in its own configured colour', () => {
+    const unmount = renderRow();
+    const [key, cfg] = Object.entries(WARNING_CONFIG)
+      .find(([, c]) => ISO_LAMP_ICONS[c.icon]);
+    const sym = container.querySelector(`[data-testid="boot-bulb-sym-${key}"]`);
+    expect(sym).not.toBeNull();
+    /* jsdom normalises colour to rgb(), so the hex has to be
+       converted rather than compared as written. */
+    const rgb = (hex) => {
+      const n = parseInt(hex.slice(1), 16);
+      return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
+    };
+    expect(sym.style.color).toBe(rgb(cfg.color));
+    unmount();
+  });
+
+  /* Eleven copies of the same glyph would satisfy every other
+     assertion here: the testids are per-key, and checking one lamp's
+     colour says nothing about the other ten. A break test pinning
+     every icon to 'mil' passed clean until this was added. */
+  it('draws a distinct symbol per lamp, not the same one repeated', () => {
+    const unmount = renderRow();
+    const shapes = [...container.querySelectorAll('[data-testid^="boot-bulb-sym-"]')]
+      .map((g) => g.innerHTML);
+    expect(shapes.length).toBeGreaterThan(8);
+    /* Some lamps legitimately share artwork - the two beams are the
+       same drawing in different colours - so this is "mostly
+       distinct", not "all". One shape for everything fails it. */
+    expect(new Set(shapes).size).toBeGreaterThan(shapes.length - 3);
+    unmount();
+  });
+
+  /* The ISO drawings, the same ones the running dash uses. A bulb
+     check that lights different pictures from the ones you see at
+     speed verifies nothing - which is what the lucide version did. */
+  it('uses the cluster ISO symbols rather than an icon set', () => {
+    const row = (() => {
+      const src = read('BootSequence.jsx');
+      return src.slice(src.indexOf('export const BulbCheckRow'),
+                       src.indexOf('export const BootSequence'));
+    })();
+    expect(row).toMatch(/<IsoSymbol/);
+    expect(row).not.toMatch(/lucide/);
+    expect(row).not.toMatch(/Wrench|Droplets|AlertTriangle/);
+  });
+
+  /* Rides along with the sweep that already runs, so it adds nothing
+     to a boot that is long enough already. If it ever gets a phase of
+     its own, this fails. */
+  it('runs inside the existing sweep phase', () => {
+    const src = stripComments(read('BootSequence.jsx'));
+    const sweep = src.slice(src.indexOf("phase === 'sweep'"));
+    expect(sweep.slice(0, 900)).toMatch(/<BulbCheckRow \/>/);
+    expect(src).not.toMatch(/setPhase\('bulb/);
   });
 });
