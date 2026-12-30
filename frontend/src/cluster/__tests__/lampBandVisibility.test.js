@@ -355,9 +355,18 @@ describe('the two permanence tables agree', () => {
 
   it('names the lamps only Track carries, rather than quietly skipping them', () => {
     /* ecu_link left this list when the Default Layout took the lamp
-       in place of its green LIVE tag in the corner. */
+       in place of its green LIVE tag in the corner.
+
+       airbag_warning left it for the same kind of reason: the slots
+       between the small gauges gave the Default Layout somewhere to
+       put it, and it turned out to have had no WARNING_CONFIG entry
+       at all - a live signal, 'stop' severity on Track, and nothing
+       here that said what to draw. Adding the entry is what moved it
+       out of this list.
+
+       charging is still Track's alone. */
     const trackOnly = MAIN.filter((l) => !sharedWith(l.id)).map((l) => l.id).sort();
-    expect(trackOnly).toEqual(['airbag_warning', 'charging']);
+    expect(trackOnly).toEqual(['charging']);
   });
 });
 

@@ -247,6 +247,95 @@ const OverflowSlots = ({ half }) => {
   );
 };
 
+/*
+ * The gap between each column's two small gauges.
+ *
+ * Dead space until now - 142px wide and 151px tall on each side,
+ * between coolant and oil on the left, fuel and battery on the
+ * right. The owner spotted it as the fix for the top row running out
+ * of room: "we can add some lamps in between the gauges, the smaller
+ * gauges. We can add maybe one or two between them."
+ *
+ * STACKED, NOT SIDE BY SIDE, AND THAT IS WHY THE WORDS SURVIVED
+ *
+ * Side by side, two lamps have 63px each, which after padding is
+ * 39px of word - about four characters at the size the top row uses.
+ * FOG and DOOR fit; BRAKE, AIRBAG and SEATBELT do not. The way out
+ * looked like shrinking the symbols to make room, and the owner
+ * suggested exactly that.
+ *
+ * Measuring it says otherwise: the limit is the TEXT, not the
+ * symbol, and shrinking text that is already 10px to fit two across
+ * lands around 1.2mm of cap height on this panel - which is not
+ * readable at arm's length, in a place whose whole purpose is a
+ * glance.
+ *
+ * Stacked, one lamp is 67px tall and the gap is 151, so two fit with
+ * five to spare at FULL symbol and FULL text size, with the whole
+ * 142px of width for the word. Nothing had to shrink. The side-by-
+ * side arrangement was the constraint, not the words.
+ *
+ * Two per side, because a third does not fit and because these are
+ * meant to be glanced at rather than read down a list.
+ */
+const GAUGE_GAP_PER_SIDE = 2;
+
+/*
+ * Which lamps belong here.
+ *
+ * The owner's rule, when it still looked like these would be
+ * wordless: "make the ones that go there basically easily
+ * noticeable in terms of like it's a familiar light. That everyone
+ * should know" - because "if you use something like a weird symbol
+ * that isn't really common... people not knowing what that check
+ * light means. They're just kind of staring at it."
+ *
+ * The words fit after all, so that rule is no longer load-bearing.
+ * It is kept anyway as the tie-breaker: a lamp that reads at a
+ * glance belongs beside the gauges, and one that needs reading
+ * belongs in the top row where there is space to read it.
+ *
+ * His own shortlist, with what is already placed struck off: "oil is
+ * already... battery, you already have that. And then seatbelt
+ * works... or the SRS lights."
+ *
+ * Which leaves SRS. It has a live signal in airbag_warning and a
+ * drawn symbol, it is severity 'stop' in the catalogue, and it is
+ * currently displayed NOWHERE on this cluster - a stop-severity lamp
+ * the backend reports and the dash does not show.
+ *
+ * Seatbelt is the other one he named and it is not here, because it
+ * has neither a signal nor a drawn symbol yet. Listing it would draw
+ * nothing and quietly claim the belt was being watched.
+ */
+const GAUGE_GAP_CATALOGUE = [
+  { id: 'airbag_warning', half: 'left' },
+];
+
+const GaugeGapSlots = ({ half }) => {
+  /* Same resolver as the top row's overflow, for the same reason:
+     WarningLight checks availability by the lamp's id, and a lamp
+     whose id differs from its sender's name comes back unknown -
+     which counts as available, so an unwired lamp would sit at full
+     strength instead of going dark. */
+  const states = useLampStates();
+  const lamps = GAUGE_GAP_CATALOGUE
+    .filter((l) => l.half === half && overflowVisible(states[l.id]))
+    .slice(0, GAUGE_GAP_PER_SIDE);
+  if (lamps.length === 0) return null;
+  return (
+    <div
+      className="flex flex-col items-center"
+      style={{ gap: 12 }}
+      data-testid={`gauge-gap-slots-${half}`}
+    >
+      {lamps.map((l) => (
+        <WarningLight key={l.id} type={l.id} active={states[l.id] === 'on'} />
+      ))}
+    </div>
+  );
+};
+
 const LampWithWord = ({ warnKey, signals, ecuLit, ecuLabel }) => (
   warnKey === 'ecu_link' ? (
     <div className="flex flex-col items-center">
@@ -547,6 +636,9 @@ const BG_GRADIENT =
             <EditableWidget {...ep('coolant', 'Coolant')}>
               <CoolantGauge />
             </EditableWidget>
+
+            <GaugeGapSlots half="left" />
+
             <EditableWidget {...ep('oil-pressure', 'Oil Pressure')}>
               <OilPressureGauge />
             </EditableWidget>
@@ -666,6 +758,9 @@ const BG_GRADIENT =
             <EditableWidget {...ep('fuel', 'Fuel')}>
               <FuelGauge />
             </EditableWidget>
+
+            <GaugeGapSlots half="right" />
+
             <EditableWidget {...ep('battery', 'Battery')}>
               <BatteryGauge />
             </EditableWidget>

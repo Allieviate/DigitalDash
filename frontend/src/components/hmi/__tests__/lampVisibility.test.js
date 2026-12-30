@@ -36,7 +36,7 @@ describe('a hidden lamp still fires', () => {
 });
 
 describe('permanent lamps', () => {
-  it('covers the three that cost seconds to minutes, and the one that says where the numbers come from', () => {
+  it('covers the four that cost seconds to minutes, and the one that says where the numbers come from', () => {
     // Deliberately asserted as a set rather than a count. Adding a
     // lamp here is a safety decision and should fail this test until
     // someone states it on purpose. So, stated on purpose:
@@ -52,7 +52,16 @@ describe('permanent lamps', () => {
     // Track has always marked it permanent. The Default Layout took
     // it in place of the green LIVE tag that used to sit in the top
     // corner, so the two tables have to agree.
+    //
+    // airbag_warning joined when the gauge-gap slots gave it
+    // somewhere to render. Track has marked it permanent since its
+    // catalogue was written; this table had not, because the lamp
+    // was not carried here at all. Stated on purpose: a lamp that
+    // reports whether the restraint system will fire in a crash is
+    // not one to offer a hide switch for, and the two tables have to
+    // agree about a lamp they now share.
     expect([...PERMANENT_LAMPS].sort()).toEqual([
+      'airbag_warning',
       'brake_warning',
       'ecu_link',
       'high_coolant',
