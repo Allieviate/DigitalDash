@@ -73,9 +73,16 @@ describe('the needles are the real ones', () => {
      numeral on whatever the tach and speedo are currently set to.
      The old boot sweep ran between fixed degrees over fixed artwork
      and stopped short of, or past, the real top. */
-  it('takes its angles from the pod rather than fixed degrees', () => {
+  it('takes its angles from the shared helper, not fixed degrees', () => {
     const src = code('cluster', 'useStartupSelfTest.js');
-    expect(src).toMatch(/needleAngleFor/);
+    /* gaugeAngle rather than Retro89Cluster's needleAngleFor: the
+       same arithmetic, without this hook importing a whole cluster
+       component. That import did not matter while only the Default
+       Layout ran the self-test, and dragged the Default Layout's
+       gauge pod and dial notice into Track's graph the moment Track
+       did. The cross-layout guard is what reported it. */
+    expect(src).toMatch(/gaugeAngle\(/);
+    expect(src).not.toMatch(/Retro89Cluster/);
     expect(src).not.toMatch(/-120|\+120/);
   });
 

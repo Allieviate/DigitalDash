@@ -32,45 +32,7 @@ import { DEFAULT_SETTINGS } from '../../contexts/SettingsContext';
 
 const SRC = path.join(__dirname, '..', '..');
 
-/* Walk imports out from an entry file and return every source file
-   reachable from it.
-
-   Transitive on purpose. The first attempt at this sweep was done by
-   folder - anything under cluster/ was called Track's - which put
-   useShiftPoints.js on Track's side because of where it sits, and
-   reported five tach settings as Track-only when both clusters read
-   all five through that very hook. Reading the import graph is the
-   only way to get the question right. */
-const reachableFrom = (entry) => {
-  const seen = new Set();
-  const stack = [entry];
-
-  while (stack.length) {
-    const file = stack.pop();
-    if (seen.has(file) || !fs.existsSync(file)) continue;
-    seen.add(file);
-
-    const src = fs.readFileSync(file, 'utf8');
-    const dir = path.dirname(file);
-
-    for (const m of src.matchAll(/from\s+'(\.[^']+)'/g)) {
-      const rel = m[1];
-      // Try each extension the project actually uses, plus index files.
-      const bases = [rel, path.join(rel, 'index')];
-      for (const base of bases) {
-        for (const ext of ['.jsx', '.js', '']) {
-          const candidate = path.resolve(dir, base + ext);
-          if (ext !== '' && fs.existsSync(candidate)) {
-            stack.push(candidate);
-            break;
-          }
-        }
-      }
-    }
-  }
-
-  return seen;
-};
+const { reachableFrom } = require('../../lib/importGraph');
 
 /* A setting is read by a cluster if its key appears as a property
    access anywhere in that cluster's reachable source.
