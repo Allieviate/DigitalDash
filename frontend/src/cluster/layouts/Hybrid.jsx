@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef } from 'react';
-import { SelfTestContext } from '../selfTest';
+import { SelfTestContext, SelfTestSweepContext } from '../selfTest';
 import { useStartupSelfTest } from '../useStartupSelfTest';
 import {
   CRESCENT, SWOOP_Y, crescentCell, crescentNumeral, cellsLit, crescentThickness,
@@ -557,6 +557,7 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
 
   return (
    <SelfTestContext.Provider value={selfTest.active}>
+    <SelfTestSweepContext.Provider value={selfTest.active ? selfTest.sweepFrac : null}>
     <svg
       viewBox="0 0 1920 720"
       width="100%"
@@ -771,6 +772,7 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
       </LowerZone>
       </g>
     </svg>
+    </SelfTestSweepContext.Provider>
    </SelfTestContext.Provider>
   );
 };
