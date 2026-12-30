@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { useSignalIsAvailable, useVehicleSignal } from '../../contexts/VehicleDataContext';
 import { useSettingsSelector } from '../../contexts/SettingsContext';
+import { useSelfTest } from '../../cluster/selfTest';
 import { formatValue, unitLabel } from '../../lib/units';
 import { useUnit } from '../../lib/useUnit';
 import { GAUGE_MAX, THRESHOLDS } from '../../lib/thresholds';
@@ -43,6 +44,8 @@ const MARK_INSET = 6;
 const MARK_ON = '#ffffff';
 const MARK_OFF = '#1e1e26';
 const DANGER_DIM = '#5a1a20';
+/* The lit colour for a side gauge's symbol during the self-test. */
+export const DANGER_RED = '#EF4444';
 
 /* The cold end of the coolant gauge. Same two colours Track mixes
    between through MARKER_PALETTE - grey when the reading is nothing
@@ -155,6 +158,7 @@ const InfoGauge = ({
   orientation = 'vertical', // 'vertical' or 'horizontal'
   className = '',
 }) => {
+  const selfTest = useSelfTest();
   // Nothing behind this gauge: no bar, dashes instead of a number, and
   // no warning colour. The danger band especially has to go - an oil
   // pressure sender that is not wired yet reads as 0 PSI, and 0 PSI is
@@ -198,7 +202,7 @@ const InfoGauge = ({
         <Icon
           size={16}
           style={{
-            color: alert ? barColor : '#52525b',
+            color: selfTest ? DANGER_RED : (alert ? barColor : '#52525b'),
           }}
         />
       )}
@@ -286,7 +290,14 @@ const InfoGauge = ({
               x={ROUND_CX}
               y={ROUND_CY + ROUND_SYM_DY}
               icon={isoIcon}
-              color={alert ? barColor : '#8a8a96'}
+              /* Lit during the startup self-test like any other
+                 telltale. These four symbols are the warning lamps
+                 for coolant, oil, fuel and battery - they left the
+                 top row and landed on the dials - so a bulb check
+                 that skipped them would leave four of the car's
+                 warnings unproven. Drawn in the danger colour,
+                 because that is the state being checked. */
+              color={selfTest ? DANGER_RED : (alert ? barColor : '#8a8a96')}
               size={ROUND_SYM}
               testId={`info-gauge-iso-${label}`}
             />
