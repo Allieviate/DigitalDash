@@ -170,3 +170,43 @@ describe('the timings', () => {
     expect(SELF_TEST_SWEEP_MS).toBeGreaterThan(800);
   });
 });
+
+describe('the self-test reaches Track as well', () => {
+  /*
+   * It shipped wired to one cluster in #233. Switching layouts
+   * skipped the bulb check entirely, which is exactly the failure
+   * the owner asked about twice: "make sure that the things that
+   * we're fixing... are actually being fixed across layouts."
+   *
+   * Track draws its band lamps itself rather than through
+   * WarningLight, so the context that lights the Default Layout's
+   * telltales reached nothing here on its own.
+   */
+  it('Hybrid runs the hook and provides the context', () => {
+    const src = code('cluster', 'layouts', 'Hybrid.jsx');
+    expect(src).toMatch(/useStartupSelfTest\(\)/);
+    expect(src).toMatch(/<SelfTestContext\.Provider value=\{selfTest\.active\}>/);
+  });
+
+  /* One place, because every band lamp takes its colour from here. */
+  it("the band's colour function honours it", () => {
+    const src = code('cluster', 'chrome.jsx');
+    expect(src).toMatch(/const selfTest = useSelfTest\(\);/);
+    expect(src).toMatch(/selfTest \|\| lampActive\(states\[lamp\.id\]\)/);
+  });
+
+  /* Same reason WarningLight overrides `monitored`: a bulb check
+     claims the lamp can light, not that anything is wrong. */
+  it('lights lamps that are not currently active', () => {
+    expect(code('cluster', 'chrome.jsx')).not.toMatch(/^\s*lampActive\(states\[lamp\.id\]\)$/m);
+  });
+
+  /* No needles on this cluster: speed is a digital readout and the
+     coolant and fuel markers travel an arc rather than pivoting. The
+     hook's refs go unused, which is the honest shape of a self-test
+     here rather than inventing a sweep for something without one. */
+  it('does not pretend Track has needles to sweep', () => {
+    const src = code('cluster', 'layouts', 'Hybrid.jsx');
+    expect(src).not.toMatch(/needleRef=\{selfTest/);
+  });
+});
