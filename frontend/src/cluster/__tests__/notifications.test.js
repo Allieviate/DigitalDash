@@ -293,12 +293,25 @@ describe('the car slot', () => {
     expect(head).toMatch(/far doors/i);
   });
 
-  test('both built clusters get it from the one component', () => {
-    /* twin_ring and neoclassical are registered with no component
-       yet; when they arrive they draw this too. */
+  test('the clusters that draw it get it from the one component', () => {
+    /* This counted built clusters as a proxy for "they all draw
+       this", which held while exactly two existed and both did. The
+       Neoclassical made three and does not draw it - that cluster is
+       a first look, with no notification zone yet - so the count
+       said nothing true any more.
+       
+       Named explicitly instead. When the Neoclassical grows its
+       lower zone it joins the first list, and this is the test that
+       should be edited to say so rather than a number that quietly
+       went up. */
     const reg = fs.readFileSync(path.join(__dirname, '..', 'registry.js'), 'utf8');
     const built = [...reg.matchAll(/component:\s*(\w+)/g)]
       .map((m) => m[1]).filter((c) => c !== 'null');
-    expect(built).toHaveLength(2);
+    expect(built.sort()).toEqual(['Dashboard', 'Hybrid', 'Neoclassical']);
+
+    const draws = (f) => fs.readFileSync(
+      path.join(__dirname, '..', '..', f), 'utf8').includes('NotificationSlot');
+    expect(draws('cluster/layouts/Hybrid.jsx')).toBe(true);
+    expect(draws('cluster/layouts/Neoclassical.jsx')).toBe(false);
   });
 });
