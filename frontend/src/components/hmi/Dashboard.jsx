@@ -105,7 +105,43 @@ const ARROW_CENTRE_Y = 200;
  *
  * The slots fill toward the centre as the wiring arrives, one at a
  * time, and the void takes as many as get defined. */
-const OVERFLOW_PER_SIDE = 4;
+/* Four lamps a side, counting the fixed ones.
+ *
+ * The owner asked for five once the pencil freed the corner: "we can
+ * add one more telltale light on both sides. Which will be five on
+ * both sides."
+ *
+ * Five does not fit, and the reason is worth writing down because it
+ * is not obvious: the overflow slots fill INWARD, toward the centre,
+ * and the pencil was OUTBOARD. Removing it freed 160px at the far
+ * right where no slot grows. It bought a tidier corner and no lamps.
+ *
+ * Measured at 1920x720 after #228, with the widest lamp box - 118px
+ * for CHECK ENGINE, since the words set the width:
+ *
+ *   right  fixed lamps start x1310, shift bar ends x1094
+ *          one slot  -> x1176   clear
+ *          two slots -> x1042   52px INSIDE the shift bar
+ *
+ *   left   fixed lamps end x418, shift bar starts x826
+ *          two slots   -> x686  clear by 140
+ *          three slots -> x820  clear by 6, which is not clearance
+ *
+ * So four a side, which is two overflow each and comfortable on
+ * both. A fifth on the right is still possible, but only by filling
+ * OUTWARD into the corner the pencil left - a second fill direction,
+ * not a bigger number. Worth doing when there is a fifth lamp to put
+ * there; not worth doing speculatively.
+ *
+ * The cap is a SIDE TOTAL rather than an overflow count on purpose.
+ * The five fixed warning keys split two/three, so a flat "2 overflow
+ * each" would read as symmetrical and silently make the sides four
+ * and five. */
+const LAMPS_PER_SIDE = 4;
+
+const overflowRoom = (half) => LAMPS_PER_SIDE - (
+  half === 'left' ? LAMP_SPLIT : WARNING_KEYS.length - LAMP_SPLIT
+);
 
 /* The dial pod's box, and where the dial face actually sits inside
    it.
@@ -196,7 +232,7 @@ const OverflowSlots = ({ half }) => {
   const states = useLampStates();
   const lamps = LAMP_OVERFLOW_CATALOGUE
     .filter((l) => l.half === half && overflowVisible(states[l.id]))
-    .slice(0, OVERFLOW_PER_SIDE);
+    .slice(0, overflowRoom(half));
   if (lamps.length === 0) return null;
   return (
     <div

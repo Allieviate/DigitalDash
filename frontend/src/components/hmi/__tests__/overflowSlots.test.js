@@ -99,11 +99,31 @@ describe('where they sit', () => {
     expect(right).toBeLessThan(rightFixed);
   });
 
+  /* The bound is a SIDE TOTAL now, not an overflow count.
+   *
+   * This pinned OVERFLOW_PER_SIDE, a flat number of slots per side,
+   * which read as symmetrical and was not: the five fixed warning
+   * keys split two/three, so the same overflow count gives the two
+   * sides different totals - and the bigger one is the side the
+   * shift bar is nearest. The cap is the total now and the room is
+   * derived from it.
+   *
+   * The intent here is unchanged and still worth holding: the void
+   * takes SOME lamps and not unlimited ones. */
   test('the void takes a bounded number', () => {
-    const n = Number(DASH().match(/const OVERFLOW_PER_SIDE = (\d+);/)[1]);
-    expect(n).toBeGreaterThanOrEqual(2);
+    const src = DASH();
+    const n = Number(src.match(/const LAMPS_PER_SIDE = (\d+);/)[1]);
+    expect(n).toBeGreaterThanOrEqual(3);
     expect(n).toBeLessThanOrEqual(6);
-    expect(DASH()).toMatch(/\.slice\(0, OVERFLOW_PER_SIDE\)/);
+    expect(src).toMatch(/\.slice\(0, overflowRoom\(half\)\)/);
+  });
+
+  test('the room each side gets is derived, not a flat number', () => {
+    const src = DASH();
+    expect(src).not.toMatch(/const OVERFLOW_PER_SIDE/);
+    const fn = src.match(/const overflowRoom = \(half\) => [\s\S]*?;/)[0];
+    expect(fn).toContain('LAMP_SPLIT');
+    expect(fn).toContain('WARNING_KEYS.length');
   });
 
   test('a side with nothing to show renders nothing', () => {
