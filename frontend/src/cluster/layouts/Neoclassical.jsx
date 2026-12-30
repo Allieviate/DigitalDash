@@ -48,21 +48,36 @@ const TACH_BAND = '#E06A2B';  // orange, not red - the stock tach band is orange
 const TICK = '#d8d4cd';
 const LETTERING = '#b8b2a8';
 
-/* Dial geometry, read off the owner's photograph of the real
-   cluster rather than chosen.
+/* Dial geometry, measured off the owner's photograph rather than
+   judged by eye - twice, because judging by eye got it wrong in both
+   directions.
    
-   The first look drew them far too large and far apart. On the stock
-   housing the three sit close together and take up maybe two thirds
-   of its height - the face is mostly dark around them, which is a
-   large part of why it reads as that cluster and not as a modern
-   one. The speedometer is the big one; the tach and the fuel/temp
-   unit are noticeably smaller and level with it. */
-const R_MAIN = 178;
-const R_SIDE = 146;
-const CY = 330;
+   The first look drew them far too large. The correction then drew
+   them too small, and he caught that too: "if you look at the size
+   of the gauges versus the actual size of the back panel of the
+   original dash, they're actually fairly big."
+   
+   So, measured. In his photograph the cluster face inside the bezel
+   is about 955 x 445, and on it:
+   
+     speedometer   255 across  = 0.573 of the face height
+     tachometer    240         = 0.539
+     fuel / temp   225         = 0.506
+     centre spacing 287        = 0.645
+   
+   Height is the constraining dimension here: the real housing is
+   about 2.15:1 and this canvas is 2.67:1, so matching the width
+   would have stretched them. Scaled against 720 instead, which is
+   what the ratios above become below. */
+const R_MAIN = 206;   // 0.573 x 720 / 2
+const R_TACH = 194;   // 0.539
+const R_FT = 182;     // 0.506
+const R_SIDE = R_TACH;
+const DIAL_GAP = 464; // 0.645 x 720
+const CY = 400;
 const CX_SPEEDO = 960;
-const CX_TACH = 620;
-const CX_FT = 1300;
+const CX_TACH = CX_SPEEDO - DIAL_GAP;
+const CX_FT = CX_SPEEDO + DIAL_GAP;
 
 const SWEEP_START = 150;
 const SWEEP_END = 390;
@@ -222,18 +237,26 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
           fontFamily="Helvetica, Arial, sans-serif"
           data-testid="neo-speedo-55">55</text>;
       })()}
-      {/* Odometer over trip, directly under the speedometer hub -
-          where the stock cluster's drums sit. Drawn before the needle
-          so the needle passes over them, as it does on the real one. */}
+      {/* The odometer sits between the hub and the numerals, not
+          below the hub - the owner, reading it off his own cluster:
+          "the odometer is actually in between the center of the
+          needle and the readouts... the actual needle can overlap
+          the odometer numbers. Because that's how it is in the
+          original dash."
+          
+          So it rides just above the hub, and the trip sits low on
+          the face. Both are drawn BEFORE the needle, which is what
+          lets the needle pass over them exactly as it does on the
+          real one - draw order is the whole mechanism here. */}
       <g data-testid="neo-odo">
-        <rect x={CX_SPEEDO - 58} y={CY + 26} width={116} height={24} rx={2}
+        <rect x={CX_SPEEDO - 58} y={CY - 26} width={116} height={24} rx={2}
           fill="#17150f" stroke="#38342d" strokeWidth="1" />
-        <text x={CX_SPEEDO} y={CY + 43} textAnchor="middle" fill="#e8e4da"
+        <text x={CX_SPEEDO} y={CY - 9} textAnchor="middle" fill="#e8e4da"
           fontSize="16" letterSpacing="2.5"
           fontFamily="Menlo, Consolas, monospace">{odoText}</text>
-        <rect x={CX_SPEEDO - 44} y={CY + 56} width={88} height={19} rx={2}
+        <rect x={CX_SPEEDO - 44} y={CY + 84} width={88} height={19} rx={2}
           fill="#17150f" stroke="#38342d" strokeWidth="1" />
-        <text x={CX_SPEEDO} y={CY + 70} textAnchor="middle" fill="#cfcabf"
+        <text x={CX_SPEEDO} y={CY + 98} textAnchor="middle" fill="#cfcabf"
           fontSize="13" letterSpacing="2"
           fontFamily="Menlo, Consolas, monospace"
           data-testid="neo-trip">{tripText}</text>
@@ -245,7 +268,7 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
           That is the '88-89 arrangement; '86-87 pivot centrally and
           sweep out, so this is the detail that dates the face. */}
       <g data-testid="neo-fueltemp">
-        <circle cx={CX_FT} cy={CY} r={R_SIDE} fill={FACE}
+        <circle cx={CX_FT} cy={CY} r={R_FT} fill={FACE}
           stroke={FACE_EDGE} strokeWidth="3" />
 
         {/* Pivots sit ON the dial's own edge and the needles sweep
@@ -255,9 +278,9 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
             pivots 150px either side of centre with a 150 radius,
             which threw both arcs outside the dial entirely. */}
         {(() => {
-          const R = R_SIDE, CX = CX_FT;
-          const PIV = R_SIDE * 0.80;             // how far out each pivot sits
-          const LEN = R_SIDE * 0.72;             // needle, sweeping back inward
+          const R = R_FT, CX = CX_FT;
+          const PIV = R_FT * 0.80;             // how far out each pivot sits
+          const LEN = R_FT * 0.72;             // needle, sweeping back inward
           const SPAN = 104;            // degrees of travel
           const f = Math.max(0, Math.min(1, fuel / 100));
           const t = Math.max(0, Math.min(1, ((coolant || 0) - 40) / 80));
