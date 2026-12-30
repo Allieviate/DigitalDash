@@ -100,6 +100,27 @@ export const WARNING_CONFIG = {
     label: 'ABS',
     color: '#F59E0B',
     critical: false
+  },
+  /* SRS, and it was missing entirely.
+   *
+   * airbag_warning has been a live boolean in signals.py, a
+   * 'stop' severity entry in Track's LAMP_CATALOGUE, and in the
+   * settings panel's list of lamps that can never be hidden - while
+   * having no entry here at all. So WarningLight had no icon, no
+   * colour and no label for it, and drew an empty box.
+   *
+   * Nothing failed: the lamp was simply never placed on this cluster,
+   * so nobody asked it to draw. It only surfaced when the gauge-gap
+   * slots gave it somewhere to go and the render came back with a
+   * zero-sized element.
+   *
+   * SRS rather than AIRBAG, which is what the owner calls it and
+   * what the car's own label would say. */
+  airbag_warning: {
+    icon: 'airbag',
+    label: 'SRS',
+    color: '#EF4444',
+    critical: true
   }
 };
 
@@ -133,6 +154,11 @@ export const PERMANENT_LAMPS = new Set([
      reports what is feeding the dash is the last one you would want
      hideable. */
   'ecu_link',
+  /* Permanent in Track's catalogue since it was written, and the
+     cross-check between the two tables fails if only one says so. A
+     lamp that reports whether the airbag will fire is not one to
+     offer a hide switch for. */
+  'airbag_warning',
 ]);
 
 /*
