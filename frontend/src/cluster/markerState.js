@@ -156,6 +156,22 @@ export function mixHex(from, to, t) {
  */
 export function coolantMarkerColor(celsius, available, palette) {
   if (coolantMarkerState(celsius, available) === 'hot') return palette.hot;
+  /* The amber sliver before the red, on this cluster too.
+   *
+   * #231 added it to the Default Layout's round gauge and stopped
+   * there, because that gauge computes its own warning state rather
+   * than asking this function. Track kept going straight from normal
+   * to red at 110 - the gap the owner asked about: "make sure that
+   * the things that we're fixing, in regards to the things that are
+   * staying across layouts, are actually being fixed across
+   * layouts."
+   *
+   * A coolant threshold is not a layout choice. Where the needle
+   * sits and what the dial looks like are; when the engine is
+   * getting too hot is the same fact on any screen. */
+  if (available && Number.isFinite(celsius) && celsius >= COOLANT_CAUTION_C) {
+    return palette.caution || palette.low;
+  }
   return mixHex(palette.idle, palette.cold, coolantColdness(celsius, available));
 }
 

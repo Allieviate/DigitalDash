@@ -63,7 +63,21 @@ export const WARNING_CONFIG = {
   check_engine: {
     icon: 'mil',
     label: 'CHECK ENGINE',
-    color: '#EF4444',
+    /* Amber, which is what a factory MIL is.
+     *
+     * This was red here and 'caution' severity in Track's catalogue
+     * - the two clusters saying different things about the same
+     * fault, found by the cross-check in lampTablesAgree. Asked
+     * which way to settle it, the owner: "keep it as factory as
+     * possible."
+     *
+     * Factory is amber. An amber MIL means have it looked at; red is
+     * for the faults that end a drive - oil pressure, brake,
+     * coolant, airbag - and those stay red in both tables. The
+     * 10th-generation Honda this cluster is modelled on uses amber
+     * too. `critical` stays true: it still cannot be hidden, it just
+     * no longer claims the car has to stop. */
+    color: '#F59E0B',
     critical: true
   },
   oil_pressure_warning: {
