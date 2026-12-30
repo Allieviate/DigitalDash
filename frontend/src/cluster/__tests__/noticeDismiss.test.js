@@ -59,12 +59,23 @@ afterEach(() => {
   container.remove();
 });
 
+/*
+ * Every case in this file is about a notice that is already on
+ * screen, which now means an engine that is already running: nothing
+ * takes over the speedo face below ENGINE_RUNNING_RPM, so a fixture
+ * without an rpm would be a key-on, engine-off dash with nothing to
+ * dismiss. Defaulted here rather than at fourteen call sites, and
+ * overridable for any case that wants to say otherwise.
+ */
+const RUNNING = { rpm: 900 };
+
 const mount = (signals) => {
   root = createRoot(container);
-  act(() => root.render(<Probe signals={signals} />));
+  act(() => root.render(<Probe signals={{ ...RUNNING, ...signals }} />));
 };
 
-const rerender = (signals) => act(() => root.render(<Probe signals={signals} />));
+const rerender = (signals) =>
+  act(() => root.render(<Probe signals={{ ...RUNNING, ...signals }} />));
 const tap = () => {
   const hit = container.querySelector('[data-testid="gauge-notice-dismiss"]');
   act(() => hit.dispatchEvent(new MouseEvent('click', { bubbles: true })));

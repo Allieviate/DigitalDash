@@ -154,6 +154,18 @@ export const NOTICE_EXCLUDED = ['ecu_link', 'maintenance', 'low_fuel'];
  * every lit lamp. Cycling can come later without changing any of
  * this.
  */
+/*
+ * Above cranking, below idle.
+ *
+ * A K24 cranks around 200-300 rpm and idles near 750, so 400 sits in
+ * the gap: it cannot be reached by the starter alone, and it is
+ * cleared the moment the engine actually catches. Reading engine
+ * speed rather than a separate "running" flag because rpm is already
+ * on the dash and already from the ECU - a second signal would be a
+ * second thing to go stale.
+ */
+export const ENGINE_RUNNING_RPM = 400;
+
 export const NOTICE_PRIORITY = [
   'oil_pressure_warning',
   'high_coolant',
@@ -199,13 +211,52 @@ export function noticeLines(notice) {
  */
 export function useGaugeNotice(signals) {
   const available = useSignalsAreAvailable(NOTICE_PRIORITY);
+  const rpmAvailable = useSignalsAreAvailable(['rpm'])[0];
   const [dismissed, setDismissed] = useState(() => new Set());
 
   const lit = signals
     ? NOTICE_PRIORITY.filter((type, i) => Boolean(signals[type]) && available[i])
     : [];
 
-  const notice = pickNotice(lit.filter((t) => !dismissed.has(t)));
+  /*
+   * Nothing takes over the speedo face until the engine is running.
+   *
+   * Key on, engine off, the oil pressure lamp lights because there
+   * genuinely is no oil pressure - the pump is not turning. That is
+   * correct and the lamp should say so. But oil pressure is one of
+   * the two faults that paint "Stop safely" across the middle of the
+   * speedometer, so without this the dash would throw its most
+   * serious message every single time the key went on. A warning
+   * that fires on every start is a warning the owner learns to look
+   * past, which is the opposite of what it is for.
+   *
+   * The same holds for the others at key-on: the ECU deliberately
+   * lights check engine to prove the bulb, ABS stays lit until it
+   * sees road speed, and the brake lamp is on because the parking
+   * brake is. All normal, none of them worth a full-face message
+   * while the car is sitting still.
+   *
+   * The LAMPS are untouched by this. They keep telling the truth at
+   * key-on, and anything with a real fault behind it is still lit
+   * when the engine catches - the notice simply waits until there is
+   * a running engine to warn about.
+   *
+   * SUPPRESSED ONLY ON EVIDENCE
+   *
+   * The test is "rpm is available AND below the threshold", not "rpm
+   * is below the threshold". If the ECU link is down, rpm reads as
+   * nothing and the first form would silence every dial notice on
+   * the dash for the rest of the drive - a missing sensor muting the
+   * warnings, which is the failure this project keeps writing rules
+   * against. Not knowing whether the engine is running is not the
+   * same as knowing it is not.
+   */
+  const running = !rpmAvailable
+    || (signals ? (signals.rpm ?? 0) >= ENGINE_RUNNING_RPM : true);
+
+  const notice = running
+    ? pickNotice(lit.filter((t) => !dismissed.has(t)))
+    : null;
 
   /* Tapping is the only way to acknowledge one.
    *
