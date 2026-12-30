@@ -1,4 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef } from 'react';
+import { SelfTestContext } from '../selfTest';
+import { useStartupSelfTest } from '../useStartupSelfTest';
 import {
   CRESCENT, SWOOP_Y, crescentCell, crescentNumeral, cellsLit, crescentThickness,
   redlineFromCell, shiftSegments, economyMix, SHIFT, arcPath,
@@ -132,6 +134,21 @@ const slotScale = (d) => (d >= 1 ? GHOST_SCALE : GHOST_SCALE + (1 - GHOST_SCALE)
  * still. See useSmoothedSignal for why.
  */
 const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
+  /* The startup self-test, the same one the Default Layout runs.
+   *
+   * It shipped wired to one cluster in #233, so switching layouts
+   * skipped the bulb check entirely - the owner's point about fixes
+   * landing on both: "make sure that the things that we're fixing...
+   * are actually being fixed across layouts."
+   *
+   * Bulb check only here, and that is not a shortcut. This cluster
+   * has no needles to sweep: speed is a digital readout and the
+   * coolant and fuel markers travel an arc rather than pivoting. The
+   * hook's needle refs go unused and its sweep loop finds nothing to
+   * move, which is the honest shape of a self-test on a layout with
+   * no needles - rather than inventing a sweep for something that
+   * does not have one. */
+  const selfTest = useStartupSelfTest();
   // Declared first, deliberately.
   //
   // These were originally further down the component, below the
@@ -539,6 +556,7 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
   const gridPositions = useMemo(() => readoutPositions(grid.length), [grid.length]);
 
   return (
+   <SelfTestContext.Provider value={selfTest.active}>
     <svg
       viewBox="0 0 1920 720"
       width="100%"
@@ -753,6 +771,7 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
       </LowerZone>
       </g>
     </svg>
+   </SelfTestContext.Provider>
   );
 };
 

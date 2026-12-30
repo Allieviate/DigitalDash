@@ -1,5 +1,6 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { COLORS, FONT_UI, FONT_NUM, SEVERITY, UNMONITORED_OPACITY } from './theme';
+import { useSelfTest } from './selfTest';
 import { SCRIM_STOPS } from './notifications';
 import { useSettingsSelector } from '../contexts/SettingsContext';
 import { useSourceStatus } from '../contexts/VehicleDataContext';
@@ -547,8 +548,22 @@ export const LampBand = ({ y = 34, states }) => {
    * a label floating under some other lamp would be worse than none. */
   const ecuIdx = right.findIndex((l) => l.id === 'ecu_link');
   const ecuAnchor = ecuIdx >= 0 ? ecuLabelAnchor(y, ecuIdx) : null;
+  /* Every lamp lit during the startup self-test, in its own severity
+     colour.
+     
+     One place, because this band draws its lamps itself rather than
+     through WarningLight - so the context that lights the Default
+     Layout's telltales reaches nothing here on its own. That is why
+     Track had no bulb check at all: the self-test shipped in #233
+     wired to one cluster, and switching layouts skipped it entirely.
+     
+     Overrides `lampActive` for the same reason WarningLight
+     overrides `monitored`: a bulb check claims the lamp can light,
+     not that anything is wrong, and that is true whether or not a
+     sender is wired to it yet. */
+  const selfTest = useSelfTest();
   const colorFor = (lamp) => (
-    lampActive(states[lamp.id])
+    selfTest || lampActive(states[lamp.id])
       ? (SEVERITY[lamp.severity] || COLORS.amber)
       : COLORS.lampOff
   );
