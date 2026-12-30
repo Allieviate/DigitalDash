@@ -30,6 +30,35 @@ export const COOLANT_WARN_C = 110;
 export const COOLANT_COLD_C = 50;
 export const COOLANT_WARM_C = 80;
 
+/*
+ * The amber sliver before the red.
+ *
+ * NOT a second name for COOLANT_WARM_C above, which is 80 and means
+ * something else entirely - the point where the cold blue has
+ * finished fading out. "Warm" was already taken by the cold end of
+ * this gauge, so the caution point gets its own word.
+ *
+ * Deliberately narrow. The owner: "I wouldn't make that band too big
+ * though. Just make it like one little line for orange." The round
+ * gauge has 13 marks over 40-120C, so one mark is 6.67C; 105 to 110
+ * is 5C, about three quarters of a single mark. It reads as a sliver
+ * at the top of the sweep rather than as a zone.
+ *
+ * 105C (221F) also sits above where this engine normally runs. A
+ * K24's fan holds it under about 100 even in traffic, and this car
+ * lives in Phoenix - a summer crawl will legitimately see low 100s.
+ * Starting the amber at 100 would light it on hot days when nothing
+ * is wrong, and a gauge that cries early teaches its owner to
+ * discount it. That was the argument for having no amber at all, and
+ * it still applies to where the amber starts.
+ *
+ * This is a display threshold only. It is NOT pinned to anything in
+ * signals.py and raises no lamp: COOLANT_WARN_C remains the single
+ * fact that the telltale and the red both come from. Amber says
+ * "watch this"; red still means the car is reporting an overheat.
+ */
+export const COOLANT_CAUTION_C = 105;
+
 /** The edge gauge's own scale. */
 export const COOLANT_GAUGE_MIN_C = 40;
 export const COOLANT_GAUGE_MAX_C = 120;

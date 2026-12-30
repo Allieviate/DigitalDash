@@ -276,8 +276,38 @@ describe('a warning that moved onto a gauge keeps the lamps threshold', () => {
     expect(COOLANT_GAUGE_MAX_C).toBeGreaterThan(COOLANT_WARN_C);
   });
 
-  test('no amber lead-in invents a second coolant threshold', () => {
-    expect(src()).toMatch(/danger=\{hot\}\s*\n\s*warning=\{false\}/);
+  /* There IS an amber lead-in now, which this test used to forbid
+     outright. What it was really protecting is intact and is what it
+     checks instead.
+
+     The danger was never a second number as such - it was a second
+     number that disagreed with the car. THRESHOLDS.coolant held
+     101.7 and 107.2, this gauge read them, Track read 110, and the
+     dial went red three degrees before the telltale agreed. The
+     amber is safe from that failure because it touches neither: red
+     still comes from `hot`, and the amber raises no lamp at all, so
+     there is nothing for it to disagree with.
+
+     The test that would fail if that stopped being true lives in
+     coolantCaution.test.js, which asserts the constant never appears
+     in signals.py. */
+  test('the amber lead-in stays clear of the red path', () => {
+    expect(src()).toMatch(/danger=\{hot\}/);
+    expect(src()).toMatch(/warning=\{coolantTemp >= COOLANT_CAUTION_C\}/);
+  });
+
+  test('the amber does not resurrect the thresholds that drifted', () => {
+    /* Comments stripped first. The old numbers are named in the
+       comment that explains why they went, so matching raw source
+       fails on the explanation rather than on any live code - which
+       is what this assertion did on its first run. */
+    const code = src()
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/^\s*\/\/.*$/gm, '');
+    expect(code).not.toMatch(/THRESHOLDS\.coolant/);
+    expect(code).not.toMatch(/101\.7|107\.2/);
+    /* The strip has to leave something behind, or this passes empty. */
+    expect(code).toMatch(/COOLANT_CAUTION_C/);
   });
 
   test('fuel already shared Tracks threshold and still does', () => {
