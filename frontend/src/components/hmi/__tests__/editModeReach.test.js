@@ -39,7 +39,16 @@ const jsxFiles = (dir) => fs.readdirSync(dir, { withFileTypes: true })
    a wrapper that only exists to position its children. Each one
    named here is a decision somebody made on purpose; a new entry
    should have to be argued for rather than appearing by accident. */
-const DELIBERATE_OVERLAYS = ['BulbCheckSequence.jsx'];
+/* Empty since BulbCheckSequence.jsx was deleted - it was the only
+   entry, and it was a full-screen surface because it was a whole
+   startup screen. The bulb check lives inside BootSequence's sweep
+   phase now, which is already inside that file's own overlay, so it
+   adds no new full-bleed container.
+
+   An empty list is a real state, not a broken one, but it makes the
+   "still earning its place" test below vacuous - a loop over nothing
+   asserts nothing. The canary beneath it covers that. */
+const DELIBERATE_OVERLAYS = [];
 
 const offenders = () => {
   const found = [];
@@ -72,6 +81,18 @@ describe('full-bleed stacked containers let clicks through', () => {
     for (const named of DELIBERATE_OVERLAYS) {
       expect(files).toContain(named);
     }
+  });
+
+  test('the sweep is actually reading files', () => {
+    /* With the allow-list empty, the two tests above both pass on an
+       empty result - one compares [] to [], the other loops over
+       nothing. Neither would notice if jsxFiles silently returned
+       nothing at all, which is the shape of failure this whole file
+       exists to catch elsewhere. */
+    const seen = jsxFiles(SRC).map((f) => path.basename(f));
+    expect(seen.length).toBeGreaterThan(20);
+    expect(seen).toContain('Dashboard.jsx');
+    expect(seen).toContain('BootSequence.jsx');
   });
 });
 

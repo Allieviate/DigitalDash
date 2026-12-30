@@ -1,6 +1,9 @@
 import React, { useMemo, useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { GaugePod } from './Retro89Cluster';
+import { WARNING_CONFIG } from './WarningPanel';
+import { IsoSymbol } from '../../cluster/chrome';
+import { ISO_LAMP_ICONS } from '../../cluster/isoIcons';
 import { useShiftPoints } from '../../cluster/useShiftPoints';
 import { tachNumerals } from '../../cluster/tachScale';
 import {
@@ -207,6 +210,74 @@ const HondaLogoAnimation = ({ onComplete }) => {
           <BootLogo size={220} style={{ position: 'relative', zIndex: 1 }} />
         </motion.div>
       </div>
+    </div>
+  );
+};
+
+
+/*
+ * The bulb check: every telltale lit at once, during the sweep.
+ *
+ * WHY IT RIDES ALONG WITH THE SWEEP
+ *
+ * A real cluster does both at key-on together - needles out and back
+ * while every lamp lights - and it is the same question being asked
+ * of the dash: does the thing that is supposed to warn you still
+ * work. Giving it its own phase would add seconds to a boot that is
+ * already long enough to sit through. This costs none.
+ *
+ * WHAT IT REPLACES
+ *
+ * BulbCheckSequence.jsx, which was built for exactly this and was
+ * imported by nothing - the startup check never ran on the car. It
+ * was not simply unwired, either. It swept its own gauges, which
+ * duplicated the sweep this file already does, and its "lamps" were
+ * six lucide icons: a wrench for check engine, a droplet for oil, a
+ * triangle labelled "Shift Lights". Those are not the symbols this
+ * dash shows, which is why WarningPanel is held lucide-free by a
+ * guard. A bulb check that lights different pictures from the ones
+ * you will see at speed verifies nothing and teaches the wrong
+ * glyphs.
+ *
+ * DRIVEN FROM THE LAMP TABLE, NOT A LIST
+ *
+ * The lamps come from WARNING_CONFIG itself, in its own colours. A
+ * hand-written list here is a list that goes stale the first time a
+ * lamp is added - which is precisely how the old one ended up
+ * missing ABS, SRS, brake, coolant, maintenance and both beams while
+ * carrying an entry for shift lights, which are not a telltale at
+ * all.
+ */
+const BULB_SIZE = 30;
+const BULB_BOX = 34;
+
+export const BulbCheckRow = () => {
+  const lamps = Object.entries(WARNING_CONFIG)
+    .filter(([, cfg]) => ISO_LAMP_ICONS[cfg.icon]);
+  return (
+    <div
+      className="flex items-center justify-center flex-wrap"
+      style={{ gap: 14, maxWidth: 560 }}
+      data-testid="boot-bulb-check"
+    >
+      {lamps.map(([key, cfg]) => (
+        <svg
+          key={key}
+          width={BULB_BOX}
+          height={BULB_BOX}
+          viewBox={`0 0 ${BULB_BOX} ${BULB_BOX}`}
+          data-testid={`boot-bulb-${key}`}
+        >
+          <IsoSymbol
+            x={BULB_BOX / 2}
+            y={BULB_BOX / 2}
+            icon={cfg.icon}
+            color={cfg.color}
+            size={BULB_SIZE}
+            testId={`boot-bulb-sym-${key}`}
+          />
+        </svg>
+      ))}
     </div>
   );
 };
@@ -500,8 +571,9 @@ export const BootSequence = ({ onComplete }) => {
                   redlineStart={tach.redline}
                 />
               </div>
+              <BulbCheckRow />
               <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-xs uppercase tracking-widest text-zinc-500 font-orbitron">
-                Gauge Sweep Test
+                Gauge Sweep &amp; Bulb Check
               </motion.div>
             </div>
           )}
