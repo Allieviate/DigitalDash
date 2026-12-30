@@ -55,14 +55,19 @@ const WARNING_KEYS = [
    *
    * What stays here is what has no gauge of its own: check engine,
    * service, brake and ABS. */
+  /* Four, and only four.
+   *
+   * The owner's rule, once the gaps between the side gauges existed
+   * to put things in: "we can have the four meaningful ones up top,
+   * and then the ones that are either not really used or used
+   * different times of days or whatever have you, can be on the
+   * side."
+   *
+   * These four are the ones that mean something is wrong. The beams
+   * and the ECU link moved down to the gaps: headlights are a status
+   * you set, not a fault, and the link lamp reports where the
+   * numbers come from rather than anything about the car. */
   'check_engine', 'maintenance', 'brake_warning', 'abs_warning',
-  /* Track has carried this one all along, with LIVE, SIM or STALE
-     printed under it. This cluster had a green LIVE tag off in the
-     top corner instead, which is a second way of saying the same
-     thing in a different place - the owner asked for them to match.
-     It reads off the same two helpers Track uses, so there is no
-     second opinion about what the link is doing. */
-  'ecu_link',
 ];
 
 /* Where the lamp row divides. Two and two now that four lamps have
@@ -208,46 +213,27 @@ const GridOverlay = ({ gridSize }) => {
  * dash updating ten times a second means this lamp was being torn
  * down and rebuilt ten times a second, losing any transition with
  * it. */
-/* Whatever overflow lamps have a sender behind them, on one side.
- *
- * Nothing draws until a signal is actually being fed, which is what
- * WarningLight's own availability check already decides - so this
- * just picks the half and caps how many the void takes. */
-const OverflowSlots = ({ half }) => {
-  /* Track's own resolver, not a second reading of the signals.
-   *
-   * The first attempt let WarningLight decide, and WarningLight
-   * checks availability by the LAMP's id - so it asked whether a
-   * signal called "low_beam" was arriving when the sender is called
-   * "headlights". A name nothing reports comes back unknown, and
-   * unknown counts as available on purpose so the dash does not
-   * blank on its first poll. Today that draws the same thing either
-   * way; on the Pi, where the CAN source marks unwired fields
-   * unavailable, the wrong key would keep the lamp at full strength
-   * after the right one had gone dark.
-   *
-   * useLampStates keys off each lamp's real source, and
-   * overflowVisible is the rule Track draws by: available and off
-   * still draws, dark, because knowing where the high beam lamp
-   * lives is useful before you switch it on; unavailable draws
-   * nothing at all. Both clusters now decide this in one place. */
-  const states = useLampStates();
-  const lamps = LAMP_OVERFLOW_CATALOGUE
-    .filter((l) => l.half === half && overflowVisible(states[l.id]))
-    .slice(0, overflowRoom(half));
-  if (lamps.length === 0) return null;
-  return (
-    <div
-      className="flex items-start"
-      style={{ gap: '16px', marginLeft: half === 'left' ? 16 : 0, marginRight: half === 'right' ? 16 : 0 }}
-      data-testid={`overflow-slots-${half}`}
-    >
-      {lamps.map((l) => (
-        <WarningLight key={l.id} type={l.id} active={states[l.id] === 'on'} />
-      ))}
+const LampWithWord = ({ warnKey, signals, ecuLit, ecuLabel }) => (
+  warnKey === 'ecu_link' ? (
+    <div className="flex flex-col items-center">
+      <WarningLight type="ecu_link" active={ecuLit} />
+      {ecuLabel && (
+        <span
+          className="font-orbitron"
+          style={{
+            fontSize: 11, letterSpacing: 1.5, marginTop: -2,
+            color: TONE_COLOR[ecuLabel.tone] || '#F59E0B',
+          }}
+          data-testid="ecu-link-label"
+        >
+          {ecuLabel.text}
+        </span>
+      )}
     </div>
-  );
-};
+  ) : (
+    <WarningLight type={warnKey} active={signals[warnKey]} />
+  )
+);
 
 /*
  * The gap between each column's two small gauges.
@@ -310,11 +296,42 @@ const GAUGE_GAP_PER_SIDE = 2;
  * has neither a signal nor a drawn symbol yet. Listing it would draw
  * nothing and quietly claim the belt was being watched.
  */
+/* Symbol only, no word, for the lamps in the gauge gaps that do not
+   need one. Two 73px lamps plus ECU LINK's second line do not fit a
+   151px gap; the beams give back 15px each by dropping a word nobody
+   needs to read, since those two symbols are on every car ever
+   built. */
+const GAP_WORDLESS = new Set(['low_beam', 'high_beam']);
+
 const GAUGE_GAP_CATALOGUE = [
   { id: 'airbag_warning', half: 'left' },
+  { id: 'low_beam', half: 'left' },
+  { id: 'high_beam', half: 'right' },
+  { id: 'ecu_link', half: 'right' },
 ];
 
-const GaugeGapSlots = ({ half }) => {
+/*
+ * The gap is 151px tall and a lamp is 67, so two fit with 12 between
+ * them and five to spare. Reserving the full height, rather than
+ * letting the row size itself to its contents, is what stops the
+ * first lamp moving when a second one lights.
+ *
+ * Centred, a lone SRS sits in the middle of the gap and jumps upward
+ * the moment anything joins it - a telltale that changes position
+ * while you are driving, at the exact moment it has company because
+ * something else has gone wrong. Anchored to the top, the first lamp
+ * is in the same place whether it is alone or not.
+ */
+const GAUGE_GAP_H = 151;
+
+/* Measured, not chosen. The tallest pairing is the right gap: a
+   wordless beam at 56px and ECU LINK at 88px, because that one
+   carries SIM, LIVE or STALE on a second line. 56 + 88 = 144, which
+   leaves 7 of the 151 for the space between them. At the 12 this
+   started on, the lower lamp ran 5px into the battery gauge. */
+const GAUGE_GAP_SPACING = 7;
+
+const GaugeGapSlots = ({ half, signals, ecuLit, ecuLabel }) => {
   /* Same resolver as the top row's overflow, for the same reason:
      WarningLight checks availability by the lamp's id, and a lamp
      whose id differs from its sender's name comes back unknown -
@@ -327,38 +344,31 @@ const GaugeGapSlots = ({ half }) => {
   if (lamps.length === 0) return null;
   return (
     <div
-      className="flex flex-col items-center"
-      style={{ gap: 12 }}
+      className="flex flex-col items-center justify-start"
+      style={{ gap: GAUGE_GAP_SPACING, height: GAUGE_GAP_H }}
       data-testid={`gauge-gap-slots-${half}`}
     >
       {lamps.map((l) => (
-        <WarningLight key={l.id} type={l.id} active={states[l.id] === 'on'} />
+        /* LampWithWord, not a bare WarningLight: ecu_link carries a
+           sub-label under its symbol saying where the numbers come
+           from - SIM, LIVE or STALE - and that text is most of the
+           point of the lamp. Rendered plain, the label vanishes while
+           the lamp still looks right. */
+        GAP_WORDLESS.has(l.id) ? (
+          <WarningLight key={l.id} type={l.id} active={states[l.id] === 'on'} hideWord />
+        ) : (
+          <LampWithWord
+            key={l.id}
+            warnKey={l.id}
+            signals={signals}
+            ecuLit={ecuLit}
+            ecuLabel={ecuLabel}
+          />
+        )
       ))}
     </div>
   );
 };
-
-const LampWithWord = ({ warnKey, signals, ecuLit, ecuLabel }) => (
-  warnKey === 'ecu_link' ? (
-    <div className="flex flex-col items-center">
-      <WarningLight type="ecu_link" active={ecuLit} />
-      {ecuLabel && (
-        <span
-          className="font-orbitron"
-          style={{
-            fontSize: 11, letterSpacing: 1.5, marginTop: -2,
-            color: TONE_COLOR[ecuLabel.tone] || '#F59E0B',
-          }}
-          data-testid="ecu-link-label"
-        >
-          {ecuLabel.text}
-        </span>
-      )}
-    </div>
-  ) : (
-    <WarningLight type={warnKey} active={signals[warnKey]} />
-  )
-);
 
 /* `clock` comes from App, which has passed it to every cluster all
    along. This one simply never used it, so the Default Layout has
@@ -648,7 +658,7 @@ const BG_GRADIENT =
               <CoolantGauge />
             </EditableWidget>
 
-            <GaugeGapSlots half="left" />
+            <GaugeGapSlots half="left" signals={signals} ecuLit={ecuLit} ecuLabel={ecuLabel} />
 
             <EditableWidget {...ep('oil-pressure', 'Oil Pressure')}>
               <OilPressureGauge />
@@ -772,7 +782,7 @@ const BG_GRADIENT =
               <FuelGauge />
             </EditableWidget>
 
-            <GaugeGapSlots half="right" />
+            <GaugeGapSlots half="right" signals={signals} ecuLit={ecuLit} ecuLabel={ecuLabel} />
 
             <EditableWidget {...ep('battery', 'Battery')}>
               <BatteryGauge />
@@ -860,10 +870,8 @@ const BG_GRADIENT =
                 />
               </EditableWidget>
             ))}
-            <OverflowSlots half="left" />
           </div>
           <div className="flex items-start" style={{ gap: '16px' }}>
-            <OverflowSlots half="right" />
             {WARNING_KEYS.slice(LAMP_SPLIT).map((warnKey) => (
               <EditableWidget key={warnKey} {...ep(`warn-${warnKey}`, warnKey.replace(/_/g, ' '))}>
                 <LampWithWord

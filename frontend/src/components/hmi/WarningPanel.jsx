@@ -258,7 +258,7 @@ export function glowFor(hex) {
   return `radial-gradient(circle, ${hex}3d 0%, ${hex}24 38%, ${hex}0f 58%, transparent 72%)`;
 }
 
-export const WarningLight = ({ type, active, className = '' }) => {
+export const WarningLight = ({ type, active, className = '', hideWord = false }) => {
   // Off by default. The chip around each lamp was always drawn, lit or
   // not, which reads as a row of empty boxes rather than as tell-tales.
   const showChrome = useSettingsSelector((s) => Boolean(s.mil_borders));
@@ -368,13 +368,23 @@ export const WarningLight = ({ type, active, className = '' }) => {
       >
         <IsoLampGlyph icon={config.icon} size={28} title={config.label} />
       </div>
-      <span 
-        className="text-[10px] uppercase tracking-wider font-medium font-orbitron"
-        style={{ color: lit ? config.color : '#71717a', marginTop: LAMP_WORD_GAP }}
-        data-testid={`warning-word-${type}`}
-      >
-        {config.label}
-      </span>
+      {/* The word is dropped only where the symbol carries itself.
+          The owner's own rule for the tight spots: "make the ones
+          that go there basically easily noticeable in terms of like
+          it's a familiar light. That everyone should know." The
+          headlight and main-beam symbols are the two that qualify
+          most plainly - they are on every car ever made - and
+          dropping their words is what makes two lamps fit a 151px
+          gap that ECU LINK's second line would otherwise blow. */}
+      {!hideWord && (
+        <span
+          className="text-[10px] uppercase tracking-wider font-medium font-orbitron"
+          style={{ color: lit ? config.color : '#71717a', marginTop: LAMP_WORD_GAP }}
+          data-testid={`warning-word-${type}`}
+        >
+          {config.label}
+        </span>
+      )}
     </div>
   );
 };

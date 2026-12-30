@@ -109,10 +109,15 @@ describe('the top lamp row gave four lamps to the gauges', () => {
 
   test('what is left is what has no gauge of its own', () => {
     /* ecu_link joined the row afterwards, replacing the green LIVE
-       tag that used to sit off in the top corner. It has no gauge
-       either - what it reports is where the numbers come from. */
+       tag that used to sit off in the top corner - then left it
+       again for the gap between the right-hand gauges, along with
+       both beams. The owner's rule once those gaps existed: "we can
+       have the four meaningful ones up top, and then the ones that
+       are either not really used or used different times of days or
+       whatever have you, can be on the side." What is up here now is
+       only what means something is wrong. */
     expect(keys()).toEqual(
-      ['check_engine', 'maintenance', 'brake_warning', 'abs_warning', 'ecu_link'],
+      ['check_engine', 'maintenance', 'brake_warning', 'abs_warning'],
     );
   });
 
