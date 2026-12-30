@@ -80,25 +80,65 @@ describe('the details that date the face', () => {
   });
 });
 
-describe('the Prindle callback', () => {
-  /* Stacked the way P R N D4 D3 2 behaved, in the box the factory
-     put in the middle of the right gauge. FRAN is going manual, so
-     that space is already designed and empty. */
-  it('stacks the gears rather than laying them in a row', () => {
-    expect(SRC).toMatch(/const items = \['R', 'N',/);
-    expect(SRC).toMatch(/neo-prindle-\$\{g\}/);
+describe('the gear, and the space held for the car', () => {
+  /* The Prindle stack went in first and came straight back out. The
+     owner, once he had it beside the real cluster: "the more I think
+     about it, the more it doesn't make sense to have it there."
+     
+     His reference is a MANUAL cluster, which has no selector stack at
+     all - the Prindle only existed on the automatic. Drawing one on a
+     car going manual is a callback to a part it will not have. */
+  it('draws a plain numeral, not a selector stack', () => {
+    expect(CODE).toMatch(/neo-gear/);
+    expect(CODE).not.toMatch(/Prindle|prindle/);
   });
 
-  /* Past five it collapses to one numeral on the same spot - a stack
-     of ten would be unreadable at that size, and the owner called
-     that cutoff himself. */
-  it('collapses past five forward gears', () => {
-    expect(SRC).toMatch(/const collapsed = gearCount > 5;/);
-    expect(SRC).toMatch(/neo-prindle-collapsed/);
+  it('is not oversized - "not too big, obviously"', () => {
+    const m = CODE.match(/data-testid="neo-gear"[\s\S]{0,400}?/);
+    expect(m).not.toBeNull();
+    const size = Number(
+      CODE.slice(CODE.indexOf('export const GearNumeral'))
+        .match(/fontSize="(\d+)"/)[1]);
+    expect(size).toBeLessThan(40);
   });
 
-  it('reads the gear count from settings rather than assuming', () => {
-    expect(SRC).toMatch(/useSettingsSelector\(\(st\) => st\.forward_gears\)/);
+  /* The box is drawn and the space held, but no car is drawn in it.
+     There is no door, hood or trunk signal on this car, and an
+     outline sitting there unlit claims the doors are shut and being
+     watched. Same rule as the empty lamp slots. */
+  it('holds the car-model space without drawing a car', () => {
+    expect(CODE).toMatch(/neo-car-slot/);
+    expect(CODE).not.toMatch(/door_open|doorAjar/);
+  });
+});
+
+describe('the proportions came off the photograph', () => {
+  /* The first look drew the dials far too large and far apart. On the
+     stock housing they sit close together over maybe two thirds of
+     its height, with the speedometer the big one - the dark space
+     around them is a large part of why it reads as that cluster. */
+  it('the side dials are smaller than the speedometer', () => {
+    const main = Number(CODE.match(/const R_MAIN = (\d+)/)[1]);
+    const side = Number(CODE.match(/const R_SIDE = (\d+)/)[1]);
+    expect(side).toBeLessThan(main);
+    expect(main).toBeLessThan(200);
+  });
+
+  /* Long, thin, reaching nearly to the numerals, on a small hub -
+     the single thing that most separated the first look from a 1989
+     dial. */
+  it('the needles reach most of the way to the numerals', () => {
+    expect(CODE).toMatch(/len=\{R_MAIN - 26\}/);
+    expect(CODE).toMatch(/len=\{R_SIDE - 26\}/);
+  });
+
+  /* Odometer over trip, under the speedometer hub, where the stock
+     drums sit. Both read dashes rather than zero until something
+     feeds them - a zeroed odometer looks like a fresh car. */
+  it('carries the odometer and trip under the speedo', () => {
+    expect(CODE).toMatch(/neo-odo/);
+    expect(CODE).toMatch(/neo-trip/);
+    expect(CODE).toMatch(/'------'/);
   });
 });
 

@@ -48,6 +48,22 @@ const TACH_BAND = '#E06A2B';  // orange, not red - the stock tach band is orange
 const TICK = '#d8d4cd';
 const LETTERING = '#b8b2a8';
 
+/* Dial geometry, read off the owner's photograph of the real
+   cluster rather than chosen.
+   
+   The first look drew them far too large and far apart. On the stock
+   housing the three sit close together and take up maybe two thirds
+   of its height - the face is mostly dark around them, which is a
+   large part of why it reads as that cluster and not as a modern
+   one. The speedometer is the big one; the tach and the fuel/temp
+   unit are noticeably smaller and level with it. */
+const R_MAIN = 178;
+const R_SIDE = 146;
+const CY = 330;
+const CX_SPEEDO = 960;
+const CX_TACH = 620;
+const CX_FT = 1300;
+
 const SWEEP_START = 150;
 const SWEEP_END = 390;
 
@@ -55,7 +71,11 @@ const polar = (cx, cy, r, deg) => gaugePolar(cx, cy, r, deg);
 const angleFor = (v, max) => SWEEP_START + (SWEEP_END - SWEEP_START)
   * Math.max(0, Math.min(1, (v || 0) / max));
 
-const Needle = ({ cx, cy, len, angle, w = 3.2, tail = 10 }) => {
+/* Long, thin, reaching almost to the numerals, on a small hub.
+   The first look stopped them well short with a fat cap, which
+   is the single thing that most made it read as a modern dial
+   rather than a 1989 one. */
+const Needle = ({ cx, cy, len, angle, w = 2.4, tail = 14, hub = 5 }) => {
   const tip = polar(cx, cy, len, angle);
   const back = polar(cx, cy, -tail, angle);
   return (
@@ -63,7 +83,7 @@ const Needle = ({ cx, cy, len, angle, w = 3.2, tail = 10 }) => {
       <line x1={back.x} y1={back.y} x2={tip.x} y2={tip.y}
         stroke={NEEDLE} strokeWidth={w} strokeLinecap="round"
         style={{ transition: 'all 120ms ease-out' }} />
-      <circle cx={cx} cy={cy} r={7} fill="#3a3733" stroke="#56524c" strokeWidth="1" />
+      <circle cx={cx} cy={cy} r={hub} fill="#45413c" stroke="#5e5a53" strokeWidth="0.8" />
     </g>
   );
 };
@@ -81,10 +101,10 @@ const Dial = ({ cx, cy, r, max, step, label, sub, band = null, testId }) => {
       <line key={`t${i}`} x1={o.x} y1={o.y} x2={inn.x} y2={inn.y}
         stroke={TICK} strokeWidth={major ? 2.6 : 1.4} strokeLinecap="round" />,
     );
-    const n = polar(cx, cy, r - 38, a);
+    const n = polar(cx, cy, r - 34, a);
     ticks.push(
       <text key={`n${i}`} x={n.x} y={n.y + 8} fill={NUMERAL}
-        fontSize="22" fontWeight="500" textAnchor="middle"
+        fontSize="19" fontWeight="500" textAnchor="middle"
         fontFamily="Helvetica, Arial, sans-serif">{i * step}</text>,
     );
     /* Minor ticks between the majors, which the stock face has. */
@@ -135,6 +155,16 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
   const fuel = signals?.fuel_pct ?? 0;
   const coolant = signals?.coolant_temp_c ?? 0;
   const gear = signals?.gear;
+  /* The odometer reads what the backend has counted, and says so
+     with dashes when it has nothing rather than showing a zero that
+     looks like a fresh car. Trip is not kept yet - the drum is drawn
+     because the stock cluster has one, and it reads dashes until
+     something feeds it. */
+  const odo = signals?.odometer_mi;
+  const odoText = Number.isFinite(odo)
+    ? String(Math.floor(odo)).padStart(6, '0')
+    : '------';
+  const tripText = '----';
 
   /* Both scales printed at once, which is what the factory did and
      what this dash does not do anywhere else. We convert and relabel,
@@ -155,14 +185,14 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
           governing rule in one widget. The band is ORANGE: the stock
           tach's is, and drawing it red would be borrowing another
           car's convention. */}
-      <Dial cx={420} cy={360} r={210} max={tach.maxRpm / 1000} step={1}
+      <Dial cx={CX_TACH} cy={CY} r={R_SIDE} max={tach.maxRpm / 1000} step={1}
         label="x1000 r/min" testId="neo-tach"
         band={{ from: tach.redline / 1000 }} />
-      <Needle cx={420} cy={360} len={178}
+      <Needle cx={CX_TACH} cy={CY} len={R_SIDE - 26}
         angle={angleFor(rpm / 1000, tach.maxRpm / 1000)} />
 
       {/* Speedometer, centre and largest. */}
-      <Dial cx={960} cy={360} r={250} max={MPH_MAX} step={10}
+      <Dial cx={CX_SPEEDO} cy={CY} r={R_MAIN} max={MPH_MAX} step={10}
         label="MPH" testId="neo-speedo" />
       {/* The inner km/h ring, in amber. */}
       <g data-testid="neo-speedo-kph">
@@ -170,13 +200,13 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
           const v = i * 20;
           const a = angleFor(v / 1.609344, MPH_MAX);
           if (v / 1.609344 > MPH_MAX) return null;
-          const p = polar(960, 360, 250 - 68, a);
+          const p = polar(CX_SPEEDO, CY, R_MAIN - 50, a);
           return (
             <text key={v} x={p.x} y={p.y + 6} fill={KPH_SCALE} fontSize="15"
               textAnchor="middle" fontFamily="Helvetica, Arial, sans-serif">{v}</text>
           );
         })}
-        <text x={960} y={360 + 250 - 96} fill={KPH_SCALE} fontSize="12"
+        <text x={CX_SPEEDO} y={CY + R_MAIN - 70} fill={KPH_SCALE} fontSize="12"
           letterSpacing="1" textAnchor="middle"
           fontFamily="Helvetica, Arial, sans-serif">km/h</text>
       </g>
@@ -186,20 +216,36 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
           the face read as that car rather than as a generic dial. */}
       {(() => {
         const a = angleFor(55, MPH_MAX);
-        const p = polar(960, 360, 250 - 38, a);
+        const p = polar(CX_SPEEDO, CY, R_MAIN - 30, a);
         return <text x={p.x} y={p.y + 8} fill={KPH_SCALE} fontSize="22"
           fontWeight="600" textAnchor="middle"
           fontFamily="Helvetica, Arial, sans-serif"
           data-testid="neo-speedo-55">55</text>;
       })()}
-      <Needle cx={960} cy={360} len={214} angle={angleFor(mph, MPH_MAX)} />
+      {/* Odometer over trip, directly under the speedometer hub -
+          where the stock cluster's drums sit. Drawn before the needle
+          so the needle passes over them, as it does on the real one. */}
+      <g data-testid="neo-odo">
+        <rect x={CX_SPEEDO - 58} y={CY + 26} width={116} height={24} rx={2}
+          fill="#17150f" stroke="#38342d" strokeWidth="1" />
+        <text x={CX_SPEEDO} y={CY + 43} textAnchor="middle" fill="#e8e4da"
+          fontSize="16" letterSpacing="2.5"
+          fontFamily="Menlo, Consolas, monospace">{odoText}</text>
+        <rect x={CX_SPEEDO - 44} y={CY + 56} width={88} height={19} rx={2}
+          fill="#17150f" stroke="#38342d" strokeWidth="1" />
+        <text x={CX_SPEEDO} y={CY + 70} textAnchor="middle" fill="#cfcabf"
+          fontSize="13" letterSpacing="2"
+          fontFamily="Menlo, Consolas, monospace"
+          data-testid="neo-trip">{tripText}</text>
+      </g>
+      <Needle cx={CX_SPEEDO} cy={CY} len={R_MAIN - 26} angle={angleFor(mph, MPH_MAX)} />
 
       {/* Fuel and temperature: ONE unit, not two gauges, with the
           needles pivoting at the outer edges and sweeping inward.
           That is the '88-89 arrangement; '86-87 pivot centrally and
           sweep out, so this is the detail that dates the face. */}
       <g data-testid="neo-fueltemp">
-        <circle cx={1500} cy={360} r={210} fill={FACE}
+        <circle cx={CX_FT} cy={CY} r={R_SIDE} fill={FACE}
           stroke={FACE_EDGE} strokeWidth="3" />
 
         {/* Pivots sit ON the dial's own edge and the needles sweep
@@ -209,9 +255,9 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
             pivots 150px either side of centre with a 150 radius,
             which threw both arcs outside the dial entirely. */}
         {(() => {
-          const R = 210, CX = 1500, CY = 360;
-          const PIV = 168;             // how far out each pivot sits
-          const LEN = 150;             // needle, sweeping back inward
+          const R = R_SIDE, CX = CX_FT;
+          const PIV = R_SIDE * 0.80;             // how far out each pivot sits
+          const LEN = R_SIDE * 0.72;             // needle, sweeping back inward
           const SPAN = 104;            // degrees of travel
           const f = Math.max(0, Math.min(1, fuel / 100));
           const t = Math.max(0, Math.min(1, ((coolant || 0) - 40) / 80));
@@ -226,7 +272,7 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
               <path d={gaugeArcPath(fx, CY, LEN, fTo - 18, fTo)}
                 stroke="#C2342B" strokeWidth="7" fill="none"
                 data-testid="neo-fuel-danger" />
-              <Needle cx={fx} cy={CY} len={LEN - 14} w={2.6} tail={0}
+              <Needle cx={fx} cy={CY} len={LEN - 14} w={2.1} tail={0} hub={4}
                 angle={fTo - SPAN * f} />
 
               <path d={gaugeArcPath(tx, CY, LEN, 180 - SPAN / 2, 180 + SPAN / 2)}
@@ -240,7 +286,7 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
               <path d={gaugeArcPath(tx, CY, LEN, 180 + SPAN / 2 - 18, 180 + SPAN / 2)}
                 stroke="#C2342B" strokeWidth="7" fill="none"
                 data-testid="neo-temp-danger" />
-              <Needle cx={tx} cy={CY} len={LEN - 14} w={2.6} tail={0}
+              <Needle cx={tx} cy={CY} len={LEN - 14} w={2.1} tail={0} hub={4}
                 angle={180 + SPAN / 2 - SPAN * t} />
 
               {/* F and E on the left with the pump, H on the right,
@@ -271,7 +317,8 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
             FRAN is going manual, so the automatic's selector lamps are
             empty space Honda already designed - and the gear goes
             there, laid out the way P R N D4 D3 2 behaved. */}
-        <PrindleStack cx={1500} cy={360} gear={gear} gearCount={gearCount} />
+        <GearNumeral cx={CX_FT} cy={CY - 34} gear={gear} />
+        <CarSlot cx={CX_FT} cy={CY + 52} />
       </g>
 
       <text x={960} y={690} fill={LETTERING} fontSize="14" textAnchor="middle"
@@ -288,50 +335,52 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
 }
 
 /*
- * The gear readout as a Prindle callback.
+ * The gear, as a plain numeral.
  *
- * Stacked vertically with the engaged one lit, exactly as the
- * automatic's P R N D4 D3 2 behaved. Past five forward gears it
- * collapses to a single large numeral on the same spot, because a
- * stack of ten would be unreadable at this size - the owner called
- * that cutoff himself.
+ * The Prindle stack went in first, laid out the way P R N D4 D3 2
+ * behaved, and the owner liked it until he put it beside the real
+ * cluster: "the more I think about it, the more it doesn't make
+ * sense to have it there."
+ *
+ * He is right, and the photograph is the argument. His reference is
+ * a MANUAL cluster - there is no selector stack on it at all, because
+ * there was nothing to select. The Prindle only ever existed on the
+ * automatic. Drawing one on a car that is going manual is a callback
+ * to a part this car will not have.
+ *
+ * So: the number, not too big, in the space the automatic's selector
+ * would have used.
  */
-export const PrindleStack = ({ cx, cy, gear, gearCount = 5 }) => {
-  const collapsed = gearCount > 5;
+export const GearNumeral = ({ cx, cy, gear }) => {
   const shown = gear === 0 ? 'N' : gear === -1 ? 'R' : (gear ?? null);
-
-  if (collapsed) {
-    return (
-      <g data-testid="neo-prindle-collapsed">
-        <rect x={cx - 34} y={cy - 40} width={68} height={80} rx={5}
-          fill="none" stroke={LETTERING} strokeWidth="1.6" />
-        <text x={cx} y={cy + 22} fill={shown == null ? '#5a564f' : NEEDLE}
-          fontSize="54" fontWeight="600" textAnchor="middle"
-          fontFamily="Helvetica, Arial, sans-serif">
-          {shown == null ? '–' : shown}
-        </text>
-      </g>
-    );
-  }
-
-  const items = ['R', 'N', ...Array.from({ length: gearCount }, (_, i) => String(i + 1))];
-  const H = 26;
-  const top = cy - ((items.length - 1) * H) / 2;
   return (
-    <g data-testid="neo-prindle">
-      <rect x={cx - 26} y={top - 19} width={52}
-        height={(items.length - 1) * H + 38} rx={5}
-        fill="none" stroke={LETTERING} strokeWidth="1.6" />
-      {items.map((g, i) => {
-        const lit = String(shown) === g;
-        return (
-          <text key={g} x={cx} y={top + i * H + 7}
-            fill={lit ? NEEDLE : '#5a564f'}
-            fontSize={lit ? 22 : 18} fontWeight={lit ? 700 : 400}
-            textAnchor="middle" fontFamily="Helvetica, Arial, sans-serif"
-            data-testid={`neo-prindle-${g}`}>{g}</text>
-        );
-      })}
-    </g>
+    <text x={cx} y={cy + 11} textAnchor="middle"
+      fill={shown == null ? '#56524c' : NEEDLE}
+      fontSize="30" fontWeight="600"
+      fontFamily="Helvetica, Arial, sans-serif"
+      data-testid="neo-gear">
+      {shown == null ? '\u2013' : shown}
+    </text>
   );
 };
+
+/*
+ * The door-ajar outline, and where the car model goes.
+ *
+ * The stock cluster carries a small car-shaped outline in a box at
+ * the bottom of the fuel/temp gauge, lit per door. The owner wants
+ * his own model there once it is downloaded: "we obviously don't
+ * have the car model yet, so we can't put that there. But when we
+ * do, we have the room for it."
+ *
+ * So the box is drawn and the space is held, empty. It does NOT
+ * draw a car: there is no door, hood or trunk signal on this car
+ * yet, and an outline sitting there unlit is a claim that the doors
+ * are shut and being watched. Same rule as the empty lamp slots.
+ */
+export const CarSlot = ({ cx, cy, w = 104, h = 52 }) => (
+  <g data-testid="neo-car-slot">
+    <rect x={cx - w / 2} y={cy - h / 2} width={w} height={h} rx={4}
+      fill="none" stroke="#3b3733" strokeWidth="1.4" />
+  </g>
+);

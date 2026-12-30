@@ -1,5 +1,18 @@
 import { useEffect, useRef, useState } from 'react';
-import { needleAngleFor } from '../components/hmi/Retro89Cluster';
+/* gaugeAngle, not Retro89Cluster's needleAngleFor.
+ *
+ * They compute the same thing, and the import was the cheaper-looking
+ * one at the time. It also meant this hook pulled in a whole cluster
+ * component - which did not matter while only the Default Layout ran
+ * the self-test, and did the moment Track did: Track's import graph
+ * grew the Default Layout's gauge pod and its dial notice, neither of
+ * which it draws. Found by the cross-layout guard, which reported
+ * gaugeNotice reaching a cluster that has no dial to paint it on.
+ *
+ * gaugeAngle is also the better of the two: it guards a max of zero
+ * or a non-finite value, where needleAngleFor divides straight
+ * through and returns NaN. */
+import { gaugeAngle } from './analogGauge';
 import { SELF_TEST_SWEEP_MS, SELF_TEST_HOLD_MS, SELF_TEST_SETTLE_MS } from './selfTest';
 
 /*
@@ -29,7 +42,7 @@ import { SELF_TEST_SWEEP_MS, SELF_TEST_HOLD_MS, SELF_TEST_SETTLE_MS } from './se
  *
  * ANGLES FROM THE POD'S OWN FORMULA
  *
- * needleAngleFor is what the pod uses to place the needle for a
+ * gaugeAngle is what the pod's own helper uses to place the needle for a
  * value, so the sweep runs to exactly where the last numeral is - on
  * whatever the tach and speedo are currently set to. The old one ran
  * between fixed degrees over fixed artwork and stopped short of, or
@@ -52,7 +65,7 @@ export const useStartupSelfTest = () => {
     nodes.forEach((n) => { n.style.transition = 'none'; });
 
     const point = (node, frac) => {
-      if (node) node.style.transform = `rotate(${needleAngleFor(frac, 1)}deg)`;
+      if (node) node.style.transform = `rotate(${gaugeAngle(frac, 1)}deg)`;
     };
 
     let settle = null;
