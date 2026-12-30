@@ -14,6 +14,7 @@ import { GAUGE_MAX, THRESHOLDS } from '../../lib/thresholds';
 import {
   LOW_FUEL_FRAC, FUEL_WARNING_FRAC,
   COOLANT_GAUGE_MIN_C, COOLANT_GAUGE_MAX_C,
+  coolantColdness, mixHex,
   coolantMarkerState,
 } from '../../cluster/markerState';
 import { IsoSymbol } from '../../cluster/chrome';
@@ -42,6 +43,28 @@ const MARK_INSET = 6;
 const MARK_ON = '#ffffff';
 const MARK_OFF = '#1e1e26';
 const DANGER_DIM = '#5a1a20';
+
+/* The cold end of the coolant gauge. Same two colours Track mixes
+   between through MARKER_PALETTE - grey when the reading is nothing
+   special, blue as it gets colder. */
+export const COLD_IDLE = '#6e6e7a';
+export const COLD_BLUE = '#5BA4D4';
+
+/* Volts.
+ *
+ * The scale runs 10-16 rather than 0-15 so both ends of it are
+ * places the needle actually goes. 12V systems live between about
+ * 11.5 resting-flat and 14.7 charging; outside that is a fault.
+ *
+ * OVERCHARGE at 15.0: above this a regulator has failed and the
+ * battery is being boiled. LOW at 11.5 and WARN at 12.0 are the
+ * thresholds this gauge already used, kept as they were. */
+export const BATTERY_GAUGE_MIN_V = 10;
+export const BATTERY_GAUGE_MAX_V = 16;
+export const BATTERY_OVERCHARGE_V = 15.0;
+export const BATTERY_LOW_V = 11.5;
+export const BATTERY_WARN_V = 12.0;
+export const BATTERY_OVER_RED = '#EF4444';
 
 /* The round form's geometry.
  *
@@ -102,6 +125,23 @@ const InfoGauge = ({
      the bottom of oil pressure and volts. Getting this wrong would
      paint the danger marks at the end nothing goes wrong at. */
   dangerEnd = 'top',
+  /* A second, independent state for the OTHER end of the scale.
+   *
+   * dangerEnd alone assumes exactly one end of a gauge can go wrong,
+   * which was true until two of them stopped being true at once.
+   * Volts can be too low AND too high - a flat alternator and a
+   * failed regulator are different faults at opposite ends of the
+   * same dial - and coolant wants blue when cold as well as red when
+   * hot, which is not a danger at all.
+   *
+   * So: `endColor` paints the marks at the far end from dangerEnd,
+   * and null leaves them alone. Fuel and oil pass nothing and are
+   * unchanged. */
+  endColor = null,
+  /* Overrides the colour of the dangerEnd marks when they are lit.
+     Coolant uses it to take Track's exact hot colour rather than
+     this file's own. */
+  dangerColor = null,
   value = 0,
   max = 100,
   // The number to print, when it differs from `value`. The bar still
@@ -193,15 +233,23 @@ const InfoGauge = ({
               const f = i / (ROUND_MARKS - 1);
               const major = i % ROUND_QUARTER === 0;
               const atDangerEnd = dangerEnd === 'top' ? f > 0.82 : f < 0.18;
+              /* The far end from dangerEnd, mirrored on the same
+                 thresholds so the two groups are the same size. */
+              const atOtherEnd = dangerEnd === 'top' ? f < 0.18 : f > 0.82;
               const inner = major ? ROUND_R - 9 : ROUND_R - 5;
               const a = roundAngle(f);
               const x1 = ROUND_CX + Math.cos(a) * inner;
               const y1 = ROUND_CY + Math.sin(a) * inner;
               const x2 = ROUND_CX + Math.cos(a) * ROUND_R;
               const y2 = ROUND_CY + Math.sin(a) * ROUND_R;
-              const col = atDangerEnd
-                ? (alert ? barColor : DANGER_DIM)
-                : (major ? '#e8e8ee' : '#6e6e7a');
+              let col;
+              if (atDangerEnd) {
+                col = alert ? (dangerColor || barColor) : DANGER_DIM;
+              } else if (atOtherEnd && endColor) {
+                col = endColor;
+              } else {
+                col = major ? '#e8e8ee' : '#6e6e7a';
+              }
               return (
                 <line key={i} x1={x1} y1={y1} x2={x2} y2={y2}
                   stroke={col} strokeWidth={major ? 2.4 : 1.4}
@@ -470,12 +518,33 @@ export const CoolantGauge = ({ visible, className = '' }) => {
    * a second threshold is a second thing to drift. */
   const hot = coolantMarkerState(coolantTemp, available) === 'hot';
 
+  /* Blue at the cold end, the way Track's edge gauge does it.
+   *
+   * The owner: "still go with the cold side being blue, and then the
+   * hot side being red. How they do on the track side."
+   *
+   * coolantColdness and mixHex are the functions Track already calls
+   * through coolantMarkerColor, so this is the same rule read from
+   * the same place rather than a second one that agrees today. It
+   * fades rather than snapping, because cold is a matter of degree -
+   * markerState says so in as many words, and refuses to make 'cold'
+   * a state for exactly that reason.
+   *
+   * Zero coldness with no reading, so an unknown temperature comes
+   * out neutral. Blue is a claim that the engine is cold, and not
+   * knowing is not that claim. */
+  const coldness = coolantColdness(coolantTemp, available);
+  const coldColor = coldness > 0
+    ? mixHex(COLD_IDLE, COLD_BLUE, coldness)
+    : null;
+
   return (
     <InfoGauge
       icon={Thermometer}
       isoIcon="temp"
       label="COOLANT"
       dangerEnd="top"
+      endColor={coldColor}
       available={available}
       value={coolantTemp - COOLANT_GAUGE_MIN_C}
       max={COOLANT_GAUGE_MAX_C - COOLANT_GAUGE_MIN_C}
@@ -499,18 +568,50 @@ export const BatteryGauge = ({ visible, className = '' }) => {
 
   if (!shown) return null;
 
+  /* Red at both ends, white in between.
+   *
+   * The owner asked for green in the healthy range first and then
+   * took it back: "when it's in the green range, it turns back to
+   * white. Instead of green because that looks weird." He is right -
+   * a gauge that colours its normal state is a gauge with no resting
+   * appearance, and the eye stops reading colour as meaning
+   * anything.
+   *
+   * Both ends, because volts is the one gauge here with two
+   * different faults at opposite ends. A flat alternator sinks it;
+   * a failed regulator pushes it up and cooks the battery. The
+   * owner's own framing of the second one: "if it's overcharge
+   * issue, go into the last two dashes and make it red." */
+  const over = available && batteryVoltage > BATTERY_OVERCHARGE_V;
+
   return (
     <InfoGauge
       icon={Zap}
       isoIcon="batt"
       label="BATTERY"
       dangerEnd="bottom"
+      endColor={over ? BATTERY_OVER_RED : null}
       available={available}
-      value={batteryVoltage}
-      max={15}
+      /* Offset scale, the way the coolant gauge does it.
+       *
+       * This was 0-15. Two things were wrong with that, and both
+       * only show up once the marks start meaning something.
+       *
+       * The low danger marks sit in the bottom 18% of the dial - on
+       * a 0-15 scale that is 0 to 2.7V, a region a 12V system never
+       * visits. They lit on a real fault but pointed at a stretch of
+       * dial the needle cannot reach.
+       *
+       * And normal charging, 14.2V or so, parked at 95% of travel,
+       * which reads as pegged. On 10-16 it sits around 70%, and the
+       * top 18% becomes 14.9V and up - so "the last two dashes" is
+       * genuinely the overcharge zone rather than normal running. */
+      value={batteryVoltage - BATTERY_GAUGE_MIN_V}
+      max={BATTERY_GAUGE_MAX_V - BATTERY_GAUGE_MIN_V}
+      displayValue={batteryVoltage.toFixed(1)}
       unit="V"
-      danger={batteryVoltage < 11.5}
-      warning={batteryVoltage < 12}
+      danger={batteryVoltage < BATTERY_LOW_V}
+      warning={batteryVoltage < BATTERY_WARN_V}
       orientation={SIDE_GAUGE_STYLE}
       className={className}
     />
