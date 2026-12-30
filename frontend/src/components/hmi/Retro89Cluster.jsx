@@ -370,6 +370,14 @@ function GaugePod({
           willChange: 'transform',
         }}
         ref={needleRef}
+        /* The angle React means the needle to be at, published so the
+           startup self-test can ease into it rather than letting go.
+           The sweep drives this node imperatively; handing back by
+           clearing the inline transform leaves the needle with none
+           at all, because React's virtual value has not changed and
+           so it never re-applies one. The needle sat at zero until
+           the next rpm tick snapped it across the dial. */
+        data-angle={needleAngle}
         data-testid={`${id}-needle`}
       />
       )}
