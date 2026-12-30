@@ -184,3 +184,61 @@ describe('what is deliberately not here yet', () => {
     expect(SRC).toMatch(/WHAT THIS IS NOT, YET/);
   });
 });
+
+describe('the speedometer labels do not collide', () => {
+  /*
+   * Three collisions, all radius problems rather than font ones,
+   * which is why they read as rendering faults:
+   *
+   *   the km/h ring sat 16px inside the mph numerals, so "140" ran
+   *     into "90" and "160" into "100"
+   *   the amber 55 sat 4px from the 50 and the 60 - it is nine
+   *     degrees from each, which at this radius is narrower than the
+   *     numerals themselves
+   *   the two unit labels sat 14px apart and touched
+   *
+   * Read fresh here rather than off a module-level constant. An
+   * earlier attempt at this test was never actually added to the
+   * file - a replace aimed at a test name that had been reworded,
+   * with no assertion that it matched - so the mutations went
+   * uncaught and it looked like weak assertions rather than missing
+   * ones.
+   */
+  const live = () => fs.readFileSync(
+    path.join(__dirname, '..', 'layouts', 'Neoclassical.jsx'), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '');
+
+  it('every inner-ring radius clears every outer one', () => {
+    const src = live();
+    const inner = [...src.matchAll(/R_MAIN - (\d+), a\)/g)].map((m) => Number(m[1]));
+    const outer = [...src.matchAll(/cy, r - (\d+), a\)/g)].map((m) => Number(m[1]));
+    expect(inner.length).toBeGreaterThan(0);
+    expect(outer.length).toBeGreaterThan(0);
+    for (const i of inner) {
+      for (const o of outer) {
+        expect([i, o, i - o >= 24]).toEqual([i, o, true]);
+      }
+    }
+  });
+
+  /* On the inner ring with the km/h numerals, in their amber, which
+     is where the real one is and the only place it fits: 55 mph is
+     88.5 km/h, between the 80 and 100 marks. */
+  it('puts the 55 on the inner ring, in the km/h amber', () => {
+    const src = live();
+    const at = src.indexOf('angleFor(55, MPH_MAX)');
+    expect(at).toBeGreaterThan(-1);
+    const block = src.slice(at, at + 320);
+    expect(block).toMatch(/R_MAIN - 62/);
+    expect(block).toMatch(/KPH_SCALE/);
+  });
+
+  /* mph above km/h, as the real face has them, and far enough apart
+     that neither sits on the other. */
+  it('separates the two unit labels', () => {
+    const src = live();
+    const mph = Number(src.match(/cy \+ r - (\d+)\} fill=\{LETTERING\} fontSize="15"/)[1]);
+    const kph = Number(src.match(/CY \+ R_MAIN - (\d+)\} fill=\{KPH_SCALE\}/)[1]);
+    expect(Math.abs(mph - kph)).toBeGreaterThanOrEqual(16);
+  });
+});

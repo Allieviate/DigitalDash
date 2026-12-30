@@ -215,13 +215,17 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
           const v = i * 20;
           const a = angleFor(v / 1.609344, MPH_MAX);
           if (v / 1.609344 > MPH_MAX) return null;
-          const p = polar(CX_SPEEDO, CY, R_MAIN - 50, a);
+          /* The inner ring sits 28px inside the mph numerals, not 16.
+             At 16 the two scales collided - "140" ran into "90" and
+             "160" into "100" - which is the sort of thing that looks
+             like a font problem and is really a radius one. */
+          const p = polar(CX_SPEEDO, CY, R_MAIN - 62, a);
           return (
             <text key={v} x={p.x} y={p.y + 6} fill={KPH_SCALE} fontSize="15"
               textAnchor="middle" fontFamily="Helvetica, Arial, sans-serif">{v}</text>
           );
         })}
-        <text x={CX_SPEEDO} y={CY + R_MAIN - 70} fill={KPH_SCALE} fontSize="12"
+        <text x={CX_SPEEDO} y={CY + R_MAIN - 38} fill={KPH_SCALE} fontSize="12"
           letterSpacing="1" textAnchor="middle"
           fontFamily="Helvetica, Arial, sans-serif">km/h</text>
       </g>
@@ -230,10 +234,19 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
           which is exactly why it belongs: it is the thing that makes
           the face read as that car rather than as a generic dial. */}
       {(() => {
+        /* The old US national limit, marked on the stock face.
+        
+           On the inner ring with the km/h numerals, in their amber,
+           which is where the real one is - and the only place it
+           fits. On the mph ring it sat four pixels from the 50 and
+           the 60 and collided with both: 55 is nine degrees from each
+           neighbour, which at this radius is less than the numerals
+           are wide. 55 mph is 88.5 km/h, between the 80 and 100
+           marks, so there is clear space for it there. */
         const a = angleFor(55, MPH_MAX);
-        const p = polar(CX_SPEEDO, CY, R_MAIN - 30, a);
-        return <text x={p.x} y={p.y + 8} fill={KPH_SCALE} fontSize="22"
-          fontWeight="600" textAnchor="middle"
+        const p = polar(CX_SPEEDO, CY, R_MAIN - 62, a);
+        return <text x={p.x} y={p.y + 6} fill={KPH_SCALE} fontSize="16"
+          fontWeight="700" textAnchor="middle"
           fontFamily="Helvetica, Arial, sans-serif"
           data-testid="neo-speedo-55">55</text>;
       })()}
