@@ -13,7 +13,7 @@ import { useUnit } from '../../lib/useUnit';
 import { GAUGE_MAX, THRESHOLDS } from '../../lib/thresholds';
 import {
   LOW_FUEL_FRAC, FUEL_WARNING_FRAC,
-  COOLANT_GAUGE_MIN_C, COOLANT_GAUGE_MAX_C,
+  COOLANT_GAUGE_MIN_C, COOLANT_GAUGE_MAX_C, COOLANT_CAUTION_C,
   coolantColdness, mixHex,
   coolantMarkerState,
 } from '../../cluster/markerState';
@@ -513,9 +513,21 @@ export const CoolantGauge = ({ visible, className = '' }) => {
    * reporting an overheat, and at 107.2 the car is not. A gauge that
    * cries three degrees early teaches its owner to discount it.
    *
-   * There is no amber lead-in, for the reason markerState gives:
-   * hot is a single fact that has to line up with the telltale, and
-   * a second threshold is a second thing to drift. */
+   * There IS now an amber lead-in, which reverses what stood here.
+   *
+   * The old note said hot is a single fact that has to line up with
+   * the telltale, and a second threshold is a second thing to drift.
+   * The first half still holds and is untouched: COOLANT_WARN_C is
+   * still the only thing that turns this red, and it is still the
+   * same number that raises high_coolant.
+   *
+   * The drift worry is answered by keeping the amber purely a
+   * display threshold - it raises no lamp and has no counterpart in
+   * signals.py, so there is nothing for it to drift out of step
+   * with. What it costs is one more constant; what it buys is the
+   * one case this gauge exists for. Coolant's normal failure is a
+   * slow climb, and of the four small gauges it was the only one
+   * going from fine straight to critical with nothing in between. */
   const hot = coolantMarkerState(coolantTemp, available) === 'hot';
 
   /* Blue at the cold end, the way Track's edge gauge does it.
@@ -551,7 +563,7 @@ export const CoolantGauge = ({ visible, className = '' }) => {
       displayValue={formatValue('temperature', coolantTemp, unit)}
       unit={unitLabel('temperature', unit)}
       danger={hot}
-      warning={false}
+      warning={coolantTemp >= COOLANT_CAUTION_C}
       orientation={SIDE_GAUGE_STYLE}
       className={className}
     />
