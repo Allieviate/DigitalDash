@@ -53,11 +53,18 @@ describe('resolveCluster', () => {
     expect(resolveCluster(null).id).toBe(DEFAULT_CLUSTER_ID);
   });
 
-  test('falls back on a cluster that is listed but not built yet', () => {
+  test('falls back on an id that is no longer listed', () => {
     /* A retired id resolves to the default, which is what makes
-       removing one safe for a dash that still has it saved. */
+       removing one safe for a dash that still has it saved.
+       
+       neoclassical left this test when it was built - it now
+       resolves to itself, which is the case below. */
     expect(resolveCluster('twin_ring').id).toBe(DEFAULT_CLUSTER_ID);
-    expect(resolveCluster('neoclassical').id).toBe(DEFAULT_CLUSTER_ID);
+  });
+
+  test('the Neoclassical resolves to itself now that it exists', () => {
+    expect(resolveCluster('neoclassical').id).toBe('neoclassical');
+    expect(resolveCluster('neoclassical').component).toBeTruthy();
   });
 
   test('never returns something without a component', () => {

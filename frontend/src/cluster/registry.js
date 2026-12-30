@@ -27,6 +27,7 @@
  */
 
 import Hybrid from './layouts/Hybrid';
+import Neoclassical from './layouts/Neoclassical';
 import { Dashboard } from '../components/hmi/Dashboard';
 
 /* Order here is the order of the picker, and nothing else.
@@ -86,8 +87,8 @@ export const CLUSTERS = [
     id: 'neoclassical',
     name: "Neoclassical '89",
     blurb: "FRAN's own three-dial cluster, by instrument colour",
-    component: null,
-    built: false,
+    component: Neoclassical,
+    built: true,
   },
 ];
 
