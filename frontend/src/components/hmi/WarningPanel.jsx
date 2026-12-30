@@ -3,6 +3,7 @@ import { IsoLampGlyph } from '../../cluster/isoIcons';
 import { useSignalIsAvailable, useVehicleData } from '../../contexts/VehicleDataContext';
 import { useSettingsSelector } from '../../contexts/SettingsContext';
 import { useSelfTest } from '../../cluster/selfTest';
+import { LAMP_CATALOGUE } from '../../cluster/chrome';
 import { UNMONITORED_OPACITY } from '../../cluster/theme';
 
 /* The Default Layout's telltales, as ISO 7000 symbols.
@@ -22,6 +23,32 @@ import { UNMONITORED_OPACITY } from '../../cluster/theme';
  *
  * Track has been ISO since #149. This is the same `icon` key into
  * the same table, so the two clusters now draw one symbol set.
+ */
+/*
+ * What a lamp looks like on this cluster.
+ *
+ * THE FIELD MAP, because three of these sound alike and are not.
+ * A comment in this file claimed `critical` governed hiding; it does
+ * not, and the mistake survived a review.
+ *
+ *   icon       which ISO symbol to draw. Also stated in Track's
+ *              LAMP_CATALOGUE for the seven lamps both carry;
+ *              lampTablesAgree holds the two in step.
+ *   label      the word under the symbol, in caps, as the dash shows
+ *              it. Track's `name` is the same lamp in sentence case
+ *              for the settings list - different audiences, not a
+ *              duplicate.
+ *   color      what it is drawn in. NOT derivable from severity:
+ *              the beams are green and blue and have no severity at
+ *              all, being statuses rather than faults.
+ *   critical   whether a lit lamp holds STEADY. A non-critical lamp
+ *              pulses for attention; a critical one does not,
+ *              because a pulsing lamp for something that is already
+ *              red adds noise rather than urgency. Nothing to do
+ *              with hiding.
+ *
+ * Hideability is PERMANENT_LAMPS below, which is derived from
+ * Track's catalogue rather than restated here.
  */
 export const WARNING_CONFIG = {
   /* The overflow pair, from Track's LAMP_OVERFLOW_CATALOGUE.
@@ -75,8 +102,15 @@ export const WARNING_CONFIG = {
      * for the faults that end a drive - oil pressure, brake,
      * coolant, airbag - and those stay red in both tables. The
      * 10th-generation Honda this cluster is modelled on uses amber
-     * too. `critical` stays true: it still cannot be hidden, it just
-     * no longer claims the car has to stop. */
+     * too.
+     *
+     * `critical` stays true, and that is NOT about hiding - a claim
+     * made in this comment when it was first written, and wrong.
+     * `critical` controls whether a lit lamp pulses: a critical one
+     * holds steady, a non-critical one pulses for attention.
+     * Hideability is PERMANENT_LAMPS, a different thing entirely.
+     * Check engine holds steady because a pulsing amber MIL reads as
+     * more urgent than the fault is. */
     color: '#F59E0B',
     critical: true
   },
@@ -158,23 +192,26 @@ export const WARNING_CONFIG = {
  * owner's manual documents a hide/show list in which some items are
  * greyed out and cannot be removed.
  */
-export const PERMANENT_LAMPS = new Set([
-  'oil_pressure_warning',
-  'high_coolant',
-  'brake_warning',
-  /* Track has always marked this one permanent. Now that this
-     cluster carries it too, the two tables have to say the same
-     thing - and a cross-check between them failed the moment the
-     lamp was added here, which is what it is for. A lamp that
-     reports what is feeding the dash is the last one you would want
-     hideable. */
-  'ecu_link',
-  /* Permanent in Track's catalogue since it was written, and the
-     cross-check between the two tables fails if only one says so. A
-     lamp that reports whether the airbag will fire is not one to
-     offer a hide switch for. */
-  'airbag_warning',
-]);
+/*
+ * Which lamps cannot be hidden - derived, not hand-kept.
+ *
+ * This was a literal Set, and Track's LAMP_CATALOGUE carried the
+ * same fact as `permanent: true` on each entry. Two statements of
+ * one thing, which drifted exactly once: airbag_warning was
+ * permanent on Track and absent here, and only a cross-check caught
+ * it. Deriving removes the second statement rather than guarding it.
+ *
+ * Filtered to lamps this cluster actually draws, which is why
+ * `charging` does not appear: it is permanent on Track and has no
+ * WARNING_CONFIG entry, because this layout reads charging off the
+ * battery gauge's own danger band rather than as a separate lamp.
+ *
+ * NOT the same as `critical`. This is about the hide switch in
+ * settings; `critical` is about whether a lit lamp pulses.
+ */
+export const PERMANENT_LAMPS = new Set(
+  LAMP_CATALOGUE.filter((l) => l.permanent && WARNING_CONFIG[l.id]).map((l) => l.id),
+);
 
 /*
  * Shown once, the first time a given lamp is hidden.
