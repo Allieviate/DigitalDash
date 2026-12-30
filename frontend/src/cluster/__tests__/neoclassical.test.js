@@ -117,11 +117,35 @@ describe('the proportions came off the photograph', () => {
      stock housing they sit close together over maybe two thirds of
      its height, with the speedometer the big one - the dark space
      around them is a large part of why it reads as that cluster. */
-  it('the side dials are smaller than the speedometer', () => {
-    const main = Number(CODE.match(/const R_MAIN = (\d+)/)[1]);
-    const side = Number(CODE.match(/const R_SIDE = (\d+)/)[1]);
-    expect(side).toBeLessThan(main);
-    expect(main).toBeLessThan(200);
+  /* Measured off the photograph rather than judged, after judging
+     got it wrong in both directions - first far too large, then too
+     small. On his cluster the face is about 955 x 445, with the
+     speedometer 255 across, the tach 240 and the fuel/temp 225.
+     Those are the ratios below, scaled against this canvas's 720 of
+     height - height being the constraint, since the real housing is
+     about 2.15:1 and this canvas is 2.67:1. */
+  it('the three dials keep the ratios off the real face', () => {
+    const r = (name) => Number(CODE.match(new RegExp(`const ${name} = (\\d+)`))[1]);
+    const main = r('R_MAIN'), tach = r('R_TACH'), ft = r('R_FT');
+    expect(main).toBeGreaterThan(tach);
+    expect(tach).toBeGreaterThan(ft);
+    /* Within a couple of percent of 0.573 / 0.539 / 0.506 of the
+       canvas height, which is what the photograph measures. */
+    expect(main * 2 / 720).toBeCloseTo(0.573, 2);
+    expect(tach * 2 / 720).toBeCloseTo(0.539, 2);
+    expect(ft * 2 / 720).toBeCloseTo(0.506, 2);
+  });
+
+  /* "The odometer is actually in between the center of the needle
+     and the readouts... the actual needle can overlap the odometer
+     numbers." Draw order is the whole mechanism: the drums are
+     emitted before the needle, so the needle passes over them. */
+  it('puts the odometer above the hub, under the needle', () => {
+    const odo = CODE.indexOf('neo-odo');
+    const needle = CODE.indexOf('angle={angleFor(mph, MPH_MAX)}');
+    expect(odo).toBeGreaterThan(-1);
+    expect(odo).toBeLessThan(needle);
+    expect(CODE).toMatch(/y=\{CY - 26\}/);
   });
 
   /* Long, thin, reaching nearly to the numerals, on a small hub -
