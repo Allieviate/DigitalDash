@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from 'react';
+import React, { useState, useCallback, useEffect } from 'react';
 import {
   useVehicleData, useVehicleSignal, useSignalIsAvailable,
 } from '../../contexts/VehicleDataContext';
@@ -9,6 +9,7 @@ import { vtecLitColor } from '../../cluster/theme';
 import { useSettingsSelector } from '../../contexts/SettingsContext';
 import { GaugePod } from './Retro89Cluster';
 import { useGaugeNotice } from '../../cluster/gaugeNotice';
+import { onEditLayoutRequest } from '../../cluster/editLayoutRequest';
 import { ShiftLightsBar, DigitalSpeed, GearDisplay } from './DashWidgets';
 import { WarningLight, TurnArrow } from './WarningPanel';
 import { dimStyle } from '../../lib/brightness';
@@ -26,7 +27,7 @@ import { useLampStates } from '../../cluster/useLampStates';
 import { useSourceStatus } from '../../contexts/VehicleDataContext';
 import EditModeLegend from './EditModeLegend';
 import { useLayoutStore } from '../../hooks/useLayoutStore';
-import { Settings, Activity, Pencil } from 'lucide-react';
+import { Settings, Activity } from 'lucide-react';
 
 import { API_URL } from '../../apiUrl';
 
@@ -276,6 +277,12 @@ export const Dashboard = ({ onOpenSettings, clock = '' }) => {
 
   const handleReset = useCallback(() => { resetLayout(); }, [resetLayout]);
 
+  /* Entering edit mode comes from the Cluster tab now. Leaving it is
+     still on the dash, in EditModeLegend, which already carries Save,
+     Reset and Cancel - a mode you can enter but not obviously leave
+     would be worse than the stray tap this removes. */
+  useEffect(() => onEditLayoutRequest(enterEditMode), [enterEditMode]);
+
   const toggleGrid = useCallback(() => {
     setGridSize(prev => {
       const idx = GRID_SIZES.indexOf(prev);
@@ -416,14 +423,15 @@ const BG_GRADIENT =
       <div className="absolute top-4 right-4 z-40 flex items-center gap-3">
         <AALogoIndicator visible={dhuRunning} onStop={handleStopAA} />
 
-        <button
-          onClick={editMode ? saveAndExit : enterEditMode}
-          className={`touch-btn p-3 rounded-lg transition-colors ${editMode ? 'bg-blue-500/20 hover:bg-blue-500/30' : 'hover:bg-white/5'}`}
-          data-testid="edit-mode-btn"
-          title={editMode ? 'Save Layout' : 'Edit Layout'}
-        >
-          <Pencil size={20} className={editMode ? 'text-blue-400' : 'text-zinc-500 hover:text-white'} style={{ transition: 'color 0.15s' }} />
-        </button>
+        {/* The pencil is gone from here. It sat one stray thumb away
+            from edit mode on a touchscreen in a car - which is how a
+            1.14 scale ended up saved on the dials and rode through
+            every update looking like a rendering bug - and the row
+            of telltales above is padded to clear it, so it was
+            costing a lamp's worth of space as well.
+
+            Settings > Cluster > Edit layout now. Save, Reset and
+            Cancel are still on the dash in EditModeLegend. */}
 
         <button onClick={onOpenSettings} className="touch-btn p-3 rounded-lg hover:bg-white/5 transition-colors" data-testid="settings-btn">
           <Settings size={22} className="text-zinc-400 hover:text-white transition-colors" />

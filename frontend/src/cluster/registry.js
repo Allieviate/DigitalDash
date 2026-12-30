@@ -43,7 +43,14 @@ import { Dashboard } from '../components/hmi/Dashboard';
 export const CLUSTERS = [
   {
     id: 'classic',
-    name: 'Default Layout',
+    /* "Default", not "Default Layout".
+     *
+     * The list these names appear in is already headed Layouts,
+     * inside a tab called Cluster, so the word was being said three
+     * times before you reached the thing itself. The owner counted
+     * them: "it does say cluster twice... and then it shows what the
+     * clusters are below." */
+    name: 'Default',
     blurb: 'The original dash',
     component: Dashboard,
     built: true,
@@ -62,13 +69,19 @@ export const CLUSTERS = [
        VTEC from rpm and does not read this setting. */
     vtecIndicator: true,
   },
-  {
-    id: 'twin_ring',
-    name: 'Twin Ring',
-    blurb: 'Road and comfort view',
-    component: null,
-    built: false,
-  },
+  /* Twin Ring is gone from this list, and it is not a deletion so
+   * much as a duplicate being cleared up: the Default Layout IS the
+   * Twin Ring. It was rebuilt into one over #197 to #199 and the two
+   * names drifted apart without anyone noticing, leaving an unbuilt
+   * entry in the picker for a cluster that was already shipping
+   * under another name.
+   *
+   * The owner spotted it from the list: "getting rid of the twin
+   * ring since twin ring is the default layout."
+   *
+   * resolveCluster already sends any unknown id to the default, so a
+   * dash that somehow has 'twin_ring' saved lands on the cluster it
+   * was asking for anyway. */
   {
     id: 'neoclassical',
     name: "Neoclassical '89",

@@ -71,7 +71,10 @@ describe('the clusters are named as the owner calls them', () => {
   });
 
   it('calls the classic cluster Default Layout', () => {
-    expect(REGISTRY).toMatch(/name: 'Default Layout'/);
+    /* "Default", not "Default Layout" - the list is already headed
+       Layouts inside a tab called Cluster, so the word was being
+       said three times before you reached the thing. */
+    expect(REGISTRY).toMatch(/name: 'Default'/);
     expect(REGISTRY).not.toMatch(/name: 'Classic'/);
   });
 
@@ -85,7 +88,9 @@ describe('the clusters are named as the owner calls them', () => {
   });
 
   it('still lists the two that are not built', () => {
-    expect(REGISTRY).toMatch(/name: 'Twin Ring'/);
+    /* Twin Ring is retired from the picker: the Default Layout IS
+       the Twin Ring. */
+    expect(REGISTRY).not.toMatch(/name: 'Twin Ring'/);
     expect(REGISTRY).toMatch(/name: "Neoclassical '89"/);
   });
 });

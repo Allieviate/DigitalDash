@@ -7,6 +7,7 @@ import { BootSequence } from './components/hmi/BootSequence';
 import { resolveCluster } from './cluster/registry';
 import { useClock } from './hooks/useClock';
 import { SettingsPanel } from './components/hmi/SettingsTab';
+import { onEditLayoutRequest } from './cluster/editLayoutRequest';
 import { Toaster } from './components/ui/sonner';
 import { ScreenHandoff } from './cluster/ScreenHandoff';
 import './App.css';
@@ -14,6 +15,10 @@ import './App.css';
 const HMIApp = () => {
   const [isBooting, setIsBooting] = useState(true);
   const [showSettings, setShowSettings] = useState(false);
+
+  /* "Edit layout" lives in the settings panel, and the thing it edits
+     is behind the panel - so the panel has to get out of the way. */
+  useEffect(() => onEditLayoutRequest(() => setShowSettings(false)), []);
   const { settings } = useSettings();
 
   // Which instrument is drawn.
