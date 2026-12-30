@@ -1,10 +1,32 @@
 import React, { useMemo } from 'react';
-import { Check, Lock, Wrench, Link2 } from 'lucide-react';
+import { Check, Lock, Wrench, Link2, Pencil, RotateCcw } from 'lucide-react';
+import { requestEditLayout } from '../../cluster/editLayoutRequest';
+import { useLayoutStore } from '../../hooks/useLayoutStore';
 import { useSettings } from '../../contexts/SettingsContext';
 import { CLUSTERS } from '../../cluster/registry';
 import { useMotionLock } from '../../cluster/useMotionLock';
 
 // ── Shared styles, matching GeneralSettingsTab ────────────────────────────────
+
+const CARD = {
+  background: '#18181b',
+  border: '1px solid rgba(255,255,255,0.07)',
+  borderRadius: 10,
+  padding: 14,
+  marginBottom: 16,
+};
+
+const ACTION = (disabled) => ({
+  flex: 1,
+  display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 9,
+  padding: '13px 16px', borderRadius: 8,
+  border: '1px solid rgba(255,255,255,0.1)',
+  background: disabled ? 'rgba(255,255,255,0.02)' : 'rgba(255,255,255,0.05)',
+  color: disabled ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.8)',
+  cursor: disabled ? 'not-allowed' : 'pointer',
+  fontFamily: 'Helvetica Neue, sans-serif', fontSize: 11,
+  letterSpacing: '0.16em', textTransform: 'uppercase',
+});
 
 const SECTION_LABEL = {
   fontFamily: 'Helvetica Neue, sans-serif',
@@ -57,6 +79,7 @@ const cardStyle = ({ active, disabled }) => ({
 export default function ClusterTab() {
   const { settings, updateSetting } = useSettings();
   const { locked, reason } = useMotionLock();
+  const { resetLayout } = useLayoutStore();
 
   // A ?cluster= in the URL beats the saved setting, by design - it is
   // the escape hatch from a layout that renders badly. But it also
@@ -71,7 +94,35 @@ export default function ClusterTab() {
 
   return (
     <div>
-      <div style={SECTION_LABEL}>Cluster</div>
+      {/* Arranging the dash, next to choosing which dash.
+          Both are "what the cluster looks like", and the pencil that
+          used to do this sat in the dash's corner one stray thumb
+          away from edit mode. Parked only, for the same reason the
+          layout list is: this ends with the dash in a mode where
+          everything moves. */}
+      <div style={SECTION_LABEL}>Layout</div>
+      <div style={{ ...CARD, display: 'flex', gap: 12 }}>
+        <button
+          onClick={requestEditLayout}
+          disabled={locked}
+          data-testid="cluster-edit-layout"
+          style={ACTION(locked)}
+        >
+          <Pencil size={15} />
+          Edit layout
+        </button>
+        <button
+          onClick={resetLayout}
+          disabled={locked}
+          data-testid="cluster-reset-layout"
+          style={ACTION(locked)}
+        >
+          <RotateCcw size={15} />
+          Reset layout
+        </button>
+      </div>
+
+      <div style={SECTION_LABEL}>Layouts</div>
 
       {urlOverride && (
         <div style={NOTE}>

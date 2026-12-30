@@ -54,6 +54,8 @@ describe('resolveCluster', () => {
   });
 
   test('falls back on a cluster that is listed but not built yet', () => {
+    /* A retired id resolves to the default, which is what makes
+       removing one safe for a dash that still has it saved. */
     expect(resolveCluster('twin_ring').id).toBe(DEFAULT_CLUSTER_ID);
     expect(resolveCluster('neoclassical').id).toBe(DEFAULT_CLUSTER_ID);
   });
@@ -76,8 +78,12 @@ describe('selectableClusters', () => {
   test('unbuilt clusters stay in the full list, to be shown greyed out', () => {
     // Hiding them would say the dash has two looks and no plans.
     const all = CLUSTERS.map((c) => c.id);
-    expect(all).toContain('twin_ring');
+    /* twin_ring was retired: the Default Layout IS the Twin Ring,
+       rebuilt into one over #197-#199, and the picker was carrying
+       an unbuilt entry for a cluster already shipping under another
+       name. neoclassical is the remaining genuinely unbuilt one. */
     expect(all).toContain('neoclassical');
+    expect(all).not.toContain('twin_ring');
   });
 });
 
@@ -96,7 +102,7 @@ describe('picker order is not the default', () => {
    */
   it('puts the Default Layout first in the picker', () => {
     expect(selectableClusters()[0].id).toBe('classic');
-    expect(selectableClusters()[0].name).toBe('Default Layout');
+    expect(selectableClusters()[0].name).toBe('Default');
   });
 
   it('still falls back to Track, which is what the car runs', () => {
