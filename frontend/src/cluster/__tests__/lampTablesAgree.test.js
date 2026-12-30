@@ -46,25 +46,19 @@ const ONLY_IN = {
 };
 
 /*
- * One real disagreement, recorded rather than quietly fixed.
+ * No disagreements left.
  *
- * check_engine is 'caution' severity in Track's catalogue and
- * #EF4444 - red - in the Default Layout's config. The two clusters
- * are saying different things about the same fault: Track says look
- * into it, the Default Layout says stop.
+ * There was one: check_engine was 'caution' on Track and red on the
+ * Default Layout - the two clusters saying different things about
+ * the same fault. Asked which way to settle it, the owner: "keep it
+ * as factory as possible." Factory is amber, so the Default Layout's
+ * telltale and its dial notice both went amber and the two tables
+ * now agree.
  *
- * Convention is on Track's side. An amber MIL is near-universal and
- * means have it looked at; red is for the faults that end a drive -
- * oil pressure, brake, coolant, airbag, all of which ARE red in both
- * tables. The 10th-generation Honda this cluster is modelled on uses
- * amber too.
- *
- * It is left alone here because changing it repaints a lamp the
- * owner looks at every day, and that is his call, not a tidy-up to
- * slip into a test file. Listed so the next new disagreement still
- * fails, and so this one cannot be forgotten.
+ * Kept as an empty list rather than deleted, so that the next one
+ * has somewhere to be declared and a reason to be argued for.
  */
-const KNOWN_DISAGREEMENTS = ['check_engine'];
+const KNOWN_DISAGREEMENTS = [];
 
 describe('both tables describe the same lamp the same way', () => {
   it('finds lamps in both, so this is not passing on an empty set', () => {
@@ -104,13 +98,20 @@ describe('both tables describe the same lamp the same way', () => {
     expect(wrong).toEqual([]);
   });
 
-  /* The known one, pinned to what it actually is. If somebody
-     resolves it - either way - this fails and the note above has to
-     be rewritten rather than left describing a dash that has moved
-     on. */
-  it('check_engine still disagrees, exactly as recorded', () => {
+  /* The one that used to disagree, pinned to its settled values so
+     a revert has to be deliberate. Amber and caution, on both. */
+  it('check_engine is amber on both, which is factory', () => {
     expect(catalogue.check_engine.severity).toBe('caution');
-    expect(WARNING_CONFIG.check_engine.color).toBe('#EF4444');
+    expect(WARNING_CONFIG.check_engine.color).toBe('#F59E0B');
+  });
+
+  /* The dial notice draws the same fault on the speedo face. If it
+     and the telltale disagree, the cluster shows one fault in two
+     colours at once - which is what happened in #216, in the other
+     direction. */
+  it('the dial notice matches the telltale', () => {
+    const { GAUGE_NOTICES } = require('../gaugeNotice');
+    expect(GAUGE_NOTICES.check_engine.color).toBe(WARNING_CONFIG.check_engine.color);
   });
 });
 

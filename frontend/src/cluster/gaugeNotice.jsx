@@ -93,14 +93,16 @@ export const GAUGE_NOTICES = {
   },
   check_engine: {
     icon: 'mil',
-    /* Red, because the telltale for this fault is red.
+    /* Amber, following its telltale.
      *
-     * This was amber until the cross-check against WARNING_CONFIG
-     * ran, and the cluster was drawing the same fault in two colours
-     * at once - an amber symbol in the dial over a red CHECK ENGINE
-     * on the band. Colour is the fastest thing the eye reads here;
-     * two answers for one fault is worse than either. */
-    color: '#EF4444',
+     * This was amber, then red in #216 to match a telltale that was
+     * itself red, and is amber again now that the telltale has gone
+     * back to the factory colour. The rule that moved it both times
+     * is the one that matters: the dial and the band must not draw
+     * the same fault in two colours, because colour is the fastest
+     * thing the eye reads here and two answers is worse than
+     * either. */
+    color: '#F59E0B',
     lines: ['Engine management', 'problem'],
     contact: true,
   },

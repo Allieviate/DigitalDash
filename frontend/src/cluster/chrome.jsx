@@ -681,6 +681,10 @@ const MARKER_PALETTE = {
   cold: COLORS.coolantCold,
   hot: COLORS.redHot,
   low: COLORS.amber,
+  /* The coolant caution band, same amber the low-fuel marker uses.
+     Named separately from `low` because the two are different facts
+     that happen to share a colour, and one of them could change. */
+  caution: COLORS.amber,
 };
 
 /**
