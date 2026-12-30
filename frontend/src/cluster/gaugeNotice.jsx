@@ -1,5 +1,6 @@
 import React from 'react';
 import { ISO_LAMP_ICONS, ISO_VIEWBOX } from './isoIcons';
+import { useCallback, useState } from 'react';
 import { useSignalsAreAvailable } from '../contexts/VehicleDataContext';
 
 /*
@@ -198,11 +199,56 @@ export function noticeLines(notice) {
  */
 export function useGaugeNotice(signals) {
   const available = useSignalsAreAvailable(NOTICE_PRIORITY);
-  if (!signals) return null;
-  const lit = NOTICE_PRIORITY.filter(
-    (type, i) => Boolean(signals[type]) && available[i]
-  );
-  return pickNotice(lit);
+  const [dismissed, setDismissed] = useState(() => new Set());
+
+  const lit = signals
+    ? NOTICE_PRIORITY.filter((type, i) => Boolean(signals[type]) && available[i])
+    : [];
+
+  const notice = pickNotice(lit.filter((t) => !dismissed.has(t)));
+
+  /* Tapping is the only way to acknowledge one.
+   *
+   * The owner, on the difference from the car this is modelled on:
+   * "the 10th gen has buttons to get rid of the notifications or to
+   * hide the notifications temporarily. We don't have that. We don't
+   * have buttons. So unless you tap the screen where that
+   * notification is... it'll just stay there."
+   *
+   * So the notice itself is the button.
+   *
+   * It comes back on the next key start and not before. His call,
+   * and the reasoning is the right one: "not after a while because
+   * that'll become annoying for the user... upon every key start. It
+   * comes back, or whenever the Pi restarts."
+   *
+   * Which is why this is plain component state and nothing is
+   * written to disk. The dash is reloaded by the kiosk on every
+   * start, so "until the next key start" IS the lifetime of this
+   * state - no expiry to tune, no stored flags to go stale, and no
+   * way for a dismissal to outlive the drive it was made on.
+   *
+   * It deliberately does NOT clear when the fault clears. A check
+   * engine light that flickers off and back on would otherwise
+   * re-announce itself mid-drive, which is the annoyance he asked to
+   * avoid, and the telltale on the band never went out anyway.
+   *
+   * The two that mean stop the car cannot be dismissed at all. A
+   * message you can wave away is a message that gets waved away, and
+   * low oil pressure waved away at speed is an engine. */
+  const dismiss = useCallback(() => {
+    const t = notice && notice.type;
+    if (!t || GAUGE_NOTICES[t]?.stop) return;
+    setDismissed((prev) => {
+      if (prev.has(t)) return prev;
+      const next = new Set(prev);
+      next.add(t);
+      return next;
+    });
+  }, [notice]);
+
+  if (!notice) return null;
+  return { ...notice, dismissable: !notice.stop, dismiss };
 }
 
 /* Where the symbol and each line sit inside the fade.
@@ -286,6 +332,21 @@ export const GaugeNotice = ({ notice, cx, cy, idSuffix }) => {
       </defs>
       <circle cx={cx} cy={cy} r={NOTICE_R} fill={`url(#${fadeId})`}
         data-testid="gauge-notice-fade" />
+
+      {/* The tap target, over the fade and under nothing.
+          Drawn as a filled transparent circle rather than relying on
+          the text: a finger on a car dashboard is wider than a line
+          of 3.5px type, and aiming at the words would mean missing
+          most of the time. */}
+      {notice.dismissable && notice.dismiss && (
+        <circle
+          cx={cx} cy={cy} r={NOTICE_R}
+          fill="transparent"
+          style={{ cursor: 'pointer', pointerEvents: 'auto' }}
+          onClick={notice.dismiss}
+          data-testid="gauge-notice-dismiss"
+        />
+      )}
 
       {Sym && (
         <g
