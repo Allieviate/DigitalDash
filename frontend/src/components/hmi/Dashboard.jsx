@@ -24,6 +24,8 @@ import {
   TONE_COLOR, LAMP_OVERFLOW_CATALOGUE, overflowVisible,
 } from '../../cluster/chrome';
 import { useLampStates } from '../../cluster/useLampStates';
+import { SelfTestContext } from '../../cluster/selfTest';
+import { useStartupSelfTest } from '../../cluster/useStartupSelfTest';
 import { useSourceStatus } from '../../contexts/VehicleDataContext';
 import EditModeLegend from './EditModeLegend';
 import { useLayoutStore } from '../../hooks/useLayoutStore';
@@ -509,6 +511,10 @@ const BG_GRADIENT =
    * that one would take a reading off the cluster to print a message,
    * which is the trade this design exists to avoid. */
   const gaugeNotice = useGaugeNotice(signals);
+  /* The startup self-test. Runs once per mount of the cluster, which
+     is once per key-on, because App only mounts this after the boot
+     screen hands over. */
+  const selfTest = useStartupSelfTest();
 
   // Shorthand for editable props
   const ep = (id, label) => ({
@@ -517,7 +523,12 @@ const BG_GRADIENT =
   });
 
   return (
-    <div className="relative w-full h-full overflow-hidden" data-testid="dashboard">
+   /* Everything the cluster draws sits inside the self-test flag, so
+      WarningLight picks it up wherever it is rendered from - the top
+      row, both overflow halves, and the slots between the side
+      gauges - without any of them having to be told. */
+   <SelfTestContext.Provider value={selfTest.active}>
+    <div className="relative w-full h-full overflow-hidden" data-testid="dashboard" data-self-test={selfTest.active ? 'on' : 'off'}>
       {/* Background */}
       <div className="absolute inset-0" style={{ background: BG_GRADIENT, ...dim }} data-testid="dashboard-bg" />
 
@@ -651,6 +662,7 @@ const BG_GRADIENT =
                 id="tach"
                 value={signals.rpm}
                 live={rpmLive}
+                needleRef={selfTest.tachNeedle}
                 max={tach.maxRpm}
                 ticks={tachTicks}
                 unit="x1000r/min"
@@ -741,6 +753,7 @@ const BG_GRADIENT =
                 id="speedo"
                 value={speedo.toDial(signals.speed_mph)}
                 live={speedLive}
+                needleRef={selfTest.speedoNeedle}
                 max={speedo.max}
                 ticks={speedo.ticks}
                 unit={unitLabel('speed', speedo.unit).toLowerCase()}
@@ -876,6 +889,7 @@ const BG_GRADIENT =
         />
       )}
     </div>
+   </SelfTestContext.Provider>
   );
 };
 

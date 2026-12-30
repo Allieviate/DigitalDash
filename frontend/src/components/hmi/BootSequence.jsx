@@ -1,14 +1,5 @@
-import React, { useMemo, useState, useEffect, useLayoutEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { GaugePod } from './Retro89Cluster';
-import { WARNING_CONFIG } from './WarningPanel';
-import { IsoSymbol } from '../../cluster/chrome';
-import { ISO_LAMP_ICONS } from '../../cluster/isoIcons';
-import { useShiftPoints } from '../../cluster/useShiftPoints';
-import { tachNumerals } from '../../cluster/tachScale';
-import {
-  GAUGE_START_ANGLE, GAUGE_END_ANGLE, GAUGE_SWEEP,
-} from '../../cluster/analogGauge';
 import { useBootChecks, CHECK_STATE } from '../../hooks/useBootChecks';
 
 /*
@@ -215,73 +206,6 @@ const HondaLogoAnimation = ({ onComplete }) => {
 };
 
 
-/*
- * The bulb check: every telltale lit at once, during the sweep.
- *
- * WHY IT RIDES ALONG WITH THE SWEEP
- *
- * A real cluster does both at key-on together - needles out and back
- * while every lamp lights - and it is the same question being asked
- * of the dash: does the thing that is supposed to warn you still
- * work. Giving it its own phase would add seconds to a boot that is
- * already long enough to sit through. This costs none.
- *
- * WHAT IT REPLACES
- *
- * BulbCheckSequence.jsx, which was built for exactly this and was
- * imported by nothing - the startup check never ran on the car. It
- * was not simply unwired, either. It swept its own gauges, which
- * duplicated the sweep this file already does, and its "lamps" were
- * six lucide icons: a wrench for check engine, a droplet for oil, a
- * triangle labelled "Shift Lights". Those are not the symbols this
- * dash shows, which is why WarningPanel is held lucide-free by a
- * guard. A bulb check that lights different pictures from the ones
- * you will see at speed verifies nothing and teaches the wrong
- * glyphs.
- *
- * DRIVEN FROM THE LAMP TABLE, NOT A LIST
- *
- * The lamps come from WARNING_CONFIG itself, in its own colours. A
- * hand-written list here is a list that goes stale the first time a
- * lamp is added - which is precisely how the old one ended up
- * missing ABS, SRS, brake, coolant, maintenance and both beams while
- * carrying an entry for shift lights, which are not a telltale at
- * all.
- */
-const BULB_SIZE = 30;
-const BULB_BOX = 34;
-
-export const BulbCheckRow = () => {
-  const lamps = Object.entries(WARNING_CONFIG)
-    .filter(([, cfg]) => ISO_LAMP_ICONS[cfg.icon]);
-  return (
-    <div
-      className="flex items-center justify-center flex-wrap"
-      style={{ gap: 14, maxWidth: 560 }}
-      data-testid="boot-bulb-check"
-    >
-      {lamps.map(([key, cfg]) => (
-        <svg
-          key={key}
-          width={BULB_BOX}
-          height={BULB_BOX}
-          viewBox={`0 0 ${BULB_BOX} ${BULB_BOX}`}
-          data-testid={`boot-bulb-${key}`}
-        >
-          <IsoSymbol
-            x={BULB_BOX / 2}
-            y={BULB_BOX / 2}
-            icon={cfg.icon}
-            color={cfg.color}
-            size={BULB_SIZE}
-            testId={`boot-bulb-sym-${key}`}
-          />
-        </svg>
-      ))}
-    </div>
-  );
-};
-
 export const BootSequence = ({ onComplete }) => {
   const [phase, setPhase] = useState('logo');
   const [visibleSteps, setVisibleSteps] = useState([]);
@@ -303,34 +227,6 @@ export const BootSequence = ({ onComplete }) => {
   const bootChecks = useBootChecks();
   const checksRef = useRef(bootChecks);
   checksRef.current = bootChecks;
-  /*
-   * The sweep needle is driven straight into the DOM node, not held
-   * in state.
-   *
-   * It used to be useState, set from inside requestAnimationFrame -
-   * so every one of the 108 frames of the sweep re-rendered this
-   * whole component: AnimatePresence, the full-screen backdrop, the
-   * progress bar and every framer-motion node under them, all to
-   * change one rotation. React reconciliation 60 times a second, on a
-   * Pi, to move a needle the GPU could have moved by itself.
-   *
-   * Writing node.style.transform costs one property assignment and no
-   * render at all.
-   *
-   * Note there is deliberately no `transform` in the needle's JSX
-   * style. If there were, React would reset it to that value on the
-   * next re-render - and the source-status poll lands every two
-   * seconds, so a sweep would snap back to its start mid-stroke.
-   */
-  const podRef = useRef(null);
-
-  /* The same dial the cluster is about to draw. A sweep test that
-     runs to a different top than the instrument it hands over to is
-     testing someone else's gauge. */
-  const tach = useShiftPoints();
-  const tachTicks = useMemo(
-    () => tachNumerals(tach.maxRpm).map((n) => n.n), [tach.maxRpm],
-  );
   const [showK, setShowK] = useState(false);
 
   const onCompleteRef = useCallbackRef(onComplete);
@@ -359,7 +255,16 @@ export const BootSequence = ({ onComplete }) => {
       setTimeout(() => {
         setVisibleSteps(prev => [...prev, check]);
         if (index === checks.length - 1) {
-          timers.push(setTimeout(() => setPhase('sweep'), STEP_SETTLE_MS));
+          /* Straight to complete. The sweep and the bulb check used
+             to be a phase here, animating a tach pod and a row of
+             lamps that were thrown away a moment later. They happen
+             on the real cluster now - see useStartupSelfTest - which
+             is both the honest version and about two seconds off
+             this screen. */
+          timers.push(setTimeout(() => {
+            setPhase('complete');
+            onCompleteRef.current?.();
+          }, STEP_SETTLE_MS));
         }
       }, index * STEP_INTERVAL_MS)
     );
@@ -372,81 +277,6 @@ export const BootSequence = ({ onComplete }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
 
-  // Sweep phase: gauge test.
-  //
-  // useLayoutEffect, not useEffect: this parks the needle at the start
-  // of its travel, and a layout effect runs before the browser paints.
-  // From useEffect the first painted frame would show the needle
-  // un-rotated and it would visibly jump into position.
-  useLayoutEffect(() => {
-    if (phase !== 'sweep') return undefined;
-
-    /* The pod's needle, found after mount.
-     
-       GaugePod positions it from its `value` prop, which is the right
-       shape for a cluster reading a signal and the wrong one for a
-       1.8s sweep - driving it that way means a re-render per frame,
-       which is the mistake that had this screen at 25fps before it
-       was rewritten. The pod is rendered once at rest and its needle
-       is then moved directly.
-     
-       Its 100ms ease is removed for the same reason: a transition
-       chasing a per-frame write fights the animation rather than
-       smoothing it. */
-    const node = podRef.current
-      ? podRef.current.querySelector('[data-testid="tach-needle"]')
-      : null;
-    if (node) node.style.transition = 'none';
-    const setAngle = (deg) => {
-      if (node) node.style.transform = `rotate(${deg}deg)`;
-    };
-
-    const duration = 1800;
-    let startTime = null;
-    let frame = null;
-    let doneTimer = null;
-
-    // rAF hands us a timestamp; Date.now() inside the callback was
-    // measuring from whenever the effect happened to run rather than
-    // from the first frame actually drawn.
-    const animate = (now) => {
-      if (startTime === null) startTime = now;
-      const progress = Math.min((now - startTime) / duration, 1);
-
-      /* Out to the top of the dial over the first half, back to rest
-         over the second, eased at each end so it settles rather than
-         stops dead.
-       
-         The angles are the pod's own, so the needle actually reaches
-         the last numeral. It used to run -120 to +120 against painted
-         artwork, which meant the sweep stopped somewhere short of, or
-         past, whatever the tach was set to. */
-      const leg = progress < 0.5 ? progress * 2 : (progress - 0.5) * 2;
-      const eased = 1 - Math.pow(1 - leg, 3);
-      setAngle(progress < 0.5
-        ? GAUGE_START_ANGLE + GAUGE_SWEEP * eased
-        : GAUGE_END_ANGLE - GAUGE_SWEEP * eased);
-
-      if (progress < 1) {
-        frame = requestAnimationFrame(animate);
-      } else {
-        setAngle(GAUGE_START_ANGLE);
-        doneTimer = setTimeout(() => {
-          setPhase('complete');
-          onCompleteRef.current?.();
-        }, 200);
-      }
-    };
-
-    setAngle(GAUGE_START_ANGLE);
-    frame = requestAnimationFrame(animate);
-
-    return () => {
-      if (frame !== null) cancelAnimationFrame(frame);
-      if (doneTimer !== null) clearTimeout(doneTimer);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase]);
 
   return (
     <AnimatePresence>
@@ -554,29 +384,6 @@ export const BootSequence = ({ onComplete }) => {
             </div>
           )}
 
-          {phase === 'sweep' && (
-            <div className="flex flex-col items-center gap-4">
-              {/* The pod renders its own needle, ticks, numerals and
-                  hub cap. The needle is still driven imperatively -
-                  see the sweep effect - by reaching for it after mount
-                  rather than by re-rendering the pod sixty times a
-                  second with a new value. */}
-              <div className="relative w-56 h-56" ref={podRef} data-testid="boot-sweep-gauge">
-                <GaugePod
-                  id="tach"
-                  value={0}
-                  max={tach.maxRpm}
-                  ticks={tachTicks}
-                  unit="x1000r/min"
-                  redlineStart={tach.redline}
-                />
-              </div>
-              <BulbCheckRow />
-              <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="text-xs uppercase tracking-widest text-zinc-500 font-orbitron">
-                Gauge Sweep &amp; Bulb Check
-              </motion.div>
-            </div>
-          )}
 
           <div className="absolute bottom-10 left-1/2 -translate-x-1/2 w-56">
             <div className="h-1 bg-zinc-900 rounded-full overflow-hidden">
@@ -595,8 +402,7 @@ export const BootSequence = ({ onComplete }) => {
                 animate={{
                   scaleX: phase === 'logo' ? 0.25 :
                           phase === 'name' ? 0.5 :
-                          phase === 'text' ? 0.75 :
-                          phase === 'sweep' ? 0.95 : 1
+                          phase === 'text' ? 0.9 : 1
                 }}
                 transition={{ duration: 0.6 }}
               />

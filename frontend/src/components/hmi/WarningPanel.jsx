@@ -2,6 +2,7 @@ import React from 'react';
 import { IsoLampGlyph } from '../../cluster/isoIcons';
 import { useSignalIsAvailable, useVehicleData } from '../../contexts/VehicleDataContext';
 import { useSettingsSelector } from '../../contexts/SettingsContext';
+import { useSelfTest } from '../../cluster/selfTest';
 import { UNMONITORED_OPACITY } from '../../cluster/theme';
 
 /* The Default Layout's telltales, as ISO 7000 symbols.
@@ -268,6 +269,7 @@ export const WarningLight = ({ type, active, className = '' }) => {
   // An unmonitored lamp is drawn faint so it reads as absent rather
   // than as reassurance.
   const monitored = useSignalIsAvailable(type);
+  const selfTest = useSelfTest();
   const hiddenByUser = useSettingsSelector(
     (st) => st.lamp_visibility?.[type] === false
   );
@@ -275,11 +277,30 @@ export const WarningLight = ({ type, active, className = '' }) => {
   const config = WARNING_CONFIG[type];
   if (!config) return null;
 
+  /* The startup self-test lights everything, and overrides both of
+     the rules below.
+     
+     It overrides `hidden` because a lamp the driver chose not to see
+     day to day still has to prove it can light - hiding is about
+     clutter, not about opting out of the check.
+     
+     It overrides `monitored` for a subtler reason. A lamp nothing is
+     feeding is drawn faint the rest of the time, because a dark
+     telltale is a claim that it was checked and is fine. During a
+     bulb check the claim being made is a different one - "this bulb
+     works" - and that is true whether or not a sender is wired to it
+     yet. Real clusters light lamps for options the car does not even
+     have, for exactly this reason.
+     
+     Called up with the other hooks, above the early return for an
+     unknown lamp type - a hook after a conditional return is a hook
+     that does not run on every render. */
+
   // Hidden governs the normal state, never the alarm state - a lamp
   // the driver has hidden still appears the moment it fires.
-  if (!isLampShown(type, active, hiddenByUser)) return null;
+  if (!selfTest && !isLampShown(type, active, hiddenByUser)) return null;
 
-  const lit = active && monitored;
+  const lit = selfTest || (active && monitored);
 
   // The border stays in the box model even when hidden, just
   // transparent. Dropping it entirely would shrink each lamp by 2px
