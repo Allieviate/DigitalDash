@@ -67,12 +67,31 @@ const WARNING_KEYS = [
    * and the ECU link moved down to the gaps: headlights are a status
    * you set, not a fault, and the link lamp reports where the
    * numbers come from rather than anything about the car. */
-  'check_engine', 'maintenance', 'brake_warning', 'abs_warning',
+  'check_engine', 'maintenance',
+  /* SRS came back up from the gauge gap. A lit airbag lamp means the
+     restraints may not fire in a crash - that is a fault, not a
+     status, which is why it is red and cannot be hidden - and the
+     free slot was right here. It takes the third spot on the left so
+     the row stays three and three. */
+  'airbag_warning',
+  'brake_warning', 'abs_warning',
+  /* Back beside the cog, where it had been long enough to look
+     right. Seen on the Pi's own panel rather than over VNC, down in
+     the gauge gap it read as out of place - the owner: "having it
+     down there just seems a little off-putting... I've seen it for
+     so long right next to the cog. It just seemed right."
+     
+     It is the one lamp that is not about the car, so sitting with
+     the settings cog rather than among the faults is arguably where
+     it belongs anyway. */
+  'ecu_link',
 ];
 
 /* Where the lamp row divides. Two and two now that four lamps have
    moved onto their gauges. */
-const LAMP_SPLIT = 2;
+/* Three and three. SRS takes the third slot on the left, so the two
+   halves stay even with ecu_link back beside the cog on the right. */
+const LAMP_SPLIT = 3;
 
 /* Where the turn arrows sit, vertically.
  *
@@ -304,10 +323,19 @@ const GAUGE_GAP_PER_SIDE = 2;
 const GAP_WORDLESS = new Set(['low_beam', 'high_beam']);
 
 const GAUGE_GAP_CATALOGUE = [
-  { id: 'airbag_warning', half: 'left' },
+  /* Both beams in the same gap, not one each side.
+   *
+   * The owner, looking at the real panel: "the two lights, I
+   * believe, should be on the same side, not on separate sides,
+   * because that kind of drifts your eyes apart if you look at
+   * them." They are a pair - the same lamp in two states - and
+   * reading one meant checking the far side of the dash for the
+   * other.
+   *
+   * That leaves the right gap empty on purpose, with room for two.
+   * It draws nothing while it waits. */
   { id: 'low_beam', half: 'left' },
-  { id: 'high_beam', half: 'right' },
-  { id: 'ecu_link', half: 'right' },
+  { id: 'high_beam', half: 'left' },
 ];
 
 /*

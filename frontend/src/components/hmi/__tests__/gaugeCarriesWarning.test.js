@@ -117,7 +117,8 @@ describe('the top lamp row gave four lamps to the gauges', () => {
        whatever have you, can be on the side." What is up here now is
        only what means something is wrong. */
     expect(keys()).toEqual(
-      ['check_engine', 'maintenance', 'brake_warning', 'abs_warning'],
+      ['check_engine', 'maintenance', 'airbag_warning',
+       'brake_warning', 'abs_warning', 'ecu_link'],
     );
   });
 

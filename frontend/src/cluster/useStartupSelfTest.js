@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { needleAngleFor } from '../components/hmi/Retro89Cluster';
-import { SELF_TEST_SWEEP_MS, SELF_TEST_HOLD_MS } from './selfTest';
+import { SELF_TEST_SWEEP_MS, SELF_TEST_HOLD_MS, SELF_TEST_SETTLE_MS } from './selfTest';
 
 /*
  * The cluster proving itself, on the cluster you actually drive with.
@@ -55,6 +55,7 @@ export const useStartupSelfTest = () => {
       if (node) node.style.transform = `rotate(${needleAngleFor(frac, 1)}deg)`;
     };
 
+    let settle = null;
     let start = null;
     const animate = (now) => {
       if (start === null) start = now;
@@ -70,20 +71,45 @@ export const useStartupSelfTest = () => {
     frame = requestAnimationFrame(animate);
 
     const done = setTimeout(() => {
-      /* Hand the needles back to React before the lamps go out.
-         Clearing the inline transform is what lets the pod's own
-         rendered angle take over again; leaving it would freeze both
-         needles at rest no matter what the car was doing. */
-      nodes.forEach((n, i) => {
-        n.style.transform = '';
-        n.style.transition = saved[i] || '';
+      /*
+       * Travel to the live reading, rather than letting go of it.
+       *
+       * Clearing the inline transform here was the bug. React's
+       * virtual value for that style never changed while the sweep
+       * ran, so React does not re-apply it on the next render - the
+       * needle was left with no transform at all, resting at zero,
+       * until the next rpm tick finally differed and snapped it
+       * across the dial in the pod's ordinary 100ms.
+       *
+       * So the inline transform stays, and is set to where React
+       * already means the needle to be: data-angle, which the pod
+       * publishes for exactly this. A longer transition carries it
+       * there, and the needle arrives at the value the DOM and React
+       * now agree on. Nothing has to be cleared, and the first real
+       * rpm change overwrites it in the ordinary way.
+       */
+      nodes.forEach((n) => {
+        const live = Number(n.getAttribute('data-angle'));
+        n.style.transition = `transform ${SELF_TEST_SETTLE_MS}ms ease-out`;
+        if (Number.isFinite(live)) n.style.transform = `rotate(${live}deg)`;
       });
       setActive(false);
+
+      /* Once it has arrived, ordinary updates take their own timing
+         back. Leaving the long transition in place would make every
+         rpm change drift for most of a second. */
+      settle = setTimeout(() => {
+        nodes.forEach((n, i) => { n.style.transition = saved[i] || ''; });
+      }, SELF_TEST_SETTLE_MS);
     }, SELF_TEST_HOLD_MS);
 
     return () => {
       if (frame !== null) cancelAnimationFrame(frame);
       clearTimeout(done);
+      if (settle !== null) clearTimeout(settle);
+      /* Unmount is the one case where clearing IS right: the pods are
+         going away with it, so there is no React angle to agree with
+         and nothing left to look wrong. */
       nodes.forEach((n, i) => {
         if (!n) return;
         n.style.transform = '';

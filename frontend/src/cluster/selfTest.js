@@ -28,3 +28,17 @@ export const useSelfTest = () => useContext(SelfTestContext);
    the needles settle, which is what the extra 400ms is. */
 export const SELF_TEST_SWEEP_MS = 1500;
 export const SELF_TEST_HOLD_MS = 1900;
+
+/* How long the needles take to travel from rest to whatever the car
+   is actually doing, once the sweep lets go.
+   
+   The owner, watching it on the Pi's own panel: "it'll go do the
+   sweep, but then it'll snap to the simulation. When there should be
+   a smooth transition, because in all reality, that would break a
+   fucking needle... It's going to go up to that number that you're
+   revving at."
+   
+   Right on both counts. A real needle has mass and cannot teleport,
+   and the 100ms the pod uses for ordinary updates is tuned for small
+   changes between frames, not for a full-dial journey from rest. */
+export const SELF_TEST_SETTLE_MS = 800;

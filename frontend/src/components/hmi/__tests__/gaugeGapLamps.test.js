@@ -158,15 +158,22 @@ describe('gauge gap slots', () => {
      that deleted ECU LINK from the gaps passed clean - and losing it
      takes the SIM/LIVE/STALE readout off the dash entirely, while
      the right gap still looks populated because the beam is there. */
-  it('carries the four lamps that came off the top row', () => {
+  it('carries the beams, together, with the right gap held open', () => {
     const block = DASH.slice(DASH.indexOf('const GAUGE_GAP_CATALOGUE'),
                              DASH.indexOf('const GaugeGapSlots'));
     const pairs = [...block.matchAll(/id: '([a-z_]+)', half: '([a-z]+)'/g)]
       .map((m) => `${m[2]}:${m[1]}`);
-    expect(pairs.sort()).toEqual([
-      'left:airbag_warning', 'left:low_beam',
-      'right:ecu_link', 'right:high_beam',
-    ]);
+    /* Both beams on one side, which is the point: "that kind of
+       drifts your eyes apart if you look at them." They are the same
+       lamp in two states, so reading one should not mean checking
+       the far side of the dash for the other.
+       
+       SRS and ECU LINK went back up top - SRS because a lit airbag
+       lamp is a fault, ECU LINK because it had sat beside the cog
+       long enough to look wrong anywhere else. Nothing is catalogued
+       for the right gap, deliberately: it holds two and draws
+       nothing until there is something to put there. */
+    expect(pairs.sort()).toEqual(['left:high_beam', 'left:low_beam']);
   });
 
   it('is placed in both columns', () => {

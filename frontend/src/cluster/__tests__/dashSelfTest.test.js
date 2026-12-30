@@ -91,21 +91,60 @@ describe('the needles are the real ones', () => {
 
   /* Leaving the inline transform behind would freeze both needles at
      rest no matter what the car was doing afterwards. */
-  it('hands the needles back to React when it finishes', () => {
+  /*
+   * The completion path travels to the live reading; it does not let
+   * go of it.
+   *
+   * Clearing the inline transform here was the bug the owner caught
+   * on the Pi's own panel: "it'll go do the sweep, but then it'll
+   * snap to the simulation." React's virtual value for that style
+   * never changed while the sweep ran, so React does not re-apply it
+   * - the needle was left with no transform at all, sitting at zero,
+   * until the next rpm tick differed and threw it across the dial.
+   *
+   * Clearing is still right on unmount, where the pods go too.
+   */
+  it('eases to the live angle instead of clearing the transform', () => {
     const src = code('cluster', 'useStartupSelfTest.js');
-    /* Two separate paths clear the transform: the completion timer
-       and the unmount cleanup. Asserting the text appears somewhere
-       is satisfied by either, so a break in the completion path
-       passed clean - and that is the one that matters, because
-       unmount does not happen in normal running. The needles would
-       have frozen at rest for the whole drive. */
     const done = src.slice(src.indexOf('const done = setTimeout'),
                            src.indexOf('return () =>'));
-    expect(done).toMatch(/style\.transform = '';/);
-    expect(done).toMatch(/style\.transition = saved\[i\]/);
+    expect(done).toMatch(/getAttribute\('data-angle'\)/);
+    expect(done).toMatch(/rotate\(\$\{live\}deg\)/);
+    /* The transition line itself, not merely a mention of the
+       constant somewhere in the block - it is named again on the
+       timer two lines down, which is what let a break replacing this
+       transition with 'none' pass clean. */
+    expect(done).toMatch(
+      /style\.transition = `transform \$\{SELF_TEST_SETTLE_MS\}ms ease-out`/);
+    expect(done).not.toMatch(/style\.transform = '';/);
+  });
 
+  it('gives ordinary updates their own timing back afterwards', () => {
+    const done = code('cluster', 'useStartupSelfTest.js');
+    expect(done).toMatch(/settle = setTimeout/);
+    expect(done).toMatch(/style\.transition = saved\[i\]/);
+    expect(done).toMatch(/clearTimeout\(settle\)/);
+  });
+
+  it('still clears on unmount, where the pods go with it', () => {
+    const src = code('cluster', 'useStartupSelfTest.js');
     const cleanup = src.slice(src.indexOf('return () =>'));
     expect(cleanup).toMatch(/style\.transform = '';/);
+  });
+
+  /* The angle has to come from the pod, or the hook is guessing at
+     where React means the needle to be. */
+  it('the pod publishes the angle the hook reads', () => {
+    expect(code('components', 'hmi', 'Retro89Cluster.jsx'))
+      .toMatch(/data-angle=\{needleAngle\}/);
+  });
+
+  /* Long enough to read as travel, not so long that it is still
+     moving when you pull away. */
+  it('settles over most of a second, not the pods 100ms', () => {
+    const { SELF_TEST_SETTLE_MS } = require('../selfTest');
+    expect(SELF_TEST_SETTLE_MS).toBeGreaterThan(400);
+    expect(SELF_TEST_SETTLE_MS).toBeLessThan(1500);
   });
 
   it('takes the pods transition off first, or it fights a CSS animation', () => {
