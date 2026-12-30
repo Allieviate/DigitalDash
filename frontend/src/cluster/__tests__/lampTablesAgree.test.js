@@ -142,3 +142,68 @@ describe('the differences between the tables are declared', () => {
     }
   });
 });
+
+describe('permanence is stated once, not twice', () => {
+  /*
+   * PERMANENT_LAMPS was a hand-kept Set saying what Track's
+   * catalogue already said with `permanent: true`. Two statements of
+   * one fact, which drifted exactly once - airbag_warning was
+   * permanent on Track and absent from the Set, and only the
+   * cross-check above caught it. It derives now, so there is nothing
+   * left to drift.
+   */
+  it('derives from the catalogue rather than restating it', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const src = fs.readFileSync(
+      path.join(__dirname, '..', '..', 'components', 'hmi', 'WarningPanel.jsx'), 'utf8');
+    expect(src).toMatch(/PERMANENT_LAMPS = new Set\(\s*\n?\s*LAMP_CATALOGUE\.filter/);
+    /* The literal list is gone, not merely unused beside it. */
+    expect(src).not.toMatch(/PERMANENT_LAMPS = new Set\(\[/);
+  });
+
+  it('comes out as the lamps this cluster actually draws', () => {
+    const { PERMANENT_LAMPS } = require('../../components/hmi/WarningPanel');
+    expect([...PERMANENT_LAMPS].sort()).toEqual([
+      'airbag_warning', 'brake_warning', 'ecu_link',
+      'high_coolant', 'oil_pressure_warning',
+    ]);
+  });
+
+  /* charging is permanent on Track and has no entry here, because
+     this layout reads charging off the battery gauge's danger band
+     rather than as a lamp. If it ever gains an entry it becomes
+     permanent automatically, which is the point of deriving. */
+  it('leaves out a permanent Track lamp this cluster does not draw', () => {
+    const { PERMANENT_LAMPS, WARNING_CONFIG: cfg } = require('../../components/hmi/WarningPanel');
+    expect(catalogue.charging.permanent).toBe(true);
+    expect(cfg.charging).toBeUndefined();
+    expect(PERMANENT_LAMPS.has('charging')).toBe(false);
+  });
+});
+
+describe('the three fields that sound alike', () => {
+  /* `critical` governs the PULSE, not hiding - a claim this file's
+     own comment once got wrong, which survived a review. Asserted so
+     the next person reads it from a test rather than from prose. */
+  it('critical drives the pulse, not hideability', () => {
+    const fs = require('fs');
+    const path = require('path');
+    const src = fs.readFileSync(
+      path.join(__dirname, '..', '..', 'components', 'hmi', 'WarningPanel.jsx'), 'utf8');
+    expect(src).toMatch(/!config\.critical \? 'animate-pulse-glow'/);
+    /* Hiding is decided by PERMANENT_LAMPS, and nowhere consults
+       `critical` to do it. */
+    expect(src).toMatch(/if \(PERMANENT_LAMPS\.has\(type\)\) return true;/);
+    expect(src).not.toMatch(/critical.*return true;/);
+  });
+
+  /* Colour cannot be derived from severity: the beams are statuses,
+     green and blue, with no severity at all. */
+  it('colour is not derivable from severity', () => {
+    const { WARNING_CONFIG: cfg } = require('../../components/hmi/WarningPanel');
+    expect(cfg.low_beam.color).toBe('#4ADE80');
+    expect(cfg.high_beam.color).toBe('#60A5FA');
+    expect(catalogue.low_beam).toBeUndefined();
+  });
+});
