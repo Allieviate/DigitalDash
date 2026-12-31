@@ -109,6 +109,17 @@ which is the worst moment to discover a crash.
 **Mount every component in its alarmed state, not only its quiet
 one.** The quiet path had been proving nothing about the loud one.
 
+**It happened again on 2026-12-30**, in a module rather than a
+branch: `selfTest.js` was edited to use `useEffect` and imported only
+`createContext` and `useContext`. The build printed *Compiled
+successfully* with no warning, and the entire app rendered **blank** —
+no error in the console, nothing on screen. An undefined identifier at
+module scope takes the whole bundle down, and the build will not tell
+you.
+
+**A build is not a load.** The check after any edit that adds an
+identifier is to open the page, not to read the compile output.
+
 ---
 
 ## A working fallback hides the failure it is covering
@@ -237,6 +248,52 @@ unrepresentable rather than merely detected.
 
 **When a break test finds a hole, ask whether the shape can be changed
 so the hole cannot exist, before writing a test for it.**
+
+---
+
+## A fast machine is not slow hardware, and the gap hides races
+
+**Three defects in one night had this shape**: correct in a warm x86
+container, wrong on the Pi, and invisible to every measurement taken
+here. They are not flaky tests. They are real races that only one of
+the two machines is slow enough to lose.
+
+| | what raced | why only the Pi saw it |
+|---|---|---|
+| #245 → #251 | Track's sweep re-rendered 370 SVG elements, 20 times a second | the container absorbs 7,400 reconciliations/sec; a booting Pi does not |
+| #252, half one | React and the frame loop both wrote the needle's `transform` | the loop wins by volume at 60fps; starved, React's 14/sec wins |
+| #252, half two | React took the needle back mid-travel, retiming 800ms to 100ms | smooth when little distance is left; a jump when the starved loop left the needle further out |
+
+**The tell is two writers on one property, or one writer assuming it
+gets its frames.** Neither is visible in a measurement that samples
+the end state, and both measure perfectly in a container. The
+questions that find them:
+
+- *What else writes this?* If React sets a style from props and
+  something also writes it imperatively, that is a race whatever the
+  frame rate — the fast machine is just winning it.
+- *What happens to this if the frames don't come?* An animation that
+  assumes its loop runs is a different program when it doesn't.
+- *When does this run?* All three fired at mount, during the busiest
+  two seconds of startup. A container is warm by then; a Pi is still
+  bringing up the backend, Chromium and the first paint.
+
+**The fix shape, all three times, is to take a writer away** — not to
+tune a timing. The sweep owns the needle outright while it runs and
+React's style omits the property; the bar sweep writes attributes
+instead of asking React to re-render.
+
+### And counting the wrong thing is how the first one got written
+
+#245 argued its way past the standing no-setState-in-an-animation
+rule: *"a dozen short `<line>`s at 20 steps a second is a different
+shape"* from a gauge pod redrawn 120 times a second.
+
+That counted the elements that **change**. React re-renders the
+**component** — 370 elements. The rule was right and the exception
+was arithmetic on the wrong number.
+
+**Count what re-renders, not what differs.**
 
 ---
 

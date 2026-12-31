@@ -12,9 +12,9 @@ Method lives in `verification-lessons.md`. This doc is state.
 ## Where it is now
 
 Repo `Allieviate/DigitalDash`, branch **`Version-3`**, all PRs merge
-there directly. Latest merged: **#247. Zero open PRs.**
+there directly. Latest merged: **#252. Zero open PRs.**
 
-Suites: frontend **1560**. Backend **541**.
+Suites: frontend **1565**. Backend **541**.
 
 **Three clusters are built.** The *ids* are `classic`, `hybrid` and
 `neoclassical`, deliberately unchanged since #164 renamed the labels.
@@ -130,7 +130,7 @@ There is no `kiosk.service` — it is `frank-kiosk.service`.
 
 | | waiting on |
 |---|---|
-| **the needle snap** | diagnosis — build is current, eases cleanly in test, still snaps on the Pi |
+| **the needle snap** | **his eyes** — two races found and fixed in #252, neither seen fixed on the hardware |
 | Bluetooth media controls | a phone and BlueZ to test against |
 | CAN hardening, CORS origin list | the Pi, with the HAT |
 | door / hood / trunk notices | signals that do not exist on the car |
@@ -306,6 +306,41 @@ of `WARNING_CONFIG` after a comment of mine got it wrong:
 | `critical` | whether a lit lamp holds **steady**; a non-critical one pulses |
 | `permanent` | whether it can be **hidden** in settings |
 | `severity` / `color` | not derivable from each other — the beams are statuses with no severity |
+
+### The night of the 30th: three races, one shape (#251, #252)
+
+He pulled tonight's build and reported two things from the panel:
+*"the snap is still there on the default. And for track, the bulb
+check works, but there's nothing animation going on with the track
+gauge."*
+
+His build was current — the frontend asset published a minute after
+#249 merged — so not staleness. Three defects, all the same shape:
+correct in a warm x86 container, wrong on a Pi, invisible to every
+measurement taken here.
+
+| | what raced |
+|---|---|
+| #251 | Track's sweep re-rendered **370 SVG elements, 20 times a second** |
+| #252 half one | React and the frame loop both wrote the needle's `transform` |
+| #252 half two | React took the needle back mid-travel, retiming 800ms to 100ms |
+
+**#245's mistake is the instructive one.** It argued past the
+standing no-setState-in-an-animation rule on the grounds that *"a
+dozen short `<line>`s at 20 steps a second is a different shape"*.
+That counted the elements that *change*. React re-renders the
+*component*. The rule was right; the exception was arithmetic on the
+wrong number.
+
+The fix all three times was to **take a writer away** rather than
+tune a timing. Measured after #252: 72 needle style writes during the
+self-test, none carrying React's transition, and 70 after it with
+every one carrying it.
+
+**One visible change:** the lamps now stay lit 800ms longer, because
+the self-test is not over until the needles have arrived.
+
+**All of it is still a hypothesis** until he sees it on the panel.
 
 ### Other merges in this range
 
@@ -719,7 +754,13 @@ reply.
 ## Roadmap
 
 ### Next
-1. **The needle snap on the Pi** — the one unexplained defect.
+1. **Confirm #251 and #252 on the panel.** Two races were found
+   behind the needle snap and Track's missing sweep, both of the
+   same shape — correct in a warm container, wrong on a Pi. Fixed
+   and break-tested; neither seen working on the hardware that
+   shows the fault. If the snap survives, the next lever is **when**
+   the self-test runs rather than how: it fires at mount, the
+   busiest moment of startup.
 2. **The '89's telltale row**, which the real housing carries across
    its top and this cluster does not draw at all. The dial
    measurements are in as of #247.
