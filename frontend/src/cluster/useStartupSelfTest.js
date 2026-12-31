@@ -13,7 +13,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
  * or a non-finite value, where needleAngleFor divides straight
  * through and returns NaN. */
 import { gaugeAngle } from './analogGauge';
-import { SELF_TEST_SWEEP_MS, SELF_TEST_HOLD_MS, SELF_TEST_SETTLE_MS,
+import { onSelfTestRequested,
+  SELF_TEST_SWEEP_MS, SELF_TEST_HOLD_MS, SELF_TEST_SETTLE_MS,
   SELF_TEST_SWEEP_STEP_MS } from './selfTest';
 
 /*
@@ -51,6 +52,21 @@ import { SELF_TEST_SWEEP_MS, SELF_TEST_HOLD_MS, SELF_TEST_SETTLE_MS,
  */
 export const useStartupSelfTest = () => {
   const [active, setActive] = useState(true);
+  /* Bumped to run the whole sequence again on request - see
+     onSelfTestRequested. The effect below keys off it, so a bump
+     tears the old run down (clearing its timers and restoring the
+     needles) and starts a clean one. */
+  const [runId, setRunId] = useState(0);
+
+  /* Someone asked for the check to run again. Bumping runId tears
+     the current sequence down through the effect's own cleanup -
+     timers cleared, needle transitions restored - and starts a
+     fresh one, so a second request mid-run cannot leave two sweeps
+     fighting over the same nodes. */
+  useEffect(() => onSelfTestRequested(() => {
+    setActive(true);
+    setRunId((n) => n + 1);
+  }), []);
   /* The same out-and-back journey the needles make, as a fraction,
      for clusters whose gauges are segmented bars.
    
@@ -170,7 +186,7 @@ export const useStartupSelfTest = () => {
         n.style.transition = saved[i] || '';
       });
     };
-  }, []);
+  }, [runId]);   // a bump reruns the whole sequence; see onSelfTestRequested
 
   return { active, subscribeSweep: subscribe, tachNeedle, speedoNeedle };
 };

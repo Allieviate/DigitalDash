@@ -376,3 +376,117 @@ describe('the sweep owns the needle, and hands back only when it has arrived', (
     expect(done).not.toMatch(/style\.transform = '';/);
   });
 });
+
+describe("Track's crescent is the gauge that was missing", () => {
+  /*
+   * #245 and #251 both shipped under the title of giving Track its
+   * sweep, and both only ever touched EdgeGauges - the fuel and
+   * coolant bars down the sides. The crescent tachometer, which is
+   * the instrument anyone means by "the gauge" on this layout, was
+   * never wired to the self-test at all.
+   *
+   * He reported it three times. I fixed the side bars twice and then
+   * went hunting a performance fault that was not there. What
+   * settled it was him saying which gauge: "the fuel and coolant
+   * gauges actually do react now. But still, nothing from the middle
+   * gauge."
+   *
+   * The lesson is in verification-lessons: when a report and a
+   * measurement disagree three times, the thing to check is whether
+   * they are about the same object.
+   */
+  it('the crescent subscribes to the sweep', () => {
+    const src = code('cluster', 'layouts', 'Hybrid.jsx');
+    expect(src).toMatch(/const paintCrescent = useCallback/);
+    expect(src).toMatch(/subscribeSweep\(\(frac\) => paintCrescent\(frac\)\)/);
+  });
+
+  /* The same race the needle had, one layout over: applyRpm runs
+     continuously off the rpm signal while the sweep steps every
+     50ms, so the rpm wins and the crescent shows the idle reading.
+     Caught by screenshotting the peak of the sweep - fifteen cells
+     lit where seventy-seven were asked for. */
+  it('the sweep owns the cells while it runs', () => {
+    const src = code('cluster', 'layouts', 'Hybrid.jsx');
+    expect(src).toMatch(/const sweeping = useRef\(false\)/);
+    const apply = src.slice(src.indexOf('const applyRpm = useCallback'),
+                            src.indexOf('const paintCrescent'));
+    expect(apply.length).toBeGreaterThan(200);
+    expect(apply).toMatch(/if \(sweeping\.current\) return;/);
+  });
+
+  /* Release before repainting, or applyRpm returns early and the
+     crescent sticks wherever the sweep ended. */
+  it('releases before handing back to the live reading', () => {
+    const src = code('cluster', 'layouts', 'Hybrid.jsx');
+    const paint = src.slice(src.indexOf('const paintCrescent'),
+                            src.indexOf('const { subscribeSweep }'));
+    expect(paint.length).toBeGreaterThan(150);
+    expect(paint.indexOf('sweeping.current = false'))
+      .toBeLessThan(paint.indexOf('applyRpm(lastRpm.current)'));
+  });
+
+  /* It hands back to the car's own last reading, not to a value
+     recomputed here - the honesty rule applied to a handoff. */
+  it('hands back to the last live rpm', () => {
+    const src = code('cluster', 'layouts', 'Hybrid.jsx');
+    expect(src).toMatch(/lastRpm\.current = rpm;/);
+    expect(src).toMatch(/applyRpm\(lastRpm\.current\)/);
+  });
+
+  it('the cells are findable, so this can be measured at all', () => {
+    expect(code('cluster', 'layouts', 'Hybrid.jsx'))
+      .toMatch(/data-crescent-cell=\{i\}/);
+  });
+});
+
+describe('the bulb check can be asked for', () => {
+  /*
+   * The startup check happens once, seven and a half seconds into a
+   * boot, and is over in under three. Every observation cost a
+   * reboot, which is most of why the crescent took three rounds to
+   * pin down. It can be run on demand now.
+   */
+  it('a request reaches the mounted cluster', () => {
+    const src = code('cluster', 'selfTest.js');
+    expect(src).toMatch(/export const requestSelfTest/);
+    expect(src).toMatch(/export const onSelfTestRequested/);
+    /* It reports how many clusters picked it up, so "nothing
+       happened" is distinguishable from "nothing was listening". */
+    expect(src).toMatch(/return runListeners\.size/);
+    /* And it actually calls them. Asserting the export and the
+       return value left a version that notified nobody passing
+       clean - the shape of the thing was right and the thing it
+       did was nothing. */
+    expect(src).toMatch(/for \(const fn of runListeners\) fn\(\);/);
+    const { onSelfTestRequested, requestSelfTest } = jest.requireActual('../selfTest');
+    let hits = 0;
+    const off = onSelfTestRequested(() => { hits += 1; });
+    expect(requestSelfTest()).toBeGreaterThan(0);
+    expect(hits).toBe(1);
+    off();
+    expect(requestSelfTest()).toBe(0);
+    expect(hits).toBe(1);
+  });
+
+  it('the hook reruns the whole sequence, not just the lamps', () => {
+    const src = code('cluster', 'useStartupSelfTest.js');
+    expect(src).toMatch(/onSelfTestRequested/);
+    expect(src).toMatch(/setRunId\(\(n\) => n \+ 1\)/);
+    /* Keyed on runId, so a rerun tears the old sequence down
+       through the effect's own cleanup rather than leaving two
+       sweeps fighting over the same nodes. */
+    expect(src).toMatch(/\}, \[runId\]\)/);
+  });
+
+  /* Parked only, like everything else that changes what the
+     instruments are doing. A cluster whose needles sweep to full
+     while the car is moving is lying about the car. */
+  it('is parked-only', () => {
+    const src = code('components', 'hmi', 'AboutTab.jsx');
+    const btn = src.slice(src.indexOf('about-run-self-test') - 700,
+                          src.indexOf('about-run-self-test') + 400);
+    expect(btn.length).toBeGreaterThan(300);
+    expect(btn).toMatch(/disabled=\{locked\}/);
+  });
+});
