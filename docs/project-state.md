@@ -3,7 +3,7 @@
 Running record for the digital cluster in FRAN (1989 Accord LX, K24A2,
 Hondata KPro, Raspberry Pi 5, 12.3" 1920×720 panel).
 
-Read this first in a new session. Last updated 2026-12-30 (midday).
+Read this first in a new session. Last updated 2026-12-31 (small hours).
 
 Method lives in `verification-lessons.md`. This doc is state.
 
@@ -12,9 +12,10 @@ Method lives in `verification-lessons.md`. This doc is state.
 ## Where it is now
 
 Repo `Allieviate/DigitalDash`, branch **`Version-3`**, all PRs merge
-there directly. Latest merged: **#252. Zero open PRs.**
+there directly. Latest merged: **#261. Zero open PRs.**
 
-Suites: frontend **1565**. Backend **541**.
+Suites: frontend **1594**. Backend **561**, plus 2 skipped. Both were
+run for this entry rather than read off a commit message.
 
 **Three clusters are built.** The *ids* are `classic`, `hybrid` and
 `neoclassical`, deliberately unchanged since #164 renamed the labels.
@@ -23,7 +24,7 @@ Suites: frontend **1565**. Backend **541**.
 |---|---|
 | **Default Layout** (`classic`) | the Twin Ring — two large dials. First in the picker |
 | **Track** (`hybrid`) | S2000 crescent tach over an FL5-style valley. `DEFAULT_CLUSTER_ID` |
-| **Neoclassical '89** (`neoclassical`) | the three-dial '89. Built #240, corrected through #243 |
+| **Neoclassical '89** (`neoclassical`) | the three-dial '89. Built #240, measured off the parts in #247, needle redrawn through #254 |
 
 The Default Layout being first in the picker is display order only;
 both halves are pinned by tests, because deriving the default from
@@ -51,10 +52,20 @@ exceptions with reasons and checking the declarations are still true:
 All three read the **import graph**, not the folder a file sits in —
 `lib/importGraph.js` records why.
 
-**The cluster runs a self-test at key-on** (#233, #239, #245): needles
-sweep, segmented bars run their fill up and back, and every telltale
-lights — on the real instruments, on both clusters. Boot reaches the
-dash at **7.5s**, self-test done by **9.0s**.
+**The cluster runs a self-test at key-on** (#233, #239, #245, #251,
+#255–#257): needles sweep, segmented bars run their fill up and back,
+Track's crescent tachometer sweeps, the shift lights run up through
+the rev range, and every telltale lights — on the real instruments, on
+both clusters. Boot reaches the dash at **7.5s**, self-test done by
+**9.0s**, plus the 800ms #252 added by holding the lamps until the
+needles have arrived.
+
+**It can be asked for now** (#255): a *Run bulb check* control on the
+About page reruns the whole sequence on the mounted cluster,
+parked-only. It reports how many clusters picked it up, so "nothing
+happened" is distinguishable from "nothing was listening". The startup
+check happens once, seven and a half seconds into a boot, and is over
+in under three — every observation of it used to cost a reboot.
 
 **The dash has a WebSocket** (#217) — it had never used one; the
 handshake was answered 404 and the frontend polled sixty times a
@@ -69,6 +80,12 @@ no component yet.
 
 **A scan tool is half built.** The DTC decoder and the policy gate are
 merged; no transmit path exists yet, so TX on `can0` is still zero.
+
+**Bluetooth media has a backend** (#261) — AVRCP over BlueZ through
+`busctl`: read what is playing, and press play, pause, next and
+previous. Everything that reads or decides is tested here; the one
+line that actually runs `busctl` has never run against a phone, and
+nothing on the dash shows it yet.
 
 The panel in use is the Waveshare 12.3" 1920×720 at **300 cd/m²**. See
 *Panel sourcing* — the main open hardware question.
@@ -130,8 +147,10 @@ There is no `kiosk.service` — it is `frank-kiosk.service`.
 
 | | waiting on |
 |---|---|
-| **the needle snap** | **his eyes** — two races found and fixed in #252, neither seen fixed on the hardware |
-| Bluetooth media controls | a phone and BlueZ to test against |
+| **the needle snap** | **his eyes** — two races fixed in #252, neither confirmed on the panel. His wording in #256, *"just like the default layout on how it **was** doing the snapback"*, reads as past tense, which is suggestive and is not a report |
+| Bluetooth media controls | a phone and BlueZ — the backend landed in #261; the media slot and the four buttons want the read endpoint confirmed against his own BlueZ first |
+| **Track's self-test** | **his eyes** — the crescent sweep, its travel home and the shift-light run have only been seen in a container |
+| the media slot's "no device" | **his call** — #258 found it can say that while the screen handoff says a phone is connected |
 | CAN hardening, CORS origin list | the Pi, with the HAT |
 | door / hood / trunk notices | signals that do not exist on the car |
 | the car model in the centre | the Meshy download, about $12 — grab the full GLB/FBX |
@@ -145,7 +164,392 @@ There is no `kiosk.service` — it is `frank-kiosk.service`.
 
 ---
 
-## 2026-12-29 → 30: the cross-layout sweep, and the '89 (#222–#245)
+## 2026-12-30 → 31: the '89 needle, and three rounds on the wrong gauge (#247–#261)
+
+### The '89, measured off the parts
+
+#247 replaced two passes judged by eye and one measured off a
+photograph with the parts themselves, tape measure in hand: housing
+14.5 × 4.5 in, speedo 4.25 across, tach and the fuel/temp gauge both
+3.75 — the same as the tach, not a step down — centres 4.25 apart both
+sides, hub 0.5, needle 2 in long and 3/16 at the base, both readout
+boxes 1.25 × 0.25.
+
+**Width is the constraint**, which corrects what this doc used to say.
+The old note reasoned from the photograph's 2.15:1 face and concluded
+height. The real housing is 3.22:1, the three dials and their outer
+radii span 2.88:1, and the canvas is 2.66:1 — so fitting the width
+needs 0.942 where fitting the height allows 1.021. Built at 0.92,
+which leaves 22px of margin a side instead of none and puts the
+cluster near life size, which is what he found holding the parts up to
+the screen: *"when I put the gauge up to the screen, it's
+approximately the same size."*
+
+Two measurements had to be read rather than taken literally. The
+needle's 2 inches reaches 94% of the way out on the speedo and would
+hang over the tach's edge, so the figure is the speedometer's and the
+other needles take the ratio. And 3/16 in is 29px at this scale, which
+as a uniform stroke is a plank with a cap the size of a thumb — a real
+needle is that wide at the hub and comes to a point, so it became a
+tapered polygon with the measured width as its base.
+
+### The needle took three more PRs, because a measurement is not a description
+
+**#249 built it off his description of the part**, which is what it
+took to catch a shape that was plausible and wrong:
+
+> *"it's more rectangular, so it looks almost like our normal needle
+> that we have, but it's more boxy. And then towards the end of it,
+> that's pointing towards the number, it has like a soft triangle...
+> where the tip is kind of flat."*
+
+and, told the previous version tapered the whole way:
+
+> *"it does come to almost like a triangular taper. It's like a
+> trapezoid tip almost, where the base of it is wide, but the top of
+> it is narrower. But boxed off." ... "That's for the tip, not the
+> whole entire needle."*
+
+So the taper is confined to the tip: a parallel-sided shaft to 0.90 of
+the length, then a narrowing from both sides that stops flat at 30% of
+its width. A continuous taper gets all three wrong at once — too thin
+at the hub, too wide through the middle, too sharp at the end.
+
+Two other things came off the part in the same pass. **The length is
+tick geometry now, not a ratio** — *"the tip of the needle touches the
+tick"* — so it runs to `r - 20`, where the Dial draws its major ticks
+inward to. The old `NEEDLE_REACH = 0.94` landed at 305.5 against this
+rule's 305, right by coincidence at this radius and a coincidence that
+would not survive either number changing. **And the draw order was
+backwards**: *"It sits on top of it. That's why."* Hub first, needle
+over it, or the cap covers the tail and the measured 1/16 of
+counterweight means nothing.
+
+**#250 is the one measurement that did not survive being rendered.**
+Shown 1/16, 1/8 and 3/16 side by side on the same dial:
+
+> *"3/16 is technically right, but 29 pixels is way too big. I don't
+> know why that doesn't seem right. So the closest one, at least size
+> accuracy, is 1/16, but that is still too skinny."*
+
+Settled at 15px by eye. **Worth recording: 15px is 3/32 in, exactly
+half of what the tape said.** A factor of two is a suspicious kind of
+wrong — the sort a half-scale ruler marking or a radius read as a
+diameter produces — so the thing to re-check one day is the
+measurement, not the rendering. Everything else he measured rendered
+at the right size first time, which is itself evidence the scale is
+sound and this one number is not. Kept as the pixel figure rather than
+dressed up as 3/32, because a fraction nobody measured would read as
+authority it has not earned.
+
+**#254, later the same night, fixed three more things off the panel**,
+where the needle was finally legible enough to criticise properly:
+15px to 12.5 (*"I'd say go between like 10 and 15, so maybe like 12
+and a half"*); the tail flattened to a rectangle, because it had been
+narrowing to 62% of the shaft and read as a second taper at the blunt
+end; and a bevel —
+
+> *"It's like a soft triangle shape with a line down the center, or
+> technically it's two lines down the center. It's like a bevel
+> almost."*
+
+drawn as one line lighter than the blade and one darker, both at low
+opacity, running the shaft and stopping where the trapezoid starts; a
+ridge on a blade does not continue onto the chamfer. Two thin strokes
+rather than a gradient, because a gradient on a rotating element
+re-renders its paint server every frame and this needle is driven
+imperatively sixty times a second during the self-test.
+
+**The fuel gauge had the flat tail right by accident** — those needles
+pass `tail={0}`, so there was no counterweight to taper. Recorded
+because *"copy the one that works"* would have copied an absence
+rather than a decision. His own praise named it: *"you did a perfect
+job of that on the fuel gauge."*
+
+The Default Layout's needles are deliberately untouched. He raised
+that they are too long and then said to leave them: *"you can leave
+the default alone, that's fine the way it is."*
+
+### Three races of one shape (#251, #252)
+
+He pulled tonight's build and reported two things from the panel:
+*"the snap is still there on the default. And for track, the bulb
+check works, but there's nothing animation going on with the track
+gauge."*
+
+His build was current — the frontend asset published a minute after
+#249 merged — so not staleness. Three defects, all the same shape:
+correct in a warm x86 container, wrong on a Pi, invisible to every
+measurement taken here.
+
+| | what raced |
+|---|---|
+| #251 | Track's **side-bar** sweep re-rendered **370 SVG elements, 20 times a second** — the crescent, which is what was actually being reported, was not reached until #255 |
+| #252 half one | React and the frame loop both wrote the needle's `transform` |
+| #252 half two | React took the needle back mid-travel, retiming 800ms to 100ms |
+
+**#245's mistake is the instructive one.** It argued past the
+standing no-setState-in-an-animation rule on the grounds that *"a
+dozen short `<line>`s at 20 steps a second is a different shape"*.
+That counted the elements that *change*. React re-renders the
+*component*. The rule was right; the exception was arithmetic on the
+wrong number.
+
+The fix all three times was to **take a writer away** rather than
+tune a timing. Measured after #252: 72 needle style writes during the
+self-test, none carrying React's transition, and 70 after it with
+every one carrying it.
+
+**One visible change:** the lamps now stay lit 800ms longer, because
+the self-test is not over until the needles have arrived.
+
+**All of it was labelled a hypothesis**, and one third of it has since
+been seen: he can watch the side bars move (#255). The needle snap
+itself has still not been confirmed fixed on the panel.
+
+### Three rounds on the wrong gauge (#255)
+
+The lesson of the night, and it is not the one that got written first.
+
+He reported Track's self-test doing nothing **three times**. #245 and
+#251 both shipped under the title *Track's sweep* and both only ever
+touched `EdgeGauges` — the fuel and coolant bars down the sides. The
+crescent tachometer, which is what anyone means by *the gauge* on this
+layout, **was never wired to the self-test at all**. What settled it
+was him naming the instrument:
+
+> *"the fuel and coolant gauges actually do react now. But still,
+> nothing from the middle gauge."*
+
+So #251 was not wrong — the bars move, and he can see them — it was
+simply not the thing being reported. In between, a whole lesson got
+written about containers being too fast for a fault that was partly
+not a performance fault. **When a report and a measurement disagree
+three times, check whether they are about the same object** before
+reaching for a third explanation.
+
+The fix itself is the needle's race one layout over. The crescent's
+cells are already driven imperatively by `applyRpm`, so the sweep
+paints them the same way with a swept fraction standing in for the
+reading — but `applyRpm` keeps running off the rpm signal, which
+arrives continuously where the sweep steps every 50ms, so the rpm wins
+and the crescent shows idle. The sweep owns the cells while it runs
+and releases **before** handing back; the other order leaves
+`applyRpm` returning early and the crescent stuck wherever the sweep
+ended. Measured after: 63 cells up to all 80, back to 0, then back to
+the live 15.
+
+**It was found with a picture.** Screenshotting the crescent at the
+peak of its sweep showed fifteen cells lit where seventy-seven had
+been asked for, after four numeric probes had each measured something
+slightly beside the point.
+
+#255 also added the *Run bulb check* control to the About page, which
+is as much a verification tool as a feature: the startup check happens
+once, seven and a half seconds into a boot, and is over in under
+three, so every observation used to cost a reboot. That is most of why
+this took three rounds — he could only ever see it once, and I could
+only ever see it in a container.
+
+### What the self-test grew after that (#256, #257)
+
+Both reported within minutes of #255 landing.
+
+**The crescent snapped back.** *"Just like the default layout on how it
+was doing the snapback, the current track setup is doing the same
+thing."* Same fault as the needle in #236, on an instrument that had
+only just started sweeping at all: releasing and calling `applyRpm` in
+the same tick jumps the crescent from wherever the sweep ended —
+zero, all cells out — straight to the idle reading. Same answer too:
+go **to** the value rather than letting go of it. The needle can use a
+CSS transition because it rotates; eighty discrete cell fills cannot,
+so the fraction is stepped over the same `SELF_TEST_SETTLE_MS` the
+needle uses. One constant, both layouts, so they cannot drift.
+
+**The shift lights had never been part of the bulb check.** *"The rev
+limiter light up top... that doesn't do the bulb check as well. For
+some odd reason, it's supposed to."* #256 lit every segment for the
+duration — and #257 then corrected that, on his own second thought:
+
+> *"while yes, it does work, I didn't mean the shift lights to be a
+> bulb check. I know that's what I said, but I was thinking more of
+> like how the gauge sweeps work, where it runs through the sweep
+> range of the revs."*
+
+He is right on the merits rather than only cosmetically. **All-on
+proves the lamps light; running through proves the thresholds do** —
+that stage one arrives where the setting says, that the bar fills in
+the right order, that the redline flash comes where it should. The
+first is a check you could pass with the thresholds wired backwards.
+So both layouts now feed the sweep's fraction through the same
+arithmetic the live path uses, Track through the real `shiftTier` and
+`shiftFill` rather than a copy, and what you watch at key-on is what
+you would see winding the engine out. The Default Layout had never
+provided the sweep fraction at all, only the self-test boolean,
+because its needles are driven through refs the hook already holds.
+
+The '89 has no shift lights and correctly gets none, which is a
+difference in the instrument rather than in the behaviour.
+
+### The Android Auto mark was reading the emulator (#258)
+
+*"the Android Auto logo is not up near the settings gauge where it's
+usually supposed to be."* It was there. It was reading the wrong
+thing.
+
+The mark beside the settings cog polled `/api/dhu/status` — the
+Desktop Head Unit, the **development emulator**. On the car there is
+no DHU, so that status is never `running` and the mark never appeared,
+however connected the phone was. Meanwhile the lower zone's Android
+Auto button reads the real screen handoff and showed up exactly as it
+should, which is why he saw a mark in the middle of the dash and none
+where he expected one. Two indicators for one fact, reading two
+different sources, and the one in the obvious place was wired to the
+source that is never true on the hardware this runs on. It reads the
+handoff now — background **or** foreground, since the phone is
+connected in both and the mark is about the phone. `dhuRunning` stays
+where it was for the emulator's own controls in settings.
+
+**Worth recording separately:** his *"no device connected"* report
+resolved itself. The backend had been restarted under a live Android
+Auto session, so its media state was empty while the phone carried on
+playing, and reconnecting repopulated it. Not a bug in the dash,
+though it does mean the dash asserted something false for a few
+minutes. Whether the media slot should say *no device* when the
+handoff says otherwise is a real question and a separate one; it is in
+the open table now.
+
+### The twelve telltale squares, read off the real cluster (#259)
+
+Taken down from his own housing. **Twelve squares in two rows** —
+eight across the top, four directly below, all of them at the top of
+the cluster — which settles a count the forums only ever agreed nine
+of. The other three are blank on this car, which is presumably why
+nobody could name them.
+
+What fills them is open, and he said so directly:
+
+> *"we can switch some of those for other ones. Because like the oil
+> is already not oil. The coolant is already there. The fuel is
+> already there. So we can get rid of the fuel up top and put
+> something else. And then the ones that were blank, we can replace
+> them for extra lights."*
+
+Four of the twelve are already drawn on the dials, so a lamp repeated
+two inches above the gauge that shows it is a slot spent saying
+nothing new. That leaves up to seven slots genuinely free, and the
+only list worth choosing from is the lamps with a real signal behind
+them. **The stock row has no check engine lamp** — a slot the original
+did not need and this one does. The three blanks stay blank until
+something real fills them.
+
+### SRS comes off FRAN's lamp row (#260)
+
+Him, working it out mid-conversation: *"which dash has an airbag
+light? This car doesn't have airbags. I don't think it can have
+airbags at all because it's an '89."*
+
+He is right, and it is sharper than it sounds. A 1989 Accord has no
+airbags — not *none fitted to this one*; the model never had them — so
+nothing on FRAN can ever feed that lamp. The existing convention draws
+an unfed lamp faint rather than dark, because a dark telltale claims
+*checked, and fine*. That is right for a signal with no wiring yet and
+wrong for one the car cannot produce: faint reads as *not watched*
+when the truth is *does not exist*, and it costs a slot in a row where
+slots are the scarce thing. #230 had put SRS up there precisely
+because a slot opened.
+
+**The catalogue entry stays** — the lamp, its icon and its stop
+severity are all correct for a car with airbags, and this project may
+yet run on one. What has gone is this layout asserting that FRAN's
+restraints are being watched; if a source ever appears, putting it
+back is one line. `LAMP_SPLIT` drops from three to two rather than
+staying put, because at three, removing one lamp would have pulled the
+brake lamp across from the right — shuffling three lamps to remove
+one. At two every remaining lamp stays exactly where it has been and
+the freed slot opens toward the centre, which is where he asked for
+it: *"move the lamps on that side down to fill in that space, and to
+free up a slot going towards the center."*
+
+Note the order of the night: #259 listed SRS among the '89 row's
+candidates with a real signal behind them, and #260 landed an hour
+later establishing that on this car there is no such signal.
+
+### Bluetooth media: everything but the phone (#261)
+
+The other half of the media slot. Android Auto carries its own
+metadata and FRANK already shows it; this is the dash being able to
+**press** play, pause, next and previous, and to read what is playing
+when Android Auto is not the thing playing it — a phone paired for
+music alone, the radio app, anything BlueZ can see. The owner chose
+Bluetooth over an Android Auto input channel for this, and the reason
+holds up: AVRCP is what a car stereo uses, it works whether or not an
+Android Auto session is up, and the phone is paired anyway.
+
+**`busctl` rather than a Python D-Bus binding.** BlueZ exposes
+`org.bluez.MediaPlayer1` on the system bus; the usual ways in are
+`dbus-python` or `pydbus`, neither installed on the Pi, and adding a
+compiled dependency to a car's dash for four buttons is a poor trade.
+`busctl` ships with systemd and speaks JSON, so this shells out the
+way `system_net.py` shells out to `nmcli` — absolute path, fixed
+argument list, never a shell string.
+
+**What is proven and what is not.** Everything that reads or decides is
+a pure function over recorded `busctl` output, and the process is
+injectable, so all of it is tested here. **The single line that
+actually runs `busctl` is unproven** and needs a phone and an adapter,
+which is the shape `bt_agent.py` settled on for the same reason. And
+the JSON shapes are BlueZ's **as documented, not as observed** on his
+BlueZ version, so every parser tolerates a missing key and returns
+something usable on garbage; if a shape differs the failure is a blank
+slot rather than a traceback.
+
+Decisions worth the ink: duration comes back in seconds, because BlueZ
+reports milliseconds and 508000 is eight and a half minutes rather
+than 141 hours; an unknown `Status` becomes `stopped` rather than
+passing through, because an unknown string on a dash is worse than a
+wrong one; a track with no title is no track; the player path is
+looked up every read and **never cached**, because a cached path
+outlives the phone that owned it and the dash would go on asking a
+dead object and report the silence as a stopped track — the staleness
+class, designed out rather than found. An action is looked up in a
+fixed table and never used to build a method name, the rule the
+sudoers drop-ins follow. The control endpoint is loopback only, like
+every other POST that makes the car do something.
+
+**Still to do, and it needs the Pi:** wire the snapshot into
+`media.py`'s state so the slot shows it, and put the four buttons on
+the dash. Both want the read endpoint confirmed against his actual
+BlueZ first — there is no sense drawing buttons for a shape that might
+not match.
+
+### The PRs in this range
+
+| | PR |
+|---|---|
+| The '89 measured off the parts; width is the constraint | #247 |
+| docs: the measurements and the width correction | #248 |
+| The '89 needle, described off the part | #249 |
+| The '89 needle width, judged on screen | #250 |
+| Track's side bars stop re-rendering the cluster to sweep | #251 |
+| The needle snap, in the two halves it turned out to be | #252 |
+| docs: the races a fast container cannot see | #253 |
+| The '89 needle: narrower, flat-tailed, bevelled | #254 |
+| **Track's crescent sweeps** — the gauge that was actually missing | #255 |
+| Track's crescent travels home; shift lights join the check | #256 |
+| The shift lights run the rev range, not all on at once | #257 |
+| The Android Auto mark follows the phone, not the emulator | #258 |
+| docs: the '89's twelve telltale squares | #259 |
+| SRS comes off FRAN's lamp row | #260 |
+| **Bluetooth media**: AVRCP over BlueZ, everything but the phone | #261 |
+
+**Suites at the end of the range**, both run rather than quoted:
+frontend 1594 passing across 92 suites, backend 561 passing with 2
+skipped.
+
+---
+
+## 2026-12-29 → 30: the cross-layout sweep, and the '89 (#222–#246)
 
 ### The question that produced most of it
 
@@ -207,15 +611,16 @@ back. Stepped at 50ms rather than per frame — a segmented bar has no
 in-between states to show. Measured: lit marks run 27 at the peak
 down to 5 and back to the real reading of 19.
 
-**Still open: the snap persists on the Pi.** Measured here the needle
-eases −95° → −15° over ~420ms with no jump. The owner still sees it
-snap, on a build that provably contains the fix. Unexplained.
+**The snap persisted on the Pi.** Measured here the needle eases
+−95° → −15° over ~420ms with no jump, and the owner went on seeing it
+snap on a build that provably contained the fix. Two causes were found
+the following night — see *2026-12-30 → 31*.
 
 ### Lamp placement, settled
 
 | | lamps |
 |---|---|
-| top left | check engine, service, SRS |
+| top left | check engine, service *(SRS removed in #260 — one slot free, toward the centre)* |
 | top right | brake, ABS, ECU link |
 | left gauge gap | low beam, high beam (**wordless**) |
 | right gauge gap | *(open, holds two)* |
@@ -284,8 +689,10 @@ which is a **manual**, and that mattered.
 below.
 
 **Still visibly wrong:** the telltale row across the top of the real
-housing is not drawn at all, and the km/h inner ring reads as
-scattered where its numerals fall between the mph marks.
+housing is not drawn at all — the twelve squares are recorded in the
+spec as of #259, so it is ready to build rather than unknown — and the
+km/h inner ring reads as scattered where its numerals fall between the
+mph marks.
 
 ### Signal registry groundwork
 
@@ -306,41 +713,6 @@ of `WARNING_CONFIG` after a comment of mine got it wrong:
 | `critical` | whether a lit lamp holds **steady**; a non-critical one pulses |
 | `permanent` | whether it can be **hidden** in settings |
 | `severity` / `color` | not derivable from each other — the beams are statuses with no severity |
-
-### The night of the 30th: three races, one shape (#251, #252)
-
-He pulled tonight's build and reported two things from the panel:
-*"the snap is still there on the default. And for track, the bulb
-check works, but there's nothing animation going on with the track
-gauge."*
-
-His build was current — the frontend asset published a minute after
-#249 merged — so not staleness. Three defects, all the same shape:
-correct in a warm x86 container, wrong on a Pi, invisible to every
-measurement taken here.
-
-| | what raced |
-|---|---|
-| #251 | Track's sweep re-rendered **370 SVG elements, 20 times a second** |
-| #252 half one | React and the frame loop both wrote the needle's `transform` |
-| #252 half two | React took the needle back mid-travel, retiming 800ms to 100ms |
-
-**#245's mistake is the instructive one.** It argued past the
-standing no-setState-in-an-animation rule on the grounds that *"a
-dozen short `<line>`s at 20 steps a second is a different shape"*.
-That counted the elements that *change*. React re-renders the
-*component*. The rule was right; the exception was arithmetic on the
-wrong number.
-
-The fix all three times was to **take a writer away** rather than
-tune a timing. Measured after #252: 72 needle style writes during the
-self-test, none carrying React's transition, and 70 after it with
-every one carrying it.
-
-**One visible change:** the lamps now stay lit 800ms longer, because
-the self-test is not over until the needles have arrived.
-
-**All of it is still a hypothesis** until he sees it on the panel.
 
 ### Other merges in this range
 
@@ -574,6 +946,19 @@ refreshes it, it is not correct — it is a fossil.**
     `useState(0)` from a whole file to prove the needles were
     ref-driven, and broke when a different gauge legitimately needed
     state. Scope a ban to the region it means.
+22. **A source that was only ever true in development** (#258) — the
+    Android Auto mark beside the settings cog polled
+    `/api/dhu/status`, the Desktop Head Unit, which is the development
+    emulator and is never running on the car. Not a value that went
+    stale: a source that could only ever be true on a desk. Two
+    indicators for one fact, and the one in the obvious place was
+    wired to the one that never fires in the car.
+23. **A check that reached a cluster but not all of its instruments**
+    (#255, #256, #257) — the self-test was wired to Track's side bars
+    and not its crescent tachometer, then to the crescent and not its
+    shift lights. Instance 18 one level down: `sharedBehaviour` asks
+    which modules a cluster reaches, not which of its instruments a
+    behaviour actually touches.
 
 ---
 
@@ -629,6 +1014,14 @@ below the threshold" — a missing sensor must not mute a warning.
 Extended to **held space** (#230, #240): a slot reserved for something
 not yet wired draws nothing at all. An unlit outline is a claim that
 the thing is being watched.
+
+Extended to **a signal the car cannot have** (#260): held space assumes
+a source that might one day arrive, and a faint lamp says *not watched
+yet*. FRAN has no airbags, and no 1989 Accord did, so faint is a claim
+about a future that cannot happen — and it spends a slot in the row
+where slots are the scarce thing. The catalogue entry stays, because it
+is correct for a car with airbags; the **layout** stops asserting that
+FRAN's restraints are watched.
 
 ### Verification
 See `verification-lessons.md`. The short form: **render it, do not

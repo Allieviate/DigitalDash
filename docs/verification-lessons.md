@@ -337,6 +337,13 @@ provably contains the fix. **Both observations are evidence; neither
 is the whole picture.** It stays open rather than being guessed at
 again.
 
+**Two causes were found the next night** (#252) — React and the frame
+loop writing the same property, and the pod taking the needle back
+mid-travel. Both are real races with evidence behind them, both
+shipped labelled as hypotheses, and **as of 2026-12-31 neither has
+been seen fixed on the panel.** The entry stays here until he says it
+is gone.
+
 ---
 
 ## Break every new test on purpose
@@ -363,6 +370,14 @@ that earned their place:
   author had counted with a regex over source instead of importing the
   two modules and comparing them. Real answer: 7 shared, 4 one-sided,
   1 the other way.
+- A request-for-rerun test asserted the export and the return value,
+  so **a version that notified nobody passed clean** (#255) — the
+  shape was right and the thing it did was nothing. It exercises the
+  real listener now.
+- A settle test asserted that the sweep's **final position is
+  recorded**, which is not the same as the journey starting there: a
+  settle beginning from a hardcoded zero passed (#256). Scoped to the
+  settle block, which has to read it.
 - Conversely (#150): a test that keeps passing when you break the
   thing it watches is evidence **the thing was never broken**.
 
@@ -395,6 +410,11 @@ the comment saying why it had gone (#231), and a check that "Aged"
 was absent matched the header listing it among the decisions still to
 be made (#240).
 
+And once more in #252, this time in a **verification script** rather
+than a test: a count of `setActive(false)` in raw source read the
+comment *explaining* that the call had moved as a second call. The
+rule does not care where the scan lives.
+
 **Match the construct, not the word.** A guard that fires on the note
 teaches people to delete the note. `stripComments()` is the standing
 approach — **with a guard that the strip leaves real code behind**,
@@ -416,6 +436,15 @@ A fixed-width source window — `slice(i, i + 420)` — was satisfied by
 the *next* catalogue entry's text after the phrase it was watching was
 deleted (#184). `lib/sourceEntry.js` exists for this: bound a source
 scan at the thing it is scanning.
+
+**The mirror failure is a window that runs backwards.** The
+needle-easing test sliced from `const done = setTimeout` to
+`return () =>`, and a newly added subscribe function introduced an
+**earlier** `return () =>` — so the window's end landed before its
+start, and every assertion in it ran against an empty string (#251).
+`lastIndexOf` now, with a length canary and a content canary. **Fifth
+time an assertion in this file has been scoped by a marker that
+moved.**
 
 ### 5. The match lands on the import, not the use
 
@@ -667,6 +696,32 @@ on the reasoning that fewer is less crowded. **Printing every dial it
 could produce** showed a 200mph dial counting in 40s and a 180 in 30s
 when 20s fit both exactly (#191). A table of outputs beats an argument
 about the algorithm.
+
+**And measure the artifact that was reported.** Three PRs shipped under
+the title *Track's sweep* — #245, #251 and #255. The first two only
+ever touched `EdgeGauges`, the fuel and coolant bars down the sides,
+while the report was about the crescent tachometer, which is what
+anyone means by *the gauge* on that layout and which **was not wired
+to the self-test at all**. Two fixes, both real, neither aimed at the
+complaint — and a lesson about fast containers written in between, for
+a fault that was partly not a performance fault. What settled it was
+the owner naming the instrument: *"the fuel and coolant gauges
+actually do react now. But still, nothing from the middle gauge."*
+
+**When a report and a measurement disagree three times, check whether
+they are about the same object** before reaching for a third
+explanation.
+
+**A picture found it after four numbers did not.** Screenshotting the
+crescent at the peak of its sweep showed fifteen cells lit where
+seventy-seven had been asked for (#255). Four numeric probes had each
+measured something slightly beside the point.
+
+**And a picture has a timestamp.** An earlier capture of Track's shift
+lights showed them dark and sent me after a bug that was not there —
+it had simply been taken before the check started (#256). Read the
+value and take the screenshot in the same instant, or the picture is
+evidence about a different moment.
 
 **And when a reference image exists, the proportions are in it.** The
 '89 cluster's dial diameters were set by eye and were wrong in *both
