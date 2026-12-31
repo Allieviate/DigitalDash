@@ -467,3 +467,58 @@ twenty PRs on 28–29 December:
 - A **startup self-test**: needles sweep, every telltale lights.
 
 None of that moves this spec. The Neoclassical remains three dials.
+
+## Measurements taken 2026-12-31, after midnight
+
+Read off the real cluster with a tape, over voice, in one sitting.
+Recorded here as inches, which is how they were measured. The layout
+code turns inches into pixels with one factor, so these stay the
+source of truth and the pixel figures are derived.
+
+### The car slot (the "window" below the gear)
+
+The empty box held open since #240. It is NOT a rectangle.
+
+| part | measured |
+|---|---|
+| top edge | 3/4 in |
+| bottom edge, corner to corner | 2 in |
+| height | 1 1/4 in |
+| bottom edge | an arc, not a straight line |
+
+> "The window is more of a trapezoid, but then at the bottom it
+> turns into an arc instead of a straight line."
+
+**The bow depth is NOT measured.** The bottom edge sits at an angle
+on the real part and a tape would not reach it squarely. The code
+guesses 1/8 in and says so in a comment. That figure is the one
+thing on this face that is not his tape, and it wants checking
+against the panel before anyone trusts it.
+
+A correction worth recording: the bottom was first read as 1 in,
+from a tape held 1 to 3. It is 2.
+
+### The fuel and coolant arcs
+
+Mirror images of each other, so one set of numbers covers both.
+
+| part | measured |
+|---|---|
+| hub centre to the furthest edge of the arc | 1 in |
+| hub centre to the middle of the arc | 1 in |
+| height of the arc | 1 1/4 in |
+
+The first two being **the same number** is the whole answer: an arc
+equidistant from a point at its ends and at its middle is a circular
+arc about that point. So these are not bowed curves needing control
+points - they are plain circular arcs of radius 1 in, centred on
+each needle's own hub.
+
+The height then pins the sweep. A 1 1/4 in chord on a 1 in radius
+gives a half-angle of asin(0.625) = 38.7 deg, so the arcs sweep
+about 77 deg. That is an ordinary gauge sweep, which is a good sign
+the three numbers are consistent rather than three guesses.
+
+He expected this to be the hard one: "there are arcs too, so really
+don't know how we're gonna go about that." Two radial measurements
+settled it.

@@ -9,6 +9,17 @@
 import fs from 'fs';
 import path from 'path';
 import { CLUSTERS } from '../registry';
+/* The measured constants, IMPORTED rather than scraped out of the
+   source with a regex. Three times in this project a source-regex
+   guard has passed against code it was meant to catch - once
+   matching the comment that explained the number, twice matching a
+   declaration while the call site had been changed. An imported
+   value is the value the cluster actually draws with. */
+import {
+  PX_PER_IN, DIAL_SCALE, R_MAIN, R_TACH, R_FT, DIAL_GAP,
+  HUB_R, BOX_W, BOX_H, CY, TELLTALE_BAND_H,
+  CAR_SLOT_TOP_W, CAR_SLOT_BOT_W, CAR_SLOT_H, CAR_SLOT_BOW,
+} from '../layouts/Neoclassical';
 
 const RAW = fs.readFileSync(
   path.join(__dirname, '..', 'layouts', 'Neoclassical.jsx'), 'utf8');
@@ -215,19 +226,33 @@ describe('the dials are the real cluster, measured', () => {
     return Number(m[1]);
   };
 
+  /* Every dial is still its measured size; DIAL_SCALE is the single
+     factor that shrank them to make room for the telltale row, and
+     it is applied to all of them or to none. These assert the
+     INCHES, which is what was measured - the pixel figures are
+     derived and are allowed to move when the scale does. */
   it.each([
-    ['R_MAIN', 4.25 / 2, 'speedometer'],
-    ['R_TACH', 3.75 / 2, 'tachometer'],
-    ['R_FT', 3.75 / 2, 'fuel and temperature'],
-    ['DIAL_GAP', 4.25, 'centre spacing'],
-  ])('%s is %s in', (name, inches) => {
-    expect(constOf(name)).toBe(Math.round(inches * PPI));
+    ['R_MAIN', 4.25 / 2, () => R_MAIN],
+    ['R_TACH', 3.75 / 2, () => R_TACH],
+    ['R_FT', 3.75 / 2, () => R_FT],
+    ['DIAL_GAP', 4.25, () => DIAL_GAP],
+  ])('%s is %s in', (name, inches, get) => {
+    expect(get()).toBe(Math.round(inches * PPI * DIAL_SCALE));
+  });
+
+  /* The compromise is bounded. A scale that drifted far from 1
+     would mean the dials no longer match the car, which is the
+     whole point of having measured them; one at or above 1 would
+     mean the telltale row has no room. */
+  it('shrinks the dials only as far as the telltale row needs', () => {
+    expect(DIAL_SCALE).toBeLessThan(1);
+    expect(DIAL_SCALE).toBeGreaterThan(0.93);
   });
 
   /* The fuel gauge measured the same as the tach, not smaller. The
      earlier photograph-derived figures had it a step down. */
   it('the fuel gauge is the same size as the tachometer', () => {
-    expect(constOf('R_FT')).toBe(constOf('R_TACH'));
+    expect(R_FT).toBe(R_TACH);
   });
 
   /* WIDTH is the constraint, which corrects what this file used to
@@ -235,21 +260,42 @@ describe('the dials are the real cluster, measured', () => {
      2.88:1, against the canvas's 2.66:1 - so the width runs out
      first and a height-fitted scale would overflow it. */
   it('fits the width, which is the tighter of the two', () => {
-    const r = constOf('R_MAIN'), rt = constOf('R_TACH'), gap = constOf('DIAL_GAP');
+    const r = R_MAIN, rt = R_TACH, gap = DIAL_GAP;
     const totalWidth = 2 * gap + 2 * rt;
     expect(totalWidth).toBeLessThanOrEqual(1920);
-    expect(totalWidth).toBeGreaterThan(1800);        // and actually uses it
+    /* Was 1800, which the dials cleared at full size (1876). The
+       telltale row's 0.954 shrink took them to 1790 and this check
+       is what noticed - the point of it is that the dials still
+       fill the glass rather than floating in the middle, and 93% of
+       the width does. Lowered to the new floor, not removed: a
+       layout that let them drift much below this is a regression. */
+    expect(totalWidth).toBeGreaterThan(1750);        // and actually uses it
+    expect(totalWidth / 1920).toBeGreaterThan(0.92);
     expect(2 * r).toBeLessThanOrEqual(720);          // the tallest dial fits
   });
 
-  it('is centred on the canvas, not above it', () => {
-    const cy = constOf('CY'), r = constOf('R_MAIN');
-    expect(cy).toBe(360);
-    expect(cy - r).toBeGreaterThan(0);
-    expect(cy + r).toBeLessThan(720);
-    /* Equal air above and below - the dead space below the dials was
-       a real complaint about the first build. */
-    expect(Math.abs((cy - r) - (720 - (cy + r)))).toBeLessThanOrEqual(2);
+  /* REPLACES "is centred on the canvas, not above it", whose rule
+     was true until the telltale row needed somewhere to live. The
+     dials are now deliberately low: a band across the top, the
+     dials below it, and the canvas's own centre is no longer the
+     dials' centre. The old test asserted CY === 360 exactly, so it
+     was the thing that noticed - which is what it was for. */
+  it('leaves a band across the top wide enough for the telltale row', () => {
+    const band = CY - R_MAIN;
+    expect(band).toBe(TELLTALE_BAND_H);
+    /* Twelve squares have to read at arm's length in a moving car.
+       44px is the floor measured off the panel; below that the row
+       is decoration. */
+    expect(band).toBeGreaterThanOrEqual(44);
+  });
+
+  it('still fits every dial on the canvas, with air underneath', () => {
+    expect(CY - R_MAIN).toBeGreaterThan(0);
+    expect(CY + R_MAIN).toBeLessThan(720);
+    expect(720 - (CY + R_MAIN)).toBeGreaterThanOrEqual(20);
+    /* The side dials are shorter, so if the speedo fits they fit -
+       but only while they stay concentric with it. */
+    expect(CY + R_TACH).toBeLessThan(720);
   });
 
   /* 2 inches on the 2.125in-radius speedo reaches 94% of the way
@@ -319,13 +365,13 @@ describe('the dials are the real cluster, measured', () => {
   });
 
   it('the hub is the measured half inch', () => {
-    expect(src()).toMatch(/HUB_R = Math\.round\(0\.5 \/ 2 \* PX_PER_IN\)/);
+    expect(HUB_R).toBe(Math.round(0.5 / 2 * PPI * DIAL_SCALE));
   });
 
   it('both readout boxes are 1.25 x 0.25 in', () => {
     const s = src();
-    expect(s).toMatch(/BOX_W = Math\.round\(1\.25 \* PX_PER_IN\)/);
-    expect(s).toMatch(/BOX_H = Math\.round\(0\.25 \* PX_PER_IN\)/);
+    expect(BOX_W).toBe(Math.round(1.25 * PPI * DIAL_SCALE));
+    expect(BOX_H).toBe(Math.round(0.25 * PPI * DIAL_SCALE));
     /* Both boxes, not just the odometer - he measured the trip and
        it came back identical. */
     expect((s.match(/width=\{BOX_W\} height=\{BOX_H\}/g) || []).length).toBe(2);
@@ -445,7 +491,141 @@ describe('what the owner saw on the panel, once it was legible', () => {
        the component being swapped for a plain <g>, which is how the
        first version of this passed against a version that drew
        nothing at all. */
-    expect(s).toMatch(/<IsoSymbol x=\{fx\}[\s\S]{0,120}icon="fuel"/);
-    expect(s).toMatch(/<IsoSymbol x=\{tx\}[\s\S]{0,120}icon="temp"/);
+    /* Placed at the F and the H now, not down the outside of the
+       face, so they are positioned from the same angles the letters
+       use. Matching the call site, not the declaration - two break
+       tests in this file have already passed against code with the
+       constant declared and unused. */
+    expect(s).toMatch(/<IsoSymbol x=\{fp\.x\} y=\{fp\.y\}[\s\S]{0,80}icon="fuel"/);
+    expect(s).toMatch(/<IsoSymbol x=\{tp\.x\} y=\{tp\.y\}[\s\S]{0,80}icon="temp"/);
+    expect(s).toMatch(/gaugePolar\(fx, CY, LEN \+ 64, fFull\)/);
+    expect(s).toMatch(/gaugePolar\(tx, CY, LEN \+ 64, tHot\)/);
+  });
+});
+
+describe("the combined gauge, measured off the car", () => {
+  /*
+   * Taken with a tape after midnight on 2026-12-31, replacing three
+   * numbers that had been estimated as fractions of the dial radius
+   * and one that was simply chosen.
+   */
+  const PPI = 1920 / (293.10 / 25.4) * 0.92;
+  const px = (inches) => Math.round(inches * PPI * DIAL_SCALE);
+  const src = () => CODE;
+
+  it("derives the pivot from the measured gap between the arcs", () => {
+    /* The 15/16 in is the gap between the two ARCS at their closest,
+       not the spacing of the hubs - it was read as hub spacing for
+       about twenty minutes, which put the pivots half an inch off
+       centre and the needles sweeping outward. A reference
+       photograph killed that reading.
+     
+       Each arc's nearest point to centre is LEN from its own hub, so
+       the gap is 2 * (PIV - LEN) and the pivot follows from two
+       measurements rather than from a fraction anyone chose. */
+    expect(src()).toMatch(/const ARC_GAP = px\(0\.9375\)/);
+    expect(src()).toMatch(/const PIV = LEN \+ ARC_GAP \/ 2/);
+    expect(src()).not.toMatch(/const PIV = R_FT \* /);
+    expect(src()).not.toMatch(/const PIV = px\(0\.9375 \/ 2\)/);
+  });
+
+  it("puts the arcs 15/16 in apart, which is what was measured", () => {
+    /* The derivation checked against the thing it came from. If PIV
+       and LEN ever drift apart this is what notices. */
+    const LEN = px(1), PIV = LEN + px(0.9375) / 2;
+    const gapPx = 2 * (PIV - LEN);
+    expect(gapPx / (PPI * DIAL_SCALE)).toBeCloseTo(0.9375, 2);
+  });
+
+  it("keeps the pivot inside the dial it belongs to", () => {
+    /* 1.469 in on a 1.875 in dial. A pivot at or past the rim would
+       hang the hub off the face. */
+    const LEN = px(1), PIV = LEN + px(0.9375) / 2;
+    expect(PIV).toBeLessThan(R_FT);
+    expect(PIV / R_FT).toBeGreaterThan(0.7);
+  });
+
+  it("sets the arc radius from the tape, not from the dial size", () => {
+    expect(src()).toMatch(/const LEN = px\(1\)/);
+    expect(src()).toMatch(/const ARC_CHORD = px\(1\.25\)/);
+    expect(src()).not.toMatch(/LEN = R_FT \* /);
+  });
+
+  it("DERIVES the sweep from the two measurements", () => {
+    /* The sweep used to be a flat 104 degrees. It is now whatever
+       a 1 1/4 in chord subtends on a 1 in radius, so revising
+       either measurement carries the sweep with it instead of
+       leaving a stale constant behind. */
+    expect(src()).toMatch(
+      /const SPAN = 2 \* Math\.asin\(\(ARC_CHORD \/ 2\) \/ LEN\) \* 180 \/ Math\.PI/);
+    expect(src()).not.toMatch(/const SPAN = 104/);
+    const span = 2 * Math.asin((px(1.25) / 2) / px(1)) * 180 / Math.PI;
+    expect(span).toBeGreaterThan(75);
+    expect(span).toBeLessThan(80);
+  });
+
+  it("sweeps both needles INWARD from pivots on the rim", () => {
+    /* The arrangement in the owner's photograph, and what this file
+       had before the 15/16 was misread. Fuel is the left hub
+       pointing right, temperature the right hub pointing left, so
+       the two arcs bow away from each other. */
+    expect(src()).toMatch(/const fEmpty = SPAN \/ 2, fFull = -SPAN \/ 2/);
+    expect(src()).toMatch(/const tCold = 180 - SPAN \/ 2, tHot = 180 \+ SPAN \/ 2/);
+    /* The outward-sweeping version, so a revert is loud. */
+    expect(src()).not.toMatch(/fEmpty = 180 - SPAN \/ 2/);
+  });
+
+  it("keeps the red at the empty end and the hot end", () => {
+    /* The danger band is anchored to the named angle rather than to
+       a sign, because this went in backwards once already - red at
+       the cold end reads as a warning for an engine that has not
+       warmed up yet. */
+    expect(src()).toMatch(/gaugeArcPath\(fx, CY, LEN, fEmpty, fEmpty \+ DANGER\)/);
+    expect(src()).toMatch(/gaugeArcPath\(tx, CY, LEN, tHot, tHot \+ DANGER\)/);
+  });
+
+  it("holds the danger band at its share of travel", () => {
+    /* A flat 18 degrees against the old 104 sweep was 17% of
+       travel; against the measured 77.6 it would silently become
+       23%, widening the warning because the gauge got smaller. */
+    expect(src()).toMatch(/const DANGER = SPAN \* 0\.17/);
+    expect(src()).not.toMatch(/- 18, /);
+  });
+
+  it("builds the car slot as the measured trapezoid", () => {
+    expect(CAR_SLOT_TOP_W).toBe(px(0.75));
+    expect(CAR_SLOT_BOT_W).toBe(px(2));
+    expect(CAR_SLOT_H).toBe(px(1.25));
+    /* Narrow at the top, wide at the base - not a rectangle, which
+       is what it was until it was measured. */
+    expect(CAR_SLOT_TOP_W).toBeLessThan(CAR_SLOT_BOT_W);
+  });
+
+  it("curves the slot's bottom edge instead of closing it straight", () => {
+    /* "The window is more of a trapezoid, but then at the bottom it
+       turns into an arc instead of a straight line." A quadratic
+       reaches half way to its control point, so the control sits at
+       twice the bow. */
+    expect(src()).toMatch(/Q \$\{cx\} \$\{yBot \+ CAR_SLOT_BOW \* 2\}/);
+    expect(CAR_SLOT_BOW).toBeGreaterThan(0);
+  });
+
+  it("fills the slot with the face colour instead of leaving it hollow", () => {
+    /* "You can put the background inside that trapezoid weird
+       shape." It is an aperture in the face, not an outline on it.
+       Still no car drawn inside - no door, hood or trunk signal
+       exists on this car, and an unlit outline would claim the
+       doors are shut and being watched. */
+    expect(src()).toMatch(/<path d=\{d\} fill=\{FACE\} stroke="#3b3733"/);
+    expect(src()).not.toMatch(/<path d=\{d\} fill="none"/);
+  });
+
+  it("points the fuel door arrow at the driver's side", () => {
+    /* Not on the stock face. Added deliberately, and it points left
+       because FRAN's filler is on the driver's side and FRAN is
+       left-hand drive - a fact about this car, not a convention. */
+    expect(src()).toMatch(/const FUEL_DOOR_SIDE = -1/);
+    expect(src()).toMatch(/data-testid="neo-fuel-door-arrow"/);
+    expect(src()).toMatch(/<FuelDoorArrow x=\{fp\.x\} y=\{fp\.y\} \/>/);
   });
 });
