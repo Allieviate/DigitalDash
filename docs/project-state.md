@@ -12,7 +12,9 @@ Method lives in `verification-lessons.md`. This doc is state.
 ## Where it is now
 
 Repo `Allieviate/DigitalDash`, branch **`Version-3`**, all PRs merge
-there directly. Latest merged: **#261. Zero open PRs.**
+there directly. Latest merged: **#261**; this record is #262.
+**#263 is open** — the '89's needles and the combined gauge, off the
+panel — raised while this entry was being written.
 
 Suites: frontend **1594**. Backend **561**, plus 2 skipped. Both were
 run for this entry rather than read off a commit message.
