@@ -135,7 +135,7 @@ There is no `kiosk.service` — it is `frank-kiosk.service`.
 | CAN hardening, CORS origin list | the Pi, with the HAT |
 | door / hood / trunk notices | signals that do not exist on the car |
 | the car model in the centre | the Meshy download, about $12 — grab the full GLB/FBX |
-| the '89's remaining faults | his eyes — the measurements are in as of #247 |
+| the '89's telltale row | **ready to build** — the twelve squares are recorded in the '89 spec |
 | New/Aged, lamp wording, night glow | five spec decisions that want his eyes before being drawn |
 | SIMULATED tag — keep or drop | his call |
 | ten dead gauge PNGs, 432 KB | his artwork; awaiting permission |

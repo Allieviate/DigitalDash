@@ -149,6 +149,82 @@ printed both. Worth copying.
 - Red marks at the **bottom** of the fuel arc and the **top** of the
   temp arc.
 
+### The telltale row, read off the real cluster
+
+Taken down from the owner's own housing, 2026-12-30. **Twelve
+squares in two rows**, which settles the count the forums only ever
+agreed nine of - the other three are blank on this car, which is
+presumably why nobody could name them.
+
+**Row one, eight across:**
+
+| | |
+|---|---|
+| 1 | *(blank)* |
+| 2 | *(blank)* |
+| 3 | battery |
+| 4 | oil |
+| 5 | brake |
+| 6 | seatbelt |
+| 7 | cruise control |
+| 8 | *(blank)* |
+
+**Row two, four across, directly below the first:**
+
+| | |
+|---|---|
+| 1 | high beam |
+| 2 | turn left |
+| 3 | turn right |
+| 4 | fuel |
+
+**All twelve sit at the top of the cluster** - two rows together,
+not one row up and one somewhere else. Four slots a side in the top
+row, two a side below it.
+
+### What goes in them is open
+
+The list above is what Honda put there. It is not what FRANK has to
+put there, and the owner said so directly: *"we can switch some of
+those for other ones. Because like the oil is already not oil. The
+coolant is already there. The fuel is already there. So we can get
+rid of the fuel up top and put something else. And then the ones
+that were blank, we can replace them for extra lights."*
+
+Which is right, and the reason is this cluster's own geometry rather
+than taste. **Four of the twelve are already drawn on the dials** -
+fuel and temperature on the right-hand gauge, and the warnings that
+ride with them. A lamp repeated two inches above the gauge that
+already shows it is a slot spent saying nothing new.
+
+So the row has **up to seven slots genuinely free**: the three blanks,
+plus whichever of fuel, oil, coolant and battery turn out to be
+duplicated by the dials.
+
+**Candidates with a real signal behind them**, which is the only
+list worth choosing from: check engine, maintenance, SRS/airbag,
+ABS, ECU link, low beam. Everything else in the catalogue is either
+already on the dials or has nothing feeding it - and per the standing
+rule, a lamp with no source does not get drawn at all.
+
+**Worth noting:** no check engine lamp in the stock row. On a car
+whose ECU reports one, that is a slot the original did not need and
+this one does.
+
+**The three blanks stay blank until something real fills them.** A
+square drawn and never lit is furniture pretending to be an
+instrument.
+
+**The three blanks stay blank**, and that is the honesty rule rather
+than laziness: a square with nothing behind it is not a lamp, and
+drawing one that never lights would be furniture pretending to be an
+instrument. The real cluster has them because Honda built one housing
+for several markets and trims.
+
+Note what this row does NOT contain: no check engine lamp, which the
+research expected. If that is right it is worth knowing, because
+FRANK draws one and the K24 certainly has one to report.
+
 ### Colours
 - Face is a **dark warm grey**, not black. `#2a2724`.
 - Numerals **white**.
