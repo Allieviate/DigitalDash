@@ -48,36 +48,78 @@ const TACH_BAND = '#E06A2B';  // orange, not red - the stock tach band is orange
 const TICK = '#d8d4cd';
 const LETTERING = '#b8b2a8';
 
-/* Dial geometry, measured off the owner's photograph rather than
-   judged by eye - twice, because judging by eye got it wrong in both
-   directions.
+/* Dial geometry, measured off the real cluster with a tape measure.
    
-   The first look drew them far too large. The correction then drew
-   them too small, and he caught that too: "if you look at the size
-   of the gauges versus the actual size of the back panel of the
-   original dash, they're actually fairly big."
+   This replaces two earlier attempts. The first look drew the dials
+   far too large; the correction drew them too small, and he caught
+   that too: "if you look at the size of the gauges versus the actual
+   size of the back panel of the original dash, they're actually
+   fairly big." A third pass measured his photograph, which was closer
+   but still a photograph.
    
-   So, measured. In his photograph the cluster face inside the bezel
-   is about 955 x 445, and on it:
+   These are the parts themselves, 2026-12-30:
    
-     speedometer   255 across  = 0.573 of the face height
-     tachometer    240         = 0.539
-     fuel / temp   225         = 0.506
-     centre spacing 287        = 0.645
+     housing            14.5 x 4.5 in
+     speedometer         4.25 in across
+     tachometer          3.75
+     fuel / temp         3.75   (the same as the tach, not smaller)
+     centre spacing      4.25   (identical both sides, so one number)
+     needle hub          0.5 in diameter
+     needle              2 in, hub centre to tip
+     needle width        3/16 in at the base
+     odometer box        1.25 x 0.25 in
+     trip box            the same
    
-   Height is the constraining dimension here: the real housing is
-   about 2.15:1 and this canvas is 2.67:1, so matching the width
-   would have stretched them. Scaled against 720 instead, which is
-   what the ratios above become below. */
-const R_MAIN = 206;   // 0.573 x 720 / 2
-const R_TACH = 194;   // 0.539
-const R_FT = 182;     // 0.506
+   WIDTH IS THE CONSTRAINT, and this corrects what this file used to
+   say. The earlier note had it as height, reasoning from the
+   photograph's 2.15:1 face. The real housing is 14.5 x 4.5, which is
+   3.22:1, and the three dials plus their outer radii span 12.25 x
+   4.25 in - 2.88:1 against this canvas's 2.66:1. So the width runs
+   out first:
+   
+     fit the width   11.539 / 12.25  = 0.942
+     fit the height    4.339 / 4.25  = 1.021
+   
+   The canvas's 1920 x 720 is the panel's visible glass, 293.10 x
+   110.20 mm, so 1 inch is 166.4 px at life size. Scaled to 0.92
+   rather than the 0.942 that would fit exactly, which leaves 22px of
+   margin a side instead of none: 153.08 px per inch.
+   
+   At that scale the cluster is close to life size on the panel,
+   which is what he found holding the parts up to the screen - "when
+   I put the gauge up to the screen, it's approximately the same
+   size." */
+const PX_PER_IN = 153.08;
+
+export const R_MAIN = 325;   // speedometer, 4.25 in across
+export const R_TACH = 287;   // tachometer,  3.75
+export const R_FT = 287;     // fuel / temp, 3.75 - measured equal to the tach
 const R_SIDE = R_TACH;
-const DIAL_GAP = 464; // 0.645 x 720
-const CY = 400;
+export const DIAL_GAP = 651; // 4.25 in between centres, both sides
+const CY = 360;       // the canvas's own centre: a 325 radius reaches 35..685 of 720
 const CX_SPEEDO = 960;
 const CX_TACH = CX_SPEEDO - DIAL_GAP;
 const CX_FT = CX_SPEEDO + DIAL_GAP;
+
+/* The needle, and the one place a measurement had to be read rather
+   than taken literally. Two inches on a 2.125 in radius dial reaches
+   94% of the way out - but the same two inches on the 1.875 in tach
+   would hang over its edge, so the 2 in is the speedometer's needle
+   and the others follow the ratio rather than the absolute. */
+const NEEDLE_REACH = 0.94;
+const HUB_R = Math.round(0.5 / 2 * PX_PER_IN);          // 38
+const NEEDLE_BASE_W = Math.round(3 / 16 * PX_PER_IN);   // 29
+
+/* Where the two scale labels sit. The Dial component draws MPH
+   itself at cy + r - 56; km/h goes below the trip box. Named so the
+   collision test can compare them rather than re-deriving both. */
+export const TRIP_Y = 96;
+export const KPH_LABEL_Y = 360 + TRIP_Y + 38 + 22;   // CY + trip + box height + gap
+export const MPH_LABEL_Y = 360 + 325 - 56;           // CY + R_MAIN - 56, as Dial draws it
+
+/* Both readout boxes, 1.25 x 0.25 in. */
+const BOX_W = Math.round(1.25 * PX_PER_IN);   // 191
+const BOX_H = Math.round(0.25 * PX_PER_IN);   // 38
 
 const SWEEP_START = 150;
 const SWEEP_END = 390;
@@ -86,19 +128,40 @@ const polar = (cx, cy, r, deg) => gaugePolar(cx, cy, r, deg);
 const angleFor = (v, max) => SWEEP_START + (SWEEP_END - SWEEP_START)
   * Math.max(0, Math.min(1, (v || 0) / max));
 
-/* Long, thin, reaching almost to the numerals, on a small hub.
-   The first look stopped them well short with a fat cap, which
-   is the single thing that most made it read as a modern dial
-   rather than a 1989 one. */
-const Needle = ({ cx, cy, len, angle, w = 2.4, tail = 14, hub = 5 }) => {
+/* The needle is a tapered blade, not a line.
+   
+   It was a <line> with strokeWidth 2.4 until the real width arrived:
+   3/16 in, which is 29px here. A 29px stroke is a plank - uniform
+   end to end, with a rounded cap the size of a thumb. A real needle
+   is that wide at the hub and comes to a point, so it is drawn as a
+   polygon that tapers, and the measured width is the base rather
+   than the whole thing. */
+const Needle = ({ cx, cy, len, angle, baseW = NEEDLE_BASE_W, tail = 22, hub = HUB_R }) => {
   const tip = polar(cx, cy, len, angle);
   const back = polar(cx, cy, -tail, angle);
+  /* Perpendicular to the needle, to spread the base. */
+  const rad = (angle * Math.PI) / 180;
+  const px = -Math.sin(rad) * (baseW / 2);
+  const py = Math.cos(rad) * (baseW / 2);
+  /* The tail keeps a little width so it reads as a counterweight
+     rather than a whisker. */
+  const tx = -Math.sin(rad) * (baseW / 3.2);
+  const ty = Math.cos(rad) * (baseW / 3.2);
+  const atHub = polar(cx, cy, hub * 0.55, angle);
   return (
-    <g>
-      <line x1={back.x} y1={back.y} x2={tip.x} y2={tip.y}
-        stroke={NEEDLE} strokeWidth={w} strokeLinecap="round"
-        style={{ transition: 'all 120ms ease-out' }} />
-      <circle cx={cx} cy={cy} r={hub} fill="#45413c" stroke="#5e5a53" strokeWidth="0.8" />
+    <g style={{ transition: 'all 120ms ease-out' }}>
+      <polygon
+        points={[
+          `${tip.x},${tip.y}`,
+          `${atHub.x + px},${atHub.y + py}`,
+          `${back.x + tx},${back.y + ty}`,
+          `${back.x - tx},${back.y - ty}`,
+          `${atHub.x - px},${atHub.y - py}`,
+        ].join(' ')}
+        fill={NEEDLE}
+      />
+      <circle cx={cx} cy={cy} r={hub} fill="#45413c" stroke="#5e5a53" strokeWidth="1.2" />
+      <circle cx={cx} cy={cy} r={hub * 0.42} fill="#35312c" />
     </g>
   );
 };
@@ -203,7 +266,7 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
       <Dial cx={CX_TACH} cy={CY} r={R_SIDE} max={tach.maxRpm / 1000} step={1}
         label="x1000 r/min" testId="neo-tach"
         band={{ from: tach.redline / 1000 }} />
-      <Needle cx={CX_TACH} cy={CY} len={R_SIDE - 26}
+      <Needle cx={CX_TACH} cy={CY} len={R_SIDE * NEEDLE_REACH}
         angle={angleFor(rpm / 1000, tach.maxRpm / 1000)} />
 
       {/* Speedometer, centre and largest. */}
@@ -219,13 +282,17 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
              At 16 the two scales collided - "140" ran into "90" and
              "160" into "100" - which is the sort of thing that looks
              like a font problem and is really a radius one. */
-          const p = polar(CX_SPEEDO, CY, R_MAIN - 62, a);
+          const p = polar(CX_SPEEDO, CY, R_MAIN * 0.70, a);
           return (
             <text key={v} x={p.x} y={p.y + 6} fill={KPH_SCALE} fontSize="15"
               textAnchor="middle" fontFamily="Helvetica, Arial, sans-serif">{v}</text>
           );
         })}
-        <text x={CX_SPEEDO} y={CY + R_MAIN - 38} fill={KPH_SCALE} fontSize="12"
+        {/* Below the trip box, not at 0.82 of the radius, which put it
+            within three pixels of the MPH the Dial draws at
+            cy + r - 56. Two scales, two labels, stacked rather than
+            superimposed. */}
+        <text x={CX_SPEEDO} y={KPH_LABEL_Y} fill={KPH_SCALE} fontSize="13"
           letterSpacing="1" textAnchor="middle"
           fontFamily="Helvetica, Arial, sans-serif">km/h</text>
       </g>
@@ -244,7 +311,7 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
            are wide. 55 mph is 88.5 km/h, between the 80 and 100
            marks, so there is clear space for it there. */
         const a = angleFor(55, MPH_MAX);
-        const p = polar(CX_SPEEDO, CY, R_MAIN - 62, a);
+        const p = polar(CX_SPEEDO, CY, R_MAIN * 0.70, a);
         return <text x={p.x} y={p.y + 6} fill={KPH_SCALE} fontSize="16"
           fontWeight="700" textAnchor="middle"
           fontFamily="Helvetica, Arial, sans-serif"
@@ -262,19 +329,19 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
           lets the needle pass over them exactly as it does on the
           real one - draw order is the whole mechanism here. */}
       <g data-testid="neo-odo">
-        <rect x={CX_SPEEDO - 58} y={CY - 26} width={116} height={24} rx={2}
+        <rect x={CX_SPEEDO - BOX_W / 2} y={CY - HUB_R - BOX_H - 12} width={BOX_W} height={BOX_H} rx={2}
           fill="#17150f" stroke="#38342d" strokeWidth="1" />
-        <text x={CX_SPEEDO} y={CY - 9} textAnchor="middle" fill="#e8e4da"
-          fontSize="16" letterSpacing="2.5"
+        <text x={CX_SPEEDO} y={CY - HUB_R - BOX_H * 0.28 - 12} textAnchor="middle" fill="#e8e4da"
+          fontSize={Math.round(BOX_H * 0.62)} letterSpacing="2.5"
           fontFamily="Menlo, Consolas, monospace">{odoText}</text>
-        <rect x={CX_SPEEDO - 44} y={CY + 84} width={88} height={19} rx={2}
+        <rect x={CX_SPEEDO - BOX_W / 2} y={CY + TRIP_Y} width={BOX_W} height={BOX_H} rx={2}
           fill="#17150f" stroke="#38342d" strokeWidth="1" />
-        <text x={CX_SPEEDO} y={CY + 98} textAnchor="middle" fill="#cfcabf"
-          fontSize="13" letterSpacing="2"
+        <text x={CX_SPEEDO} y={CY + TRIP_Y + BOX_H * 0.72} textAnchor="middle" fill="#cfcabf"
+          fontSize={Math.round(BOX_H * 0.52)} letterSpacing="2"
           fontFamily="Menlo, Consolas, monospace"
           data-testid="neo-trip">{tripText}</text>
       </g>
-      <Needle cx={CX_SPEEDO} cy={CY} len={R_MAIN - 26} angle={angleFor(mph, MPH_MAX)} />
+      <Needle cx={CX_SPEEDO} cy={CY} len={R_MAIN * NEEDLE_REACH} angle={angleFor(mph, MPH_MAX)} />
 
       {/* Fuel and temperature: ONE unit, not two gauges, with the
           needles pivoting at the outer edges and sweeping inward.

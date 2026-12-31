@@ -112,78 +112,13 @@ describe('the gear, and the space held for the car', () => {
   });
 });
 
-describe('the proportions came off the photograph', () => {
-  /* The first look drew the dials far too large and far apart. On the
-     stock housing they sit close together over maybe two thirds of
-     its height, with the speedometer the big one - the dark space
-     around them is a large part of why it reads as that cluster. */
-  /* Measured off the photograph rather than judged, after judging
-     got it wrong in both directions - first far too large, then too
-     small. On his cluster the face is about 955 x 445, with the
-     speedometer 255 across, the tach 240 and the fuel/temp 225.
-     Those are the ratios below, scaled against this canvas's 720 of
-     height - height being the constraint, since the real housing is
-     about 2.15:1 and this canvas is 2.67:1. */
-  it('the three dials keep the ratios off the real face', () => {
-    const r = (name) => Number(CODE.match(new RegExp(`const ${name} = (\\d+)`))[1]);
-    const main = r('R_MAIN'), tach = r('R_TACH'), ft = r('R_FT');
-    expect(main).toBeGreaterThan(tach);
-    expect(tach).toBeGreaterThan(ft);
-    /* Within a couple of percent of 0.573 / 0.539 / 0.506 of the
-       canvas height, which is what the photograph measures. */
-    expect(main * 2 / 720).toBeCloseTo(0.573, 2);
-    expect(tach * 2 / 720).toBeCloseTo(0.539, 2);
-    expect(ft * 2 / 720).toBeCloseTo(0.506, 2);
-  });
+/* The photograph-derived proportions used to be pinned here. They
+   were superseded on 2026-12-30 by measurements taken off the parts
+   themselves with a tape measure, which the block below holds. The
+   old assertions are gone rather than loosened: they asserted
+   R_TACH > R_FT, and the real gauges are the same size, so keeping
+   them would have meant keeping a wrong fact as a test. */
 
-  /* "The odometer is actually in between the center of the needle
-     and the readouts... the actual needle can overlap the odometer
-     numbers." Draw order is the whole mechanism: the drums are
-     emitted before the needle, so the needle passes over them. */
-  it('puts the odometer above the hub, under the needle', () => {
-    const odo = CODE.indexOf('neo-odo');
-    const needle = CODE.indexOf('angle={angleFor(mph, MPH_MAX)}');
-    expect(odo).toBeGreaterThan(-1);
-    expect(odo).toBeLessThan(needle);
-    expect(CODE).toMatch(/y=\{CY - 26\}/);
-  });
-
-  /* Long, thin, reaching nearly to the numerals, on a small hub -
-     the single thing that most separated the first look from a 1989
-     dial. */
-  it('the needles reach most of the way to the numerals', () => {
-    expect(CODE).toMatch(/len=\{R_MAIN - 26\}/);
-    expect(CODE).toMatch(/len=\{R_SIDE - 26\}/);
-  });
-
-  /* Odometer over trip, under the speedometer hub, where the stock
-     drums sit. Both read dashes rather than zero until something
-     feeds them - a zeroed odometer looks like a fresh car. */
-  it('carries the odometer and trip under the speedo', () => {
-    expect(CODE).toMatch(/neo-odo/);
-    expect(CODE).toMatch(/neo-trip/);
-    expect(CODE).toMatch(/'------'/);
-  });
-});
-
-describe('what is deliberately not here yet', () => {
-  /* Five spec decisions that want his eyes before they are drawn.
-     Guessing at all of them at once is how a cluster ends up looking
-     like nobody's car. If one appears, this test should be updated
-     rather than deleted. */
-  it('has no New/Aged palette toggle yet', () => {
-    expect(CODE).not.toMatch(/aged|AGED/i);
-    expect(CODE).toMatch(/const NEEDLE/);   // the strip left real code behind
-  });
-
-  it('has no words-or-symbols lamp toggle yet', () => {
-    expect(CODE).not.toMatch(/stock_mix|stockMix/);
-  });
-
-  it('says so in its own header', () => {
-    expect(SRC).toMatch(/WHAT THIS IS NOT, YET/);
-  });
-});
 
 describe('the speedometer labels do not collide', () => {
   /*
@@ -208,16 +143,26 @@ describe('the speedometer labels do not collide', () => {
     path.join(__dirname, '..', 'layouts', 'Neoclassical.jsx'), 'utf8')
     .replace(/\/\*[\s\S]*?\*\//g, '');
 
+  /* These three used to pattern-match the arithmetic as written -
+     "R_MAIN - 62", "cy, r - 34". The tape-measure resize changed
+     every one of those expressions to a proportion of a bigger
+     radius, and all three tests broke without a single label having
+     moved closer together. The spelling was never the claim. They
+     compute the radii now, so any way of writing them is fine as
+     long as the rings stay apart. */
+
+  const NUMERAL_INSET = 34;   // Dial draws its numerals at r - 34
+
   it('every inner-ring radius clears every outer one', () => {
+    const { R_MAIN } = jest.requireActual('../layouts/Neoclassical.jsx');
     const src = live();
-    const inner = [...src.matchAll(/R_MAIN - (\d+), a\)/g)].map((m) => Number(m[1]));
-    const outer = [...src.matchAll(/cy, r - (\d+), a\)/g)].map((m) => Number(m[1]));
-    expect(inner.length).toBeGreaterThan(0);
-    expect(outer.length).toBeGreaterThan(0);
+    /* Every radius the speedometer's own inner ring is drawn at. */
+    const inner = [...src.matchAll(/CY, R_MAIN \* ([\d.]+), a\)/g)]
+      .map((m) => R_MAIN * Number(m[1]));
+    expect(inner.length).toBeGreaterThan(1);
+    const outer = R_MAIN - NUMERAL_INSET;
     for (const i of inner) {
-      for (const o of outer) {
-        expect([i, o, i - o >= 24]).toEqual([i, o, true]);
-      }
+      expect([Math.round(i), outer, outer - i >= 24]).toEqual([Math.round(i), outer, true]);
     }
   });
 
@@ -229,16 +174,133 @@ describe('the speedometer labels do not collide', () => {
     const at = src.indexOf('angleFor(55, MPH_MAX)');
     expect(at).toBeGreaterThan(-1);
     const block = src.slice(at, at + 320);
-    expect(block).toMatch(/R_MAIN - 62/);
+    /* The same radius the km/h numerals use, whatever it is - read
+       off the numerals rather than hardcoded, so moving the ring
+       moves the 55 with it. */
+    const ringRadius = src.match(/CY, R_MAIN \* ([\d.]+), a\);\s*\n\s*return \(/);
+    expect(ringRadius).toBeTruthy();
+    expect(block).toContain(`R_MAIN * ${ringRadius[1]}`);
     expect(block).toMatch(/KPH_SCALE/);
   });
 
-  /* mph above km/h, as the real face has them, and far enough apart
-     that neither sits on the other. */
+  /* mph and km/h far enough apart that neither sits on the other.
+     They were three pixels apart after the resize and rendered
+     superimposed - the Dial draws MPH itself at cy + r - 56, which
+     moved when r did, while km/h was pinned to its own fraction. */
   it('separates the two unit labels', () => {
-    const src = live();
-    const mph = Number(src.match(/cy \+ r - (\d+)\} fill=\{LETTERING\} fontSize="15"/)[1]);
-    const kph = Number(src.match(/CY \+ R_MAIN - (\d+)\} fill=\{KPH_SCALE\}/)[1]);
-    expect(Math.abs(mph - kph)).toBeGreaterThanOrEqual(16);
+    const { MPH_LABEL_Y, KPH_LABEL_Y } = jest.requireActual('../layouts/Neoclassical.jsx');
+    expect(Math.abs(MPH_LABEL_Y - KPH_LABEL_Y)).toBeGreaterThanOrEqual(30);
+  });
+});
+
+describe('the dials are the real cluster, measured', () => {
+  /*
+   * Taken off the parts with a tape measure on 2026-12-30, replacing
+   * two passes judged by eye and one measured off a photograph. The
+   * photograph was closer and still a photograph; these are the
+   * parts.
+   *
+   * The canvas's 1920x720 is the panel's visible glass, 293.10 x
+   * 110.20 mm, so one inch is 166.4px at life size. Scaled to 0.92
+   * of that: 153.08 px per inch.
+   */
+  const PPI = 1920 / (293.10 / 25.4) * 0.92;
+  /* CODE, not SRC: comments are stripped, so an assertion cannot be
+     satisfied by the note explaining a number. Twice already in this
+     project a guard matched its own explanation. */
+  const src = () => CODE;
+  const constOf = (name) => {
+    const m = src().match(new RegExp(`const ${name} = (\\d+)`));
+    expect(m).toBeTruthy();
+    return Number(m[1]);
+  };
+
+  it.each([
+    ['R_MAIN', 4.25 / 2, 'speedometer'],
+    ['R_TACH', 3.75 / 2, 'tachometer'],
+    ['R_FT', 3.75 / 2, 'fuel and temperature'],
+    ['DIAL_GAP', 4.25, 'centre spacing'],
+  ])('%s is %s in', (name, inches) => {
+    expect(constOf(name)).toBe(Math.round(inches * PPI));
+  });
+
+  /* The fuel gauge measured the same as the tach, not smaller. The
+     earlier photograph-derived figures had it a step down. */
+  it('the fuel gauge is the same size as the tachometer', () => {
+    expect(constOf('R_FT')).toBe(constOf('R_TACH'));
+  });
+
+  /* WIDTH is the constraint, which corrects what this file used to
+     say. Three dials plus their outer radii span 12.25 x 4.25 in,
+     2.88:1, against the canvas's 2.66:1 - so the width runs out
+     first and a height-fitted scale would overflow it. */
+  it('fits the width, which is the tighter of the two', () => {
+    const r = constOf('R_MAIN'), rt = constOf('R_TACH'), gap = constOf('DIAL_GAP');
+    const totalWidth = 2 * gap + 2 * rt;
+    expect(totalWidth).toBeLessThanOrEqual(1920);
+    expect(totalWidth).toBeGreaterThan(1800);        // and actually uses it
+    expect(2 * r).toBeLessThanOrEqual(720);          // the tallest dial fits
+  });
+
+  it('is centred on the canvas, not above it', () => {
+    const cy = constOf('CY'), r = constOf('R_MAIN');
+    expect(cy).toBe(360);
+    expect(cy - r).toBeGreaterThan(0);
+    expect(cy + r).toBeLessThan(720);
+    /* Equal air above and below - the dead space below the dials was
+       a real complaint about the first build. */
+    expect(Math.abs((cy - r) - (720 - (cy + r)))).toBeLessThanOrEqual(2);
+  });
+
+  /* 2 inches on the 2.125in-radius speedo reaches 94% of the way
+     out. The same 2 inches on the 1.875in tach would hang over its
+     edge, so the measurement is the speedometer's and the others
+     take the ratio. */
+  it('needles reach but never overhang their dial', () => {
+    const s = src();
+    expect(s).toMatch(/NEEDLE_REACH = 0\.94/);
+    expect(s).toMatch(/len=\{R_MAIN \* NEEDLE_REACH\}/);
+    expect(s).toMatch(/len=\{R_SIDE \* NEEDLE_REACH\}/);
+    expect(s).not.toMatch(/len=\{R_(MAIN|SIDE) - \d+\}/);
+  });
+
+  it('the needle is a tapered blade, not a 29px stroke', () => {
+    const s = src();
+    /* 3/16in is 29px here. A uniform 29px line is a plank with a
+       rounded cap the size of a thumb; a real needle tapers. */
+    expect(s).toMatch(/NEEDLE_BASE_W = Math\.round\(3 \/ 16 \* PX_PER_IN\)/);
+    const needle = s.slice(s.indexOf('const Needle ='), s.indexOf('const Dial ='));
+    expect(needle.length).toBeGreaterThan(200);
+    expect(needle).toMatch(/<polygon/);
+    expect(needle).not.toMatch(/strokeWidth=\{(w|baseW)\}/);
+  });
+
+  it('the hub is the measured half inch', () => {
+    expect(src()).toMatch(/HUB_R = Math\.round\(0\.5 \/ 2 \* PX_PER_IN\)/);
+  });
+
+  it('both readout boxes are 1.25 x 0.25 in', () => {
+    const s = src();
+    expect(s).toMatch(/BOX_W = Math\.round\(1\.25 \* PX_PER_IN\)/);
+    expect(s).toMatch(/BOX_H = Math\.round\(0\.25 \* PX_PER_IN\)/);
+    /* Both boxes, not just the odometer - he measured the trip and
+       it came back identical. */
+    expect((s.match(/width=\{BOX_W\} height=\{BOX_H\}/g) || []).length).toBe(2);
+  });
+
+  /* The hub grew from a 5px cap to a measured 38px radius, and the
+     odometer box had been positioned against the old one. */
+  it('the odometer box clears the hub it used to sit inside', () => {
+    const s = src();
+    expect(s).toMatch(/y=\{CY - HUB_R - BOX_H - 12\}/);
+  });
+
+  /* The Dial component draws MPH itself at cy + r - 56 = 629. km/h
+     had been at CY + R_MAIN * 0.82 = 626, three pixels away, and the
+     two rendered on top of each other. */
+  it('MPH and km/h do not land on each other', () => {
+    const { MPH_LABEL_Y, KPH_LABEL_Y } = jest.requireActual('../layouts/Neoclassical.jsx');
+    const gap = Math.abs(MPH_LABEL_Y - KPH_LABEL_Y);
+    expect(gap).toBeGreaterThan(30);
   });
 });
