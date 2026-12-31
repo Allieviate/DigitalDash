@@ -106,7 +106,18 @@ const CX_FT = CX_SPEEDO + DIAL_GAP;
    94% of the way out - but the same two inches on the 1.875 in tach
    would hang over its edge, so the 2 in is the speedometer's needle
    and the others follow the ratio rather than the absolute. */
-const NEEDLE_REACH = 0.94;
+/* "The tip of the needle touches the tick."
+   
+   So the length is the dial's own tick geometry rather than a
+   fraction of the radius. The Dial draws its major ticks from r - 6
+   inward to r - 20, so the needle runs to r - 20 and meets them.
+   
+   This replaces NEEDLE_REACH = 0.94, which landed at 305.5 against
+   this rule's 305 - right by coincidence on the speedometer at this
+   radius, and a coincidence that would not survive either number
+   changing. A rule that happens to agree is not the rule. */
+const TICK_INNER = 20;
+const needleLen = (r) => r - TICK_INNER;
 const HUB_R = Math.round(0.5 / 2 * PX_PER_IN);          // 38
 const NEEDLE_BASE_W = Math.round(3 / 16 * PX_PER_IN);   // 29
 
@@ -128,40 +139,83 @@ const polar = (cx, cy, r, deg) => gaugePolar(cx, cy, r, deg);
 const angleFor = (v, max) => SWEEP_START + (SWEEP_END - SWEEP_START)
   * Math.max(0, Math.min(1, (v || 0) / max));
 
-/* The needle is a tapered blade, not a line.
+/* The needle: a boxy shaft with a trapezoid tip.
    
-   It was a <line> with strokeWidth 2.4 until the real width arrived:
-   3/16 in, which is 29px here. A 29px stroke is a plank - uniform
-   end to end, with a rounded cap the size of a thumb. A real needle
-   is that wide at the hub and comes to a point, so it is drawn as a
-   polygon that tapers, and the measured width is the base rather
-   than the whole thing. */
-const Needle = ({ cx, cy, len, angle, baseW = NEEDLE_BASE_W, tail = 22, hub = HUB_R }) => {
-  const tip = polar(cx, cy, len, angle);
-  const back = polar(cx, cy, -tail, angle);
-  /* Perpendicular to the needle, to spread the base. */
+   Third shape. It was a <line> with strokeWidth 2.4 until the real
+   width arrived - 3/16 in, 29px here - and then a blade tapering the
+   whole way from hub to point. Both wrong, and the second one
+   plausibly so, which is why it took describing the part to catch:
+   
+     "it's more rectangular, so it looks almost like our normal
+      needle that we have, but it's more boxy. And then towards the
+      end of it, that's pointing towards the number, it has like a
+      soft triangle... where the tip is kind of flat."
+   
+   and, on being told the second version tapered:
+   
+     "it does come to almost like a triangular taper. It's like a
+      trapezoid tip almost, where the base of it is wide, but the top
+      of it is narrower. But boxed off."
+   
+   So there IS a taper, and it is confined to the tip. The shaft runs
+   parallel-sided at the measured 3/16 for most of the length, then
+   the last stretch narrows from both sides and stops flat rather
+   than at a point - a trapezoid, not a triangle.
+   
+       hub |======================\____/  flat tip
+           '-------- shaft ------' '--' the trapezoid
+   
+   A continuous taper gets all three wrong at once: too thin at the
+   hub, too wide through the middle, too sharp at the end. The
+   measured 3/16 is the shaft's width, not a base that narrows from
+   the moment it leaves the hub. */
+/* The trapezoid is confined to the tip - "that's for the tip, not
+   the whole entire needle." He placed it against the face: with the
+   needle on 40, the chamfer's edge sits out by the numeral. The
+   numerals ride at r - 34, so the shoulder is just inside them and
+   the boxy shaft runs almost the whole way. */
+const NEEDLE_SHOULDER_AT = 0.90;   // of the length: where the parallel sides stop
+const NEEDLE_TIP_W = 0.30;         // of the shaft's width: what the flat leaves
+
+/* The tail is measured too: "the base of the needle goes through
+   the center and comes out 1/16 past the center circle." So it is
+   not a stub of its own length - it reaches the hub's outer edge
+   and then a sixteenth of an inch beyond it, which is 10px here.
+   Tied to HUB_R so the two cannot drift apart. */
+const NEEDLE_TAIL = HUB_R + Math.round((1 / 16) * PX_PER_IN);   // 38 + 10
+
+const Needle = ({ cx, cy, len, angle, shaftW = NEEDLE_BASE_W, tail = NEEDLE_TAIL, hub = HUB_R }) => {
   const rad = (angle * Math.PI) / 180;
-  const px = -Math.sin(rad) * (baseW / 2);
-  const py = Math.cos(rad) * (baseW / 2);
-  /* The tail keeps a little width so it reads as a counterweight
-     rather than a whisker. */
-  const tx = -Math.sin(rad) * (baseW / 3.2);
-  const ty = Math.cos(rad) * (baseW / 3.2);
-  const atHub = polar(cx, cy, hub * 0.55, angle);
+  /* Perpendicular to the needle, to give it width. */
+  const ux = -Math.sin(rad);
+  const uy = Math.cos(rad);
+  const at = (d, w) => {
+    const q = polar(cx, cy, d, angle);
+    return [`${q.x + ux * w},${q.y + uy * w}`, `${q.x - ux * w},${q.y - uy * w}`];
+  };
+  const halfShaft = shaftW / 2;
+  const halfTip = (shaftW * NEEDLE_TIP_W) / 2;
+  /* A short counterweight behind the hub, narrower than the shaft,
+     so the needle reads as pivoting rather than growing out of it. */
+  const [tailA, tailB] = at(-tail, halfShaft * 0.62);
+  const [rootA, rootB] = at(hub * 0.15, halfShaft);
+  const [shoA, shoB] = at(len * NEEDLE_SHOULDER_AT, halfShaft);
+  const [tipA, tipB] = at(len, halfTip);
   return (
     <g style={{ transition: 'all 120ms ease-out' }}>
-      <polygon
-        points={[
-          `${tip.x},${tip.y}`,
-          `${atHub.x + px},${atHub.y + py}`,
-          `${back.x + tx},${back.y + ty}`,
-          `${back.x - tx},${back.y - ty}`,
-          `${atHub.x - px},${atHub.y - py}`,
-        ].join(' ')}
-        fill={NEEDLE}
-      />
+      {/* Hub first, needle over it - "it sits on top of it. That's
+          why", answering why the tail shows past the cap at all.
+          Drawn the other way round the cap covers the tail and the
+          1/16 measurement means nothing. */}
       <circle cx={cx} cy={cy} r={hub} fill="#45413c" stroke="#5e5a53" strokeWidth="1.2" />
       <circle cx={cx} cy={cy} r={hub * 0.42} fill="#35312c" />
+      <polygon
+        points={[tailA, rootA, shoA, tipA, tipB, shoB, rootB, tailB].join(' ')}
+        fill={NEEDLE}
+      />
+      {/* A small cap over the pivot, so the needle reads as turning
+          on something rather than crossing it. */}
+      <circle cx={cx} cy={cy} r={hub * 0.3} fill="#2e2a26" />
     </g>
   );
 };
@@ -266,7 +320,7 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
       <Dial cx={CX_TACH} cy={CY} r={R_SIDE} max={tach.maxRpm / 1000} step={1}
         label="x1000 r/min" testId="neo-tach"
         band={{ from: tach.redline / 1000 }} />
-      <Needle cx={CX_TACH} cy={CY} len={R_SIDE * NEEDLE_REACH}
+      <Needle cx={CX_TACH} cy={CY} len={needleLen(R_SIDE)}
         angle={angleFor(rpm / 1000, tach.maxRpm / 1000)} />
 
       {/* Speedometer, centre and largest. */}
@@ -341,7 +395,7 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
           fontFamily="Menlo, Consolas, monospace"
           data-testid="neo-trip">{tripText}</text>
       </g>
-      <Needle cx={CX_SPEEDO} cy={CY} len={R_MAIN * NEEDLE_REACH} angle={angleFor(mph, MPH_MAX)} />
+      <Needle cx={CX_SPEEDO} cy={CY} len={needleLen(R_MAIN)} angle={angleFor(mph, MPH_MAX)} />
 
       {/* Fuel and temperature: ONE unit, not two gauges, with the
           needles pivoting at the outer edges and sweeping inward.
