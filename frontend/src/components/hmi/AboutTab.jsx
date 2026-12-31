@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import axios from 'axios';
-import { RefreshCw } from 'lucide-react';
+import { RefreshCw, Lightbulb } from 'lucide-react';
 import { API_URL } from '../../apiUrl';
 import { useSettings } from '../../contexts/SettingsContext';
 import { useMotionLock } from '../../cluster/useMotionLock';
+import { requestSelfTest } from '../../cluster/selfTest';
 import { BUILD_INFO, formatBuildTime, buildIsUnknown } from '../../lib/buildInfo';
 
 /**
@@ -96,6 +97,7 @@ export default function AboutTab() {
   const [sysFailed, setSysFailed] = useState(false);
   const [update, setUpdate] = useState(null);
   const [checking, setChecking] = useState(false);
+  const [selfTestNote, setSelfTestNote] = useState(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -175,6 +177,54 @@ export default function AboutTab() {
           value={BUILD_INFO.branch === 'unknown' ? null : BUILD_INFO.branch}
           testid="about-branch"
         />
+
+        {/* Run the startup check again.
+         
+            The self-test happens once, seven and a half seconds into
+            a boot, and is over in under three. That is a terrible
+            thing to judge: every look costs a reboot. Track's sweep
+            went three rounds of "I don't think it's running" against
+            "it measures fine here" before this existed, because the
+            owner could only ever see it once and only on his panel.
+         
+            Parked-only, like everything else that changes what the
+            instruments are doing - a cluster whose needles sweep to
+            full while the car is moving is lying about the car. */}
+        <div style={{ ...ROW, display: 'block' }}>
+          <button
+            onClick={() => {
+              const n = requestSelfTest();
+              setSelfTestNote(n > 0
+                ? 'Running'
+                : 'No cluster picked it up');
+              setTimeout(() => setSelfTestNote(null), 3200);
+            }}
+            disabled={locked}
+            data-testid="about-run-self-test"
+            style={{
+              width: '100%', padding: '12px 16px', borderRadius: 8,
+              border: '1px solid rgba(255,255,255,0.1)',
+              background: locked ? 'rgba(255,255,255,0.02)' : 'rgba(255,255,255,0.05)',
+              color: locked ? 'rgba(255,255,255,0.25)' : 'rgba(255,255,255,0.8)',
+              cursor: locked ? 'not-allowed' : 'pointer',
+              fontFamily: 'Helvetica Neue, sans-serif', fontSize: 11,
+              letterSpacing: '0.18em', textTransform: 'uppercase',
+              display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10,
+            }}
+          >
+            <Lightbulb size={14} />
+            {selfTestNote || 'Run bulb check'}
+          </button>
+          {locked && (
+            <div style={{
+              marginTop: 8, fontSize: 10, letterSpacing: '0.1em',
+              color: 'rgba(255,255,255,0.35)', textAlign: 'center',
+              fontFamily: 'Helvetica Neue, sans-serif',
+            }}>
+              Available when parked
+            </div>
+          )}
+        </div>
 
         <div style={{ ...ROW, display: 'block' }}>
           <button

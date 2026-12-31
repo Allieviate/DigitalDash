@@ -420,7 +420,22 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
     -CRESCENT.span, CRESCENT.span,
   ), []);
 
+  /* The last live rpm, so the sweep hands back to the car
+     rather than to a value recomputed here. */
+  const lastRpm = useRef(0);
+  /* True while the startup sweep is driving the crescent. */
+  const sweeping = useRef(false);
   const applyRpm = useCallback((rpm) => {
+    lastRpm.current = rpm;
+    /* WHILE THE SWEEP RUNS, IT OWNS THESE CELLS.
+     
+       Without this the two of them write the same 80 fills and the
+       rpm wins, because it arrives continuously while the sweep
+       steps every 50ms. Caught by screenshotting the crescent at the
+       peak of its sweep: fifteen cells lit at idle rpm where
+       seventy-seven were asked for. Exactly the race the needle had,
+       one layout over. */
+    if (sweeping.current) return;
     const { rpmLive: ok, mapLive: mapOk, mapKpa: map } = live.current;
     const lit = ok ? cellsLit(rpm, maxRpm) : 0;
     const redFrom = redlineFromCell(redlineRpm, maxRpm);
@@ -525,6 +540,53 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
   }, [speedUnit]);
 
   useSmoothedSignal('rpm', applyRpm, { tau: 0.07, epsilon: 2 });
+
+  /* THE CRESCENT SWEEPS TOO.
+   
+     #245 and #251 both shipped under the title of giving Track its
+     sweep, and both only ever touched EdgeGauges - the fuel and
+     coolant bars down the sides. The crescent, which is the
+     instrument anyone means by "the gauge" on this layout, was never
+     wired to the self-test at all. The owner reported it three
+     times; I fixed the wrong thing twice and then went looking for a
+     performance fault that was not there.
+   
+     The cells are already driven imperatively by applyRpm, so this
+     is the same mechanism with a swept fraction standing in for the
+     reading. When the sweep ends it hands straight back to the live
+     rpm rather than to a computed value, so the crescent cannot
+     stick wherever the sweep left it. */
+  const paintCrescent = useCallback((frac) => {
+    if (frac === null) {
+      /* Release first, then repaint from the live reading - the
+         other order leaves applyRpm returning early and the
+         crescent stuck wherever the sweep ended. */
+      sweeping.current = false;
+      applyRpm(lastRpm.current);
+      return;
+    }
+    sweeping.current = true;
+    const lit = Math.round(frac * CRESCENT.cells);
+    const redFrom = redlineFromCell(redlineRpm, maxRpm);
+    for (let i = 0; i < CRESCENT.cells; i += 1) {
+      const el = cellEls.current[i];
+      if (!el) continue;
+      let want;
+      if (i < lit) want = i >= redFrom ? COLORS.redHot : cellColor(i / (CRESCENT.cells - 1));
+      else want = i >= redFrom ? COLORS.redDim : 'none';
+      if (cellColors.current[i] !== want) {
+        el.setAttribute('fill', want);
+        cellColors.current[i] = want;
+      }
+    }
+  }, [applyRpm, redlineRpm, maxRpm]);
+
+  /* Pulled out so the dependency is the function itself, not a
+     property read off an object the linter cannot see into. It is
+     stable - useCallback with no deps - so this subscribes once. */
+  const { subscribeSweep } = selfTest;
+  useEffect(() => subscribeSweep((frac) => paintCrescent(frac)),
+    [subscribeSweep, paintCrescent]);
   useSmoothedSignal('speed_mph', applySpeed, { tau: 0.18, epsilon: 0.4 });
 
   // The coolant needle's position used to be worked out here, from a
@@ -586,7 +648,8 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
           live crescent, so it can never drift out of step with it. */}
       <g id="cl-crescent">
         {cellPaths.map((d, i) => (
-          <path key={i} ref={(el) => { cellEls.current[i] = el; }} d={d} fill="none" />
+          <path key={i} ref={(el) => { cellEls.current[i] = el; }} d={d} fill="none"
+            data-crescent-cell={i} />
         ))}
         <path
           ref={railEl}

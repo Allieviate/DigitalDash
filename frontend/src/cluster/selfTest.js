@@ -129,3 +129,39 @@ export const useSelfTestSweep = (nodeRef) => {
     return subscribe((frac) => paintSweep(Object.values(nodeRef.current || {}).flat(), frac));
   }, [subscribe, nodeRef]);
 };
+
+
+/*
+ * Running the self-test on demand.
+ *
+ * The startup check happens once, seven and a half seconds into a
+ * boot, and lasts under three seconds. That is a terrible thing to
+ * debug: every observation costs a reboot, and the owner and I have
+ * now disagreed three times about whether Track's sweep runs at all,
+ * because he can only ever see it once and I can only ever see it in
+ * a container.
+ *
+ * So it can be asked for. A listener in the hook restarts the whole
+ * sequence; a control on the About page fires it. That turns "I
+ * don't think it's working" into something either of us can watch as
+ * many times as we like, on the hardware that matters.
+ *
+ * A module-level set rather than a context, because the thing firing
+ * it is on another screen entirely and routing a callback from the
+ * About page down into whichever cluster happens to be mounted would
+ * mean threading it through everything in between.
+ */
+const runListeners = new Set();
+
+export const onSelfTestRequested = (fn) => {
+  runListeners.add(fn);
+  return () => runListeners.delete(fn);
+};
+
+/* Returns how many clusters picked it up - zero means nothing is
+   listening, which is itself worth showing rather than silently
+   doing nothing. */
+export const requestSelfTest = () => {
+  for (const fn of runListeners) fn();
+  return runListeners.size;
+};
