@@ -878,3 +878,49 @@ waiting for one or faking timers — and the caller can drive it from
 the frame it is already painting instead of standing up a timer.
 
 Then say which part is unproven, in the PR and to the owner.
+
+## Import what the module exports; do not match its text
+
+Five blank pages shipped in a week. Each compiled clean, printed
+"Compiled successfully", logged no warning, and rendered nothing.
+Four were found by a person looking at a screen. The fifth was
+found by the test suite, and the difference between them is worth
+more than any of the fixes.
+
+| | cause | found by |
+|---|---|---|
+| `selfTest.js` | `useEffect` used, not imported | the owner |
+| `fp` / `tp` | referenced across sibling IIFEs | a render |
+| `KPH_LABEL_Y` | read `BOX_H` declared 30 lines below | a render |
+| scale constants | read `RING_INSET` declared 300 lines below | **the suite** |
+
+The fifth failed as:
+
+    Test suite failed to run
+    ReferenceError: Cannot access 'RING_INSET' before initialization
+
+Not one test failing — the whole file refusing to load, which is
+as loud as a signal gets.
+
+**Why that one and not the others.** The '89's tests had been
+rewritten to `import { R_MAIN, RING_INSET, ... }` from the layout
+instead of regex-matching `const R_MAIN = (\d+)` out of its source.
+That rewrite was done for a different reason: source regexes had
+passed against code they were meant to catch four separate times -
+matching a declaration while the call site had changed, matching
+the comment that explained the number, matching a second occurrence
+of the same text, and matching a comment that explained a
+constant's own removal.
+
+Importing fixed all of that AND turned a silent runtime failure
+into a red suite, because a module with a temporal dead zone cannot
+be imported at all.
+
+**The rule.** A test that reads a layout's text proves the text
+says something. A test that imports its exports proves the module
+LOADS and that the value is right. Only the second one can fail for
+a blank page.
+
+Corollary: export the constants a test needs, even ones nothing
+else uses. The export is not clutter - it is the thing that makes
+the module's own evaluation a tested property.
