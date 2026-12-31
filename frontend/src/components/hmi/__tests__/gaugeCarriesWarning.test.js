@@ -117,7 +117,11 @@ describe('the top lamp row gave four lamps to the gauges', () => {
        whatever have you, can be on the side." What is up here now is
        only what means something is wrong. */
     expect(keys()).toEqual(
-      ['check_engine', 'maintenance', 'airbag_warning',
+      /* SRS came off this car's row: a 1989 Accord has no airbags, so
+         nothing can ever feed that lamp. The catalogue entry stays -
+         it is correct for a car that has them - but this layout no
+         longer claims FRAN's restraints are watched. */
+      ['check_engine', 'maintenance',
        'brake_warning', 'abs_warning', 'ecu_link'],
     );
   });
@@ -320,5 +324,45 @@ describe('a warning that moved onto a gauge keeps the lamps threshold', () => {
     expect(src()).toMatch(/LOW_FUEL_FRAC/);
     expect(LOW_FUEL_FRAC).toBeGreaterThan(0);
     expect(LOW_FUEL_FRAC).toBeLessThan(1);
+  });
+});
+
+describe('a lamp the car cannot ever light is not drawn', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const dash = fs.readFileSync(path.join(__dirname, '..', 'Dashboard.jsx'), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '');
+
+  /*
+   * A 1989 Accord has no airbags - not "none fitted to this one",
+   * the model never had them. Drawing the lamp faint, as unmonitored,
+   * is the right default when a signal merely has no wiring yet. It
+   * is the wrong answer for one the car cannot produce: that reads
+   * as "not watched" when the truth is "does not exist", and it
+   * costs a slot in a row where slots are scarce.
+   */
+  it('SRS is off the row', () => {
+    const keys = dash.slice(dash.indexOf('const WARNING_KEYS'),
+                            dash.indexOf('const LAMP_SPLIT'));
+    expect(keys.length).toBeGreaterThan(100);
+    expect(keys).not.toMatch(/'airbag_warning'/);
+  });
+
+  /* The entry stays. It is correct for a car that has airbags, and
+     this project may yet run on one - what has gone is this layout
+     asserting that FRAN's restraints are being watched. */
+  it('but the catalogue still knows what it is', () => {
+    const chrome = fs.readFileSync(
+      path.join(__dirname, '..', '..', '..', 'cluster', 'chrome.jsx'), 'utf8');
+    expect(chrome).toMatch(/id: 'airbag_warning'/);
+    expect(chrome).toMatch(/severity: 'stop'/);
+  });
+
+  /* Dropping the split rather than leaving it at three: at three,
+     removing one lamp would have pulled the brake lamp across from
+     the right to make up the number, shuffling three lamps to
+     remove one. */
+  it('the freed slot opens toward the centre, and nothing else moves', () => {
+    expect(dash).toMatch(/const LAMP_SPLIT = 2;/);
   });
 });
