@@ -595,7 +595,12 @@ describe("the combined gauge, measured off the car", () => {
   it("builds the car slot as the measured trapezoid", () => {
     expect(CAR_SLOT_TOP_W).toBe(px(0.75));
     expect(CAR_SLOT_BOT_W).toBe(px(2));
-    expect(CAR_SLOT_H).toBe(px(1.25));
+    expect(CAR_SLOT_H).toBe(px(1.125));
+    /* Re-measured down the centre after the first pass read 1 1/4.
+       Deliberately NOT the arc's 1 1/4 in height - two different
+       objects that measure close, and asserting them against each
+       other would hide exactly this kind of correction. */
+    expect(CAR_SLOT_H).not.toBe(px(1.25));
     /* Narrow at the top, wide at the base - not a rectangle, which
        is what it was until it was measured. */
     expect(CAR_SLOT_TOP_W).toBeLessThan(CAR_SLOT_BOT_W);
