@@ -304,11 +304,14 @@ describe('the dials are the real cluster, measured', () => {
     expect(needle.indexOf('<circle')).toBeLessThan(needle.indexOf('<polygon'));
   });
 
-  it('the needle is a tapered blade, not a 29px stroke', () => {
+  it('the needle is a drawn shape, not a stroke of its full width', () => {
     const s = src();
     /* 3/16in is 29px here. A uniform 29px line is a plank with a
        rounded cap the size of a thumb; a real needle tapers. */
-    expect(s).toMatch(/NEEDLE_BASE_W = Math\.round\(3 \/ 16 \* PX_PER_IN\)/);
+    /* 15px, chosen by eye off a three-way comparison after the
+       measured 3/16 (29px) rendered as a slab. Pinned as a number
+       rather than a fraction because that is what it is. */
+    expect(s).toMatch(/NEEDLE_BASE_W = 15;/);
     const needle = s.slice(s.indexOf('const Needle ='), s.indexOf('const Dial ='));
     expect(needle.length).toBeGreaterThan(200);
     expect(needle).toMatch(/<polygon/);

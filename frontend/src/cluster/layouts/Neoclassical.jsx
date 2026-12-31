@@ -119,7 +119,23 @@ const CX_FT = CX_SPEEDO + DIAL_GAP;
 const TICK_INNER = 20;
 const needleLen = (r) => r - TICK_INNER;
 const HUB_R = Math.round(0.5 / 2 * PX_PER_IN);          // 38
-const NEEDLE_BASE_W = Math.round(3 / 16 * PX_PER_IN);   // 29
+/* The shaft's width, and the one measurement that did not survive
+   being rendered.
+   
+   3/16 in is 29px here, and on screen that is a slab - it covers the
+   hub completely and reads as a pointer off a pressure gauge rather
+   than a car. Shown 1/16, 1/8 and 3/16 side by side on the same
+   dial, he picked between the first two: "3/16 is technically right,
+   but 29 pixels is way too big... the closest one, at least size
+   accuracy, is 1/16, but that is still too skinny." Settled at 15px.
+   
+   That is 3/32 in, which is exactly half of what the tape said. A
+   factor of two is a suspicious kind of wrong - the sort of thing a
+   half-scale ruler marking or a radius-for-diameter reading
+   produces - so the number to re-check one day is this one, not the
+   rendering. Left as the pixel figure he judged by eye rather than
+   dressed up as a fraction nobody measured. */
+const NEEDLE_BASE_W = 15;
 
 /* Where the two scale labels sit. The Dial component draws MPH
    itself at cy + r - 56; km/h goes below the trip box. Named so the
