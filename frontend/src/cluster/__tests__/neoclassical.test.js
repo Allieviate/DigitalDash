@@ -19,6 +19,7 @@ import {
   PX_PER_IN, DIAL_SCALE, R_MAIN, R_TACH, R_FT, DIAL_GAP,
   HUB_R, BOX_W, BOX_H, CY, TELLTALE_BAND_H,
   CAR_SLOT_TOP_W, CAR_SLOT_BOT_W, CAR_SLOT_H, CAR_SLOT_BOW, RING_INSET,
+  TICK_THICK, TICK_THIN, TICK_LEN, TICK_RED_STANDOFF,
 } from '../layouts/Neoclassical';
 
 const RAW = fs.readFileSync(
@@ -609,7 +610,16 @@ describe("the combined gauge, measured off the car", () => {
     expect(s).not.toMatch(/neo-fuel-danger/);
     expect(s).not.toMatch(/neo-temp-danger/);
     expect(s).not.toMatch(/const DANGER/);
-    expect(s).not.toMatch(/#C2342B/);
+    /* Red is BACK, as a tick - which is what it should always have
+       been. The distinction this guards is band versus mark: a red
+       arc path laid along the sweep is the thing that was wrong; a
+       red ArcTick standing across it is the thing the face has.
+     
+       This guard fired when the ticks went in, which is what it is
+       for - it just needed to learn the difference rather than ban
+       the colour. */
+    expect(s).not.toMatch(/gaugeArcPath\([^)]*\)\}\s*\n\s*stroke="#C2342B"/);
+    expect(s).toMatch(/<ArcTick[\s\S]{0,120}color="#C2342B"/);
     /* The arcs themselves are untouched - one plain stroke each. */
     expect((s.match(/gaugeArcPath\((fx|tx), FTY, LEN,/g) || []).length).toBe(2);
   });
@@ -794,5 +804,61 @@ describe("the second ring, and the slot placed against it", () => {
     /* And the base must not escape the dial, which the first
        attempt at a concentric arc did by 12px. */
     expect(386 + baseR).toBeLessThan(386 + px(3.75 / 2));
+  });
+});
+
+describe("the arc ticks", () => {
+  const PPI = 1920 / (293.10 / 25.4) * 0.92;
+  const px = (inches) => Math.round(inches * PPI * DIAL_SCALE);
+  const src = () => CODE;
+
+  it("makes the thick ticks the measured 1/16 in", () => {
+    expect(TICK_THICK).toBe(px(1 / 16));
+    expect(TICK_THIN).toBeLessThan(TICK_THICK);
+  });
+
+  it("runs the ticks RADIALLY, back toward the needle's hub", () => {
+    /* "Two white diagonal lines connecting to the arc going back
+       towards the centre needle bezel." Radial marks about each
+       hub, not strokes laid along the arc - which is what the red
+       bands were and why they read wrong. */
+    expect(src()).toMatch(/const outer = gaugePolar\(hx, hy, r - standoff, deg\)/);
+    expect(src()).toMatch(
+      /const inner = gaugePolar\(hx, hy, r - standoff - TICK_LEN, deg\)/);
+  });
+
+  it("stands the red tick off the arc, and leaves the white ones on it", () => {
+    /* "The two white ones are integrated into the curve of the arc,
+       but the red one is less than 1/16 of an inch away from the
+       arc." So the standoff belongs to the red tick alone. */
+    expect(TICK_RED_STANDOFF).toBeGreaterThan(0);
+    expect(TICK_RED_STANDOFF).toBeLessThan(px(1 / 16));
+    const reds = src().match(/<ArcTick[\s\S]{0,160}?\/>/g)
+      .filter((t) => /#C2342B/.test(t));
+    expect(reds.length).toBe(2);
+    reds.forEach((t) => expect(t).toMatch(/standoff=\{TICK_RED_STANDOFF\}/));
+    const whites = src().match(/<ArcTick[\s\S]{0,160}?\/>/g)
+      .filter((t) => !/#C2342B/.test(t));
+    whites.forEach((t) => expect(t).not.toMatch(/standoff=/));
+  });
+
+  it("puts the red at the danger end of each arc", () => {
+    /* Empty for fuel, hot for temperature. This went in backwards
+       once before, when red at the cold end read as a warning for
+       an engine that had not warmed up. */
+    expect(src()).toMatch(/deg=\{fEmpty\} color="#C2342B"/);
+    expect(src()).toMatch(/deg=\{tHot\} color="#C2342B"/);
+    expect(src()).not.toMatch(/deg=\{fFull\} color="#C2342B"/);
+    expect(src()).not.toMatch(/deg=\{tCold\} color="#C2342B"/);
+  });
+
+  it("gives the fuel and temperature needles no tail", () => {
+    /* They pivot at the rim and sweep inward, so a tail behind the
+       hub has nowhere to go but the edge of the dial. Measured, it
+       reached 241 from the dial centre against a ring at 247 - "it's
+       basically almost touching the circle" - while the arcs only
+       reach 142. The central speedo and tach needles keep theirs. */
+    expect(src()).toMatch(/const FT_TAIL = 0;/);
+    expect(src()).toMatch(/const NEEDLE_TAIL = /);
   });
 });

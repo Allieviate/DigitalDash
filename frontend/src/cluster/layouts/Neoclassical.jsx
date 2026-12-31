@@ -186,7 +186,14 @@ export const MPH_LABEL_Y = CY + R_MAIN - 56;         // as Dial draws it
    labelled as such. */
 const FT_SHAFT_W = Math.round(NEEDLE_BASE_W * 0.68 * 10) / 10;
 const FT_HUB = Math.round(HUB_R * 0.62);
-const FT_TAIL = Math.round(FT_HUB * 1.25);
+/* NO TAIL on the fuel and temperature needles. These pivot at the
+   rim and sweep inward, so a tail behind the hub has nowhere to go
+   but at the edge of the dial - measured, it reached 241 from the
+   dial's centre against a second ring at 247, which is what "it's
+   basically almost touching the circle" was describing. The arcs
+   themselves only reach 142. The speedometer and tachometer needles
+   pivot centrally and keep theirs. */
+const FT_TAIL = 0;
 
 /* The fuel door arrow: which side the filler is on.
  *
@@ -644,12 +651,35 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
             <g>
               <path d={gaugeArcPath(fx, FTY, LEN, fEmpty, fFull)}
                 stroke={TICK} strokeWidth="2" fill="none" opacity="0.45" />
+              {/* Red at the EMPTY end, standing just off the arc.
+                  White thick at full, thin ones between. */}
+              <ArcTick hx={fx} hy={FTY} r={LEN} deg={fEmpty} color="#C2342B"
+                width={TICK_THICK} standoff={TICK_RED_STANDOFF} />
+              <ArcTick hx={fx} hy={FTY} r={LEN} deg={fFull} color={TICK}
+                width={TICK_THICK} />
+              {[1, 2].map((i) => (
+                <ArcTick key={`ft${i}`} hx={fx} hy={FTY} r={LEN}
+                  deg={fEmpty + (fFull - fEmpty) * (i / 3)}
+                  color={TICK} width={TICK_THIN} />
+              ))}
               <Needle cx={fx} cy={FTY} len={LEN - 14} shaftW={FT_SHAFT_W}
                 tail={FT_TAIL} hub={FT_HUB}
                 angle={fEmpty + SPAN * f} />
 
               <path d={gaugeArcPath(tx, FTY, LEN, tHot, tCold)}
                 stroke={TICK} strokeWidth="2" fill="none" opacity="0.45" />
+              {/* Mirror of the fuel arc: red at HOT, white thick at
+                  cold. "It's like that for both, they're just
+                  flipped." */}
+              <ArcTick hx={tx} hy={FTY} r={LEN} deg={tHot} color="#C2342B"
+                width={TICK_THICK} standoff={TICK_RED_STANDOFF} />
+              <ArcTick hx={tx} hy={FTY} r={LEN} deg={tCold} color={TICK}
+                width={TICK_THICK} />
+              {[1, 2].map((i) => (
+                <ArcTick key={`tt${i}`} hx={tx} hy={FTY} r={LEN}
+                  deg={tHot + (tCold - tHot) * (i / 3)}
+                  color={TICK} width={TICK_THIN} />
+              ))}
               <Needle cx={tx} cy={FTY} len={LEN - 14} shaftW={FT_SHAFT_W}
                 tail={FT_TAIL} hub={FT_HUB}
                 angle={tCold - SPAN * t} />
@@ -893,6 +923,38 @@ export const GearNumeral = ({ cx, cy, gear }) => {
  * of an inch." A concentric line inset from the rim on each dial -
  * the face has it, and without it the dials read as flat discs.
  */
+/* THE ARC TICKS.
+ *
+ * Radial marks running from the arc back toward the needle's hub -
+ * "two white diagonal lines connecting to the arc going back
+ * towards the centre needle bezel" - not marks laid along the arc.
+ *
+ * The thick ones are 1/16in wide, measured. The red one stands
+ * slightly off the arc rather than touching it, "less than 1/16 of
+ * an inch away"; the white ones are integrated into the arc itself.
+ *
+ * WHAT IS NOT YET MEASURED: how long they run, and where the
+ * intermediate white ones sit along the sweep. The counts given
+ * were three on the fuel arc and four on the coolant, which cannot
+ * both be right if the two are mirror images, so this draws the
+ * symmetric reading - a thick tick at each end plus two thin ones
+ * between - and that is the part wanting his eyes.
+ */
+export const TICK_THICK = px(1 / 16);
+export const TICK_THIN = Math.max(2, Math.round(TICK_THICK * 0.45));
+export const TICK_LEN = px(0.15);
+export const TICK_RED_STANDOFF = px(1 / 24);   // "less than a sixteenth"
+
+export const ArcTick = ({ hx, hy, r, deg, color, width, standoff = 0 }) => {
+  const outer = gaugePolar(hx, hy, r - standoff, deg);
+  const inner = gaugePolar(hx, hy, r - standoff - TICK_LEN, deg);
+  return (
+    <line x1={outer.x} y1={outer.y} x2={inner.x} y2={inner.y}
+      stroke={color} strokeWidth={width} strokeLinecap="butt"
+      data-testid="neo-arc-tick" />
+  );
+};
+
 export const RING_INSET = px(3 / 16);
 
 export const InnerRing = ({ cx, cy, r }) => (
