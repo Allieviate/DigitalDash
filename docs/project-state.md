@@ -1300,3 +1300,76 @@ boost, shift lights, lap timer. Two instruments, not two themes.
 An Eco *mode* is probably redundant — Honda's ECON changes throttle
 mapping and the A/C compressor. If FRANK can change neither, the
 button is a light that does nothing.
+
+---
+
+# Debrief — 2026-12-31, 02:00
+
+Supersedes the midnight automated debrief, which covered #247–#261
+and ran before the night's real work started. Eleven PRs merged
+after it: **#262 through #272**.
+
+Almost all of it is the '89 Neoclassical face, rebuilt from tape
+measurements taken off the real cluster between midnight and two in
+the morning, over voice, with the owner reading numbers off the part.
+
+## What the face gained
+
+| | |
+|---|---|
+| dials | shrunk by one named factor, 0.954, to open a 76px band for the telltale row |
+| combined gauge | arc radius, sweep, pivot and danger band all now measured or derived |
+| car slot | measured trapezoid, base riding parallel to the rim, filled as an aperture |
+| labels | F and H beside their symbols, E and C a quarter inch clear of the slot |
+| second ring | 3/16in inside the bezel on all three dials, and nothing crosses it |
+| ticks | radial marks, three on fuel, two on coolant, red standing proud |
+| needles | no tail on fuel and temp, and a shadow under all of them |
+
+## Three things worth remembering over the fixes
+
+**A measurement can describe two different objects.** "15/16 of an
+inch" was read as the spacing between the needle hubs, and a whole
+gauge was built on it - pivots near the centre, needles sweeping
+outward - before a photograph showed the pivots out on the rim. It
+was the gap between the two ARCS. Read correctly it derives the
+pivot, which was the last estimate on the face. The number was never
+wrong; not asking what it spanned was.
+
+**A drawing error can rewrite a correct measurement.** The labels
+were placed radially outward from each hub, which points at the
+middle of the dial when needles sweep inward. Every letter landed
+inboard, the car slot appeared to swallow the E and the C, and the
+slot's correct 2in base was blamed, held at 1in for two rounds, and
+nearly re-measured. The owner found it in one sentence from a
+render.
+
+**A guess can disappear by finding the rule behind it.** The car
+slot's bow depth was the one figure nobody could measure, the edge
+sitting at an angle no tape reaches squarely. It never needed
+measuring: the base is concentric with the dial, and the dial is
+measured.
+
+## Still open
+
+- **The telltale row.** Its 76px band exists and is empty. Twelve
+  squares, layout recorded in `default-layout-89.md`. Fill only
+  slots with a real signal behind them.
+- **Tick length.** `TICK_LEN` on the arcs is judged on screen, not
+  measured. The only unmeasured figure left on that face.
+- **Text sizes.** Raised as wrong early in the night, never
+  specified.
+- **The car model.** The slot is held open and empty for it.
+- **Hardware confirmation** of everything from #263 onward.
+- **A security pass**, which the owner asked for once the layouts
+  settle: Bluetooth pairing closed by default, the CAN service's
+  privileges, the open CORS origins, the Reboot button that does
+  nothing. He named the real worry himself - a car's computer holds
+  paired phone keys and saved Wi-Fi credentials, and sits in a car
+  park all day.
+
+## Numbers
+
+1597 → 1630 tests passing. Every PR break-tested; 56 of 58
+mutations caught on the first pass, and the two misses produced the
+two strongest guards of the night - the radial-placement rule, and
+the one that proved a test can catch a blank page.
