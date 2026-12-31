@@ -69,12 +69,28 @@ const WARNING_KEYS = [
    * you set, not a fault, and the link lamp reports where the
    * numbers come from rather than anything about the car. */
   'check_engine', 'maintenance',
-  /* SRS came back up from the gauge gap. A lit airbag lamp means the
-     restraints may not fire in a crash - that is a fault, not a
-     status, which is why it is red and cannot be hidden - and the
-     free slot was right here. It takes the third spot on the left so
-     the row stays three and three. */
-  'airbag_warning',
+  /* SRS IS GONE FROM THIS CAR'S ROW, and the reasoning is the
+     honesty rule rather than a change of mind about where it looked
+     best.
+   
+     A 1989 Accord has no airbags. Not "none fitted to this one" -
+     the model never had them. So nothing on FRAN can ever feed that
+     lamp, and a telltale that cannot light is not a telltale. The
+     owner, working it out himself: "which dash has an airbag light?
+     This car doesn't have airbags. I don't think it can have airbags
+     at all because it's an '89."
+   
+     Drawing it faint, as an unmonitored lamp, was the right default
+     when the signal merely had no wiring yet. It is the wrong answer
+     for a signal the car cannot produce: that reads as "not watched"
+     when the truth is "does not exist", and it costs a slot in a row
+     where slots are the scarce thing.
+   
+     THE CATALOGUE ENTRY STAYS. The lamp, its icon and its severity
+     are all correct for a car that has airbags, and this project may
+     yet run on one. What has gone is this layout asserting that
+     FRAN's restraints are being watched. If a source for it ever
+     appears, putting it back is one line. */
   'brake_warning', 'abs_warning',
   /* Back beside the cog, where it had been long enough to look
      right. Seen on the Pi's own panel rather than over VNC, down in
@@ -92,7 +108,17 @@ const WARNING_KEYS = [
    moved onto their gauges. */
 /* Three and three. SRS takes the third slot on the left, so the two
    halves stay even with ecu_link back beside the cog on the right. */
-const LAMP_SPLIT = 3;
+/* Two left, three right.
+ 
+   It was three and three with SRS on the left. Taking SRS out and
+   leaving the split at three would have pulled the brake lamp
+   across from the right to make up the number, shuffling three
+   lamps to remove one. Dropping the split to two leaves every
+   remaining lamp exactly where it has been, and the freed slot
+   opens on the left, toward the centre - which is where the owner
+   asked for it: "move the lamps on that side down to fill in that
+   space, and to free up a slot going towards the center." */
+const LAMP_SPLIT = 2;
 
 /* Where the turn arrows sit, vertically.
  *
