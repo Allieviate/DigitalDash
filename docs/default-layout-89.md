@@ -579,3 +579,18 @@ bottom, two white) and four on the coolant, running **radially**
 back toward the hub rather than along the arc, with the red one
 standing slightly off the arc - under 1/16 in - rather than
 touching it. The white ones are integrated into the arc itself.
+
+### Corrections from the second pass
+
+**The slot's height: 1 1/4 in -> 1 2/16 in.** Re-measured straight
+down the centre, deliberately, after the first reading. The second
+reading is the one in the build. Worth noting the first reading
+matched the arc's height exactly, and they are different objects -
+two numbers that happened to land close. If the layout had shared
+one constant between them for tidiness, this correction would have
+silently moved the arcs too.
+
+**The 15/16 in, settled.** "The middle of the two gauges - the
+highest point on the arc - the difference between the two." That is
+the gap between the arcs at their closest approach, which is how
+the build already used it. The pivot derivation stands.

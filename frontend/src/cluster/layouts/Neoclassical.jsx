@@ -758,7 +758,17 @@ export const GearNumeral = ({ cx, cy, gear }) => {
  */
 /* Measured off the car, like everything else on this face: the top
  * edge is 3/4in, the bottom is 2in corner to corner, and it stands
- * 1 1/4in tall. It is not a rectangle - it is a trapezoid, narrow
+ * 1 2/16in tall.
+ *
+ * The height was first read as 1 1/4in and re-measured straight
+ * down the centre as 1 2/16. The second reading is the one here:
+ * he went back to the part specifically to check it, which counts
+ * for more than the first pass. Note it is NOT the same number as
+ * the arc's 1 1/4in height - two different objects that happened
+ * to measure close, and treating them as one would have hidden
+ * this correction.
+ *
+ * It is not a rectangle - it is a trapezoid, narrow
  * at the top and wide at the base, and the bottom is an arc rather
  * than a straight line. ("The window is more of a trapezoid, but
  * then at the bottom it turns into an arc instead of a straight
@@ -772,7 +782,7 @@ export const GearNumeral = ({ cx, cy, gear }) => {
  */
 export const CAR_SLOT_TOP_W = px(0.75);
 export const CAR_SLOT_BOT_W = px(2);
-export const CAR_SLOT_H = px(1.25);
+export const CAR_SLOT_H = px(1.125);
 export const CAR_SLOT_BOW = px(0.125);
 
 export const CarSlot = ({ cx, cy }) => {
