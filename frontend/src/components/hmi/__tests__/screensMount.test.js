@@ -263,3 +263,41 @@ describe('the Default Layout reads the tach settings', () => {
     expect(dash).toContain("vtecIndicatorState(");
   });
 });
+
+describe('the Android Auto mark follows the phone, not the emulator', () => {
+  const fs = require('fs');
+  const path = require('path');
+  const src = fs.readFileSync(
+    path.join(__dirname, '..', 'Dashboard.jsx'), 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '').replace(/\{\/\*[\s\S]*?\*\/\}/g, '');
+
+  /*
+   * The mark by the settings cog polled /api/dhu/status - the
+   * Desktop Head Unit, which is the development emulator. On the car
+   * there is no DHU, so it never appeared however connected the
+   * phone was, while the lower zone's button, on the real handoff
+   * state, did.
+   *
+   * Two indicators for one fact, reading two different sources, and
+   * the one in the obvious place was wired to the one that is never
+   * true on the hardware.
+   */
+  it('the mark reads the handoff, not the DHU', () => {
+    expect(src).toMatch(/visible=\{aaActive\}/);
+    expect(src).not.toMatch(/<AALogoIndicator visible=\{dhuRunning\}/);
+    expect(src).toMatch(/const aaHandoff = useScreenHandoff\(\)/);
+  });
+
+  /* Foreground as well as background: the phone is connected in
+     both, and the mark is about the phone. */
+  it('counts both handoff states as connected', () => {
+    expect(src).toMatch(/aaHandoff\.state === 'background' \|\| aaHandoff\.state === 'foreground'/);
+  });
+
+  /* The emulator is a real thing, just not this one - its own
+     controls still read it. */
+  it('leaves the DHU poll alone for the emulator controls', () => {
+    expect(src).toMatch(/api\/dhu\/status/);
+    expect(src).toMatch(/const \[dhuRunning, setDhuRunning\]/);
+  });
+});

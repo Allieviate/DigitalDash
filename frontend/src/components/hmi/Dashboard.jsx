@@ -25,6 +25,7 @@ import {
 } from '../../cluster/chrome';
 import { useLampStates } from '../../cluster/useLampStates';
 import { SelfTestContext, SelfTestSweepContext } from '../../cluster/selfTest';
+import { useScreenHandoff } from '../../cluster/useScreenHandoff';
 import { useStartupSelfTest } from '../../cluster/useStartupSelfTest';
 import { useSourceStatus } from '../../contexts/VehicleDataContext';
 import EditModeLegend from './EditModeLegend';
@@ -455,6 +456,26 @@ export const Dashboard = ({ onOpenSettings, clock = '' }) => {
     });
   }, []);
 
+  /* THE AA MARK FOLLOWS THE PHONE, NOT THE EMULATOR.
+   
+     This polled /api/dhu/status, which is the Desktop Head Unit -
+     the development emulator. On the car there is no DHU, so the
+     mark by the settings cog never appeared however connected the
+     phone was, while the lower zone's button (on the real handoff
+     state) did. The owner, looking at the dash with Android Auto
+     playing: "the Android Auto logo is not up near the settings
+     gauge where it's usually supposed to be."
+   
+     Two indicators for one fact, reading two different sources, and
+     the one in the obvious place was wired to the one that is never
+     true on the hardware. It reads the handoff now, which is what
+     everything else on this dash means by Android Auto.
+   
+     dhuRunning stays for the emulator's own controls in settings -
+     it is a real thing, just not this one. */
+  const aaHandoff = useScreenHandoff();
+  const aaActive = aaHandoff.state === 'background' || aaHandoff.state === 'foreground';
+
   // DHU state
   const [dhuRunning, setDhuRunning] = useState(false);
   React.useEffect(() => {
@@ -600,7 +621,7 @@ const BG_GRADIENT =
 
       {/* Top-right: AA logo + status + edit + settings */}
       <div className="absolute top-4 right-4 z-40 flex items-center gap-3">
-        <AALogoIndicator visible={dhuRunning} onStop={handleStopAA} />
+        <AALogoIndicator visible={aaActive} onStop={handleStopAA} />
 
         {/* The pencil is gone from here. It sat one stray thumb away
             from edit mode on a touchscreen in a car - which is how a
