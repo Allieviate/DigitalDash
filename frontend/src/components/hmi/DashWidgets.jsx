@@ -1,5 +1,6 @@
 import React, { useState, useEffect, memo } from 'react';
 import { useShiftPoints } from '../../cluster/useShiftPoints';
+import { useSelfTest } from '../../cluster/selfTest';
 import { SHIFT_FLASH_MS, SHIFT_FLASH_DIM } from '../../cluster/tachScale';
 import { gearLabels, GEAR_COUNT_DEFAULT } from '../../cluster/gearStack';
 import { useVehicleSignal, useSignalIsAvailable } from '../../contexts/VehicleDataContext';
@@ -48,6 +49,12 @@ const rgb = ([r, g, b], alpha) =>
 // Shift lights bar
 export const ShiftLightsBar = memo(({ className = '' }) => {
   const rpm = useVehicleSignal('rpm');
+  /* The shift lights are lamps, and a bulb check checks lamps.
+     They had been left out of it on both clusters that carry them -
+     the owner: "the rev limiter light up top... that doesn't do the
+     bulb check as well. For some odd reason, it's supposed to."
+     The '89 has none and correctly gets none. */
+  const selfTest = useSelfTest();
 
   // These three sliders live in Settings > Vehicle Parameters and,
   // until now, were saved and never read. The bar hardcoded a light
@@ -72,6 +79,10 @@ export const ShiftLightsBar = memo(({ className = '' }) => {
   const thresholdFor = (index) => yellowShift + step * index;
 
   const getLightOpacity = (index) => {
+    /* Every lamp full during the check. Same rule as the telltales:
+       the claim is "this bulb works", which is true whatever the
+       engine is doing. */
+    if (selfTest) return 1;
     const threshold = thresholdFor(index);
     // Fade in over the gap between this lamp and the previous one.
     return Math.min(Math.max((rpm - threshold) / step + 1, 0), 1);
