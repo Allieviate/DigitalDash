@@ -564,22 +564,39 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
 
   /* One place that turns a fraction into 80 cell fills, used by the
      sweep and by the settle that follows it. */
-  /* The shift lights are lamps too, and were left out of the bulb
-     check. They are driven from applyRpm, which the sweep locks out
-     - so without this they simply freeze rather than lighting. */
-  const paintShiftLamps = useCallback((lit) => {
+  /* The shift lights RUN THROUGH THE REV RANGE during the check.
+   
+     The first version lit them all at once like a telltale, which
+     was what had been asked for and not what was meant: "I didn't
+     mean the shift lights to be a bulb check... I was thinking more
+     of like how the gauge sweeps work, where it runs through the
+     sweep range of the revs."
+   
+     The better idea, and not only cosmetically. All-on proves the
+     lamps light; running through proves the THRESHOLDS do - that
+     stage one arrives where the setting says and the bar fills in
+     the right order. So the sweep's fraction becomes a synthetic rpm
+     and goes through shiftTier and shiftFill, the same functions the
+     live path uses. What you watch at key-on is what you would see
+     winding the engine out. */
+  const paintShiftLamps = useCallback((frac) => {
+    const atRpm = frac === null ? null : frac * redlineRpm;
+    const tier = atRpm === null ? 'off' : shiftTier(atRpm, shift);
+    const fill = atRpm === null ? 0 : shiftFill(atRpm, shift);
+    const pairs = shiftGeom.length / 2;
+    const litPairs = fill > 0 ? Math.max(1, Math.ceil(fill * pairs)) : 0;
     for (let i = 0; i < shiftGeom.length; i += 1) {
       const el = shiftEls.current[i];
       if (!el) continue;
-      const want = lit
-        ? shiftCellFill(true, 'red', classicShiftLights, SHIFT_COLORS)
-        : shiftCellFill(false, 'off', classicShiftLights, SHIFT_COLORS);
+      const pair = Math.min(i, shiftGeom.length - 1 - i);
+      const isLit = tier !== 'off' && pair < litPairs;
+      const want = shiftCellFill(isLit, tier, classicShiftLights, SHIFT_COLORS);
       if (shiftColors.current[i] !== want) {
         el.setAttribute('fill', want);
         shiftColors.current[i] = want;
       }
     }
-  }, [shiftGeom, classicShiftLights]);
+  }, [shiftGeom, classicShiftLights, redlineRpm, shift]);
 
   const paintCells = useCallback((frac) => {
     const lit = Math.round(Math.max(0, Math.min(1, frac)) * CRESCENT.cells);
@@ -629,7 +646,7 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
           settleTimer.current = null;
           /* Only now does the rpm signal get its cells back. */
           sweeping.current = false;
-          paintShiftLamps(false);
+          paintShiftLamps(null);
           applyRpm(lastRpm.current);
         }
       }, SELF_TEST_SWEEP_STEP_MS);
@@ -637,7 +654,7 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
     }
     sweeping.current = true;
     sweptFrac.current = frac;
-    paintShiftLamps(true);
+    paintShiftLamps(frac);
     paintCells(frac);
   }, [applyRpm, paintCells, paintShiftLamps, maxRpm]);
 
