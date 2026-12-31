@@ -169,7 +169,7 @@ presumably why nobody could name them.
 | 7 | cruise control |
 | 8 | *(blank)* |
 
-**Row two, four across, below the first:**
+**Row two, four across, directly below the first:**
 
 | | |
 |---|---|
@@ -178,11 +178,42 @@ presumably why nobody could name them.
 | 3 | turn right |
 | 4 | fuel |
 
-His description was "4 slots" on each side of row one and "2 on each
-side" of row two, so the reading above is four left and four right in
-the top row, two and two below. **Worth confirming against the car
-before the squares are drawn**, since a mirrored row would put the
-battery where the cruise lamp goes.
+**All twelve sit at the top of the cluster** - two rows together,
+not one row up and one somewhere else. Four slots a side in the top
+row, two a side below it.
+
+### What goes in them is open
+
+The list above is what Honda put there. It is not what FRANK has to
+put there, and the owner said so directly: *"we can switch some of
+those for other ones. Because like the oil is already not oil. The
+coolant is already there. The fuel is already there. So we can get
+rid of the fuel up top and put something else. And then the ones
+that were blank, we can replace them for extra lights."*
+
+Which is right, and the reason is this cluster's own geometry rather
+than taste. **Four of the twelve are already drawn on the dials** -
+fuel and temperature on the right-hand gauge, and the warnings that
+ride with them. A lamp repeated two inches above the gauge that
+already shows it is a slot spent saying nothing new.
+
+So the row has **up to seven slots genuinely free**: the three blanks,
+plus whichever of fuel, oil, coolant and battery turn out to be
+duplicated by the dials.
+
+**Candidates with a real signal behind them**, which is the only
+list worth choosing from: check engine, maintenance, SRS/airbag,
+ABS, ECU link, low beam. Everything else in the catalogue is either
+already on the dials or has nothing feeding it - and per the standing
+rule, a lamp with no source does not get drawn at all.
+
+**Worth noting:** no check engine lamp in the stock row. On a car
+whose ECU reports one, that is a slot the original did not need and
+this one does.
+
+**The three blanks stay blank until something real fills them.** A
+square drawn and never lit is furniture pretending to be an
+instrument.
 
 **The three blanks stay blank**, and that is the honesty rule rather
 than laziness: a square with nothing behind it is not a lamp, and
