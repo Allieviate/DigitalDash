@@ -135,7 +135,7 @@ const HUB_R = Math.round(0.5 / 2 * PX_PER_IN);          // 38
    produces - so the number to re-check one day is this one, not the
    rendering. Left as the pixel figure he judged by eye rather than
    dressed up as a fraction nobody measured. */
-const NEEDLE_BASE_W = 15;
+const NEEDLE_BASE_W = 12.5;
 
 /* Where the two scale labels sit. The Dial component draws MPH
    itself at cy + r - 56; km/h goes below the trip box. Named so the
@@ -211,12 +211,23 @@ const Needle = ({ cx, cy, len, angle, shaftW = NEEDLE_BASE_W, tail = NEEDLE_TAIL
   };
   const halfShaft = shaftW / 2;
   const halfTip = (shaftW * NEEDLE_TIP_W) / 2;
-  /* A short counterweight behind the hub, narrower than the shaft,
-     so the needle reads as pivoting rather than growing out of it. */
-  const [tailA, tailB] = at(-tail, halfShaft * 0.62);
+  /* The counterweight is a FLAT RECTANGLE at the shaft's own width.
+   
+     It used to narrow to 62%, which read as a second taper at the
+     blunt end: "the end of the needle that isn't touching any
+     numbers looks like it's tapering. It's supposed to be just flat
+     rectangle, and you did a perfect job of that on the fuel gauge."
+   
+     The fuel gauge got it right by accident - those needles pass
+     tail={0}, so they have no counterweight to taper. */
+  const [tailA, tailB] = at(-tail, halfShaft);
   const [rootA, rootB] = at(hub * 0.15, halfShaft);
   const [shoA, shoB] = at(len * NEEDLE_SHOULDER_AT, halfShaft);
   const [tipA, tipB] = at(len, halfTip);
+  /* The bevel runs the shaft's length and stops where the trapezoid
+     starts - a ridge on a blade does not continue onto the chamfer. */
+  const bevelBack = polar(cx, cy, -tail * 0.72, angle);
+  const bevelTip = polar(cx, cy, len * NEEDLE_SHOULDER_AT, angle);
   return (
     <g style={{ transition: 'all 120ms ease-out' }}>
       {/* Hub first, needle over it - "it sits on top of it. That's
@@ -229,6 +240,25 @@ const Needle = ({ cx, cy, len, angle, shaftW = NEEDLE_BASE_W, tail = NEEDLE_TAIL
         points={[tailA, rootA, shoA, tipA, tipB, shoB, rootB, tailB].join(' ')}
         fill={NEEDLE}
       />
+      {/* The bevel. The real needle is not a flat plate - it has a
+          raised ridge down its spine, which catches the light as two
+          faint lines rather than one: "it's like a soft triangle
+          shape with a line down the center, or technically it's two
+          lines down the center. It's like a bevel almost."
+       
+          So: one lighter line just off centre and one darker just
+          the other side, both at low opacity. Two thin strokes
+          rather than a gradient, because a gradient on a rotating
+          element re-renders its paint server every frame and this
+          needle is already driven imperatively 60 times a second. */}
+      <line x1={bevelBack.x} y1={bevelBack.y} x2={bevelTip.x} y2={bevelTip.y}
+        stroke="#ffffff" strokeWidth={Math.max(1, shaftW * 0.15)}
+        strokeLinecap="butt" opacity="0.65"
+        transform={`translate(${ux * shaftW * 0.2} ${uy * shaftW * 0.2})`} />
+      <line x1={bevelBack.x} y1={bevelBack.y} x2={bevelTip.x} y2={bevelTip.y}
+        stroke="#7d7468" strokeWidth={Math.max(1, shaftW * 0.15)}
+        strokeLinecap="butt" opacity="0.75"
+        transform={`translate(${-ux * shaftW * 0.2} ${-uy * shaftW * 0.2})`} />
       {/* A small cap over the pivot, so the needle reads as turning
           on something rather than crossing it. */}
       <circle cx={cx} cy={cy} r={hub * 0.3} fill="#2e2a26" />

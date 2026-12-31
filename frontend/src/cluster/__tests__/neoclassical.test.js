@@ -311,7 +311,7 @@ describe('the dials are the real cluster, measured', () => {
     /* 15px, chosen by eye off a three-way comparison after the
        measured 3/16 (29px) rendered as a slab. Pinned as a number
        rather than a fraction because that is what it is. */
-    expect(s).toMatch(/NEEDLE_BASE_W = 15;/);
+    expect(s).toMatch(/NEEDLE_BASE_W = 12\.5;/);
     const needle = s.slice(s.indexOf('const Needle ='), s.indexOf('const Dial ='));
     expect(needle.length).toBeGreaterThan(200);
     expect(needle).toMatch(/<polygon/);
@@ -345,5 +345,54 @@ describe('the dials are the real cluster, measured', () => {
     const { MPH_LABEL_Y, KPH_LABEL_Y } = jest.requireActual('../layouts/Neoclassical.jsx');
     const gap = Math.abs(MPH_LABEL_Y - KPH_LABEL_Y);
     expect(gap).toBeGreaterThan(30);
+  });
+});
+
+describe('the needle reads as a real one', () => {
+  const src = () => CODE;
+
+  /* "The end of the needle that isn't touching any numbers looks
+     like it's tapering. It's supposed to be just flat rectangle, and
+     you did a perfect job of that on the fuel gauge."
+   
+     The fuel gauge got it right by accident: those needles pass
+     tail={0}, so there is no counterweight to taper. The speedo and
+     tach tails narrowed to 62% of the shaft, which read as a second
+     taper at the blunt end. */
+  it('the counterweight is a flat rectangle, not a second taper', () => {
+    const s = src();
+    const needle = s.slice(s.indexOf('const Needle ='), s.indexOf('const Dial ='));
+    expect(needle.length).toBeGreaterThan(300);
+    expect(needle).toMatch(/const \[tailA, tailB\] = at\(-tail, halfShaft\);/);
+    expect(needle).not.toMatch(/at\(-tail, halfShaft \* 0\./);
+  });
+
+  /* "It's like a soft triangle shape with a line down the center, or
+     technically it's two lines down the center. It's like a bevel
+     almost." A raised spine catching the light on one side and
+     shading on the other. */
+  it('carries a bevel down its spine', () => {
+    const s = src();
+    const needle = s.slice(s.indexOf('const Needle ='), s.indexOf('const Dial ='));
+    const bevels = needle.match(/x1=\{bevelBack\.x\}/g) || [];
+    expect(bevels.length).toBe(2);
+    /* One lighter than the blade, one darker - a single line is a
+       scratch, two is a ridge. */
+    expect(needle).toMatch(/stroke="#ffffff"/);
+    expect(needle).toMatch(/stroke="#7d7468"/);
+  });
+
+  /* A ridge on a blade stops where the chamfer starts. */
+  it('the bevel stops at the trapezoid', () => {
+    expect(src()).toMatch(/const bevelTip = polar\(cx, cy, len \* NEEDLE_SHOULDER_AT, angle\)/);
+  });
+
+  /* Two thin strokes rather than a gradient: a gradient on a
+     rotating element re-renders its paint server every frame, and
+     this needle is already driven imperatively 60 times a second. */
+  it('uses strokes rather than a gradient', () => {
+    const s = src();
+    const needle = s.slice(s.indexOf('const Needle ='), s.indexOf('const Dial ='));
+    expect(needle).not.toMatch(/linearGradient|radialGradient|url\(#/);
   });
 });
