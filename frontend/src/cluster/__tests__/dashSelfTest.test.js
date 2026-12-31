@@ -122,8 +122,16 @@ describe('the needles are the real ones', () => {
    */
   it('eases to the live angle instead of clearing the transform', () => {
     const src = code('cluster', 'useStartupSelfTest.js');
+    /* lastIndexOf, and a canary. The cleanup's "return () =>" used
+       to be the only one in the file; the sweep's subscribe function
+       added an earlier one, which put this slice's end BEFORE its
+       start and left every assertion below running against an empty
+       string. Fifth time an assertion here has been scoped by a
+       marker that later moved. */
     const done = src.slice(src.indexOf('const done = setTimeout'),
-                           src.indexOf('return () =>'));
+                           src.lastIndexOf('return () =>'));
+    expect(done.length).toBeGreaterThan(200);
+    expect(done).toContain('setActive(false)');
     expect(done).toMatch(/getAttribute\('data-angle'\)/);
     expect(done).toMatch(/rotate\(\$\{live\}deg\)/);
     /* The transition line itself, not merely a mention of the
@@ -227,82 +235,78 @@ describe('the self-test reaches Track as well', () => {
   });
 });
 
-describe('Track sweeps its gauges too', () => {
+describe('Track sweeps its gauges without re-rendering them', () => {
   /*
-   * #239 gave Track the bulb check and left the sweep out, on the
-   * grounds that it has no needles to rotate. True, and not the
-   * whole question: its coolant and fuel gauges are rows of marks
-   * that light as a fraction passes them, and a bar sweeps perfectly
-   * well by running its fill up and back - which is what the real
-   * thing does at key-on.
+   * #245 gave Track its sweep and drove it with state, 20 steps a
+   * second. The reasoning was that the standing no-setState-in-an-
+   * animation rule was written for a gauge pod redrawn 120 times a
+   * second, and that a dozen short <line>s was a different shape.
+   *
+   * It counted the elements that CHANGE. React re-renders the
+   * component, and Track's is 370 SVG elements - so the sweep asked
+   * for roughly 7,400 element reconciliations a second, during the
+   * busiest moment of the Pi's boot. It measured fine in a warm x86
+   * container; the owner saw no animation at all on the real panel.
    */
-  it('the hook offers a swept fraction, not only a flag', () => {
+  it('holds no sweep state at all', () => {
     const src = code('cluster', 'useStartupSelfTest.js');
-    expect(src).toMatch(/const \[sweepFrac, setSweepFrac\] = useState\(0\);/);
-    expect(src).toMatch(/return \{ active, sweepFrac,/);
+    expect(src).not.toMatch(/setSweepFrac/);
+    expect(src).toMatch(/sweepSubs = useRef\(new Set\(\)\)/);
+    expect(src).toMatch(/const pushSweep = /);
   });
 
-  /* null means "not sweeping, use the real reading" - so the gauges
-     go back to the car rather than sticking wherever the sweep
-     ended. */
-  it('clears to null when the sweep finishes', () => {
-    expect(code('cluster', 'useStartupSelfTest.js'))
-      .toMatch(/setSweepFrac\(null\);/);
+  /* The context carries a FUNCTION, not a number. A number would
+     have to change on the provider to be delivered, which is the
+     re-render being avoided. */
+  it('the context carries a subscribe function, not a value', () => {
+    const src = code('cluster', 'selfTest.js');
+    expect(src).toMatch(/SelfTestSweepContext = createContext\(null\)/);
+    expect(src).toMatch(/const subscribe = useContext\(SelfTestSweepContext\)/);
+    expect(code('cluster', 'layouts', 'Hybrid.jsx'))
+      .toMatch(/<SelfTestSweepContext\.Provider value=\{selfTest\.subscribeSweep\}>/);
   });
 
-  /* Stepped at 50ms rather than per frame. The standing no-setState-
-     in-rAF rule was written for a gauge pod redrawn 120 times a
-     second; a dozen short lines at 20 steps a second is a different
-     shape, and a segmented bar has no in-between states to show
-     anyway. */
-  it('steps rather than driving a frame loop', () => {
-    const src = code('cluster', 'useStartupSelfTest.js');
-    expect(src).toMatch(/setInterval\(/);
-    expect(src).toMatch(/SELF_TEST_SWEEP_STEP_MS/);
-    const { SELF_TEST_SWEEP_STEP_MS } = require('../selfTest');
-    expect(SELF_TEST_SWEEP_STEP_MS).toBeGreaterThanOrEqual(30);
+  it('paints the stroke onto the marks directly', () => {
+    expect(code('cluster', 'selfTest.js')).toMatch(/el\.setAttribute\('stroke'/);
+    expect(code('cluster', 'chrome.jsx')).toMatch(/sweepNodes\.current\[which\]\[i\] = el/);
   });
 
-  it('clears its interval on unmount', () => {
-    /* Scoped to the cleanup return, because clearInterval(stepper)
-       is named twice - the stepper also stops itself at the end of
-       the sweep, and an assertion on the whole file was satisfied by
-       that one with the cleanup deleted. Fifth instance of this
-       shape in the project; see verification-lessons. */
+  /* Each mark carries its own fill point and its resting colour, so
+     the sweep reads them off the DOM rather than duplicating the
+     gauge's arithmetic - and restores what React last decided,
+     rather than recomputing what the gauge says. */
+  it('reads each mark rather than recomputing the gauge', () => {
+    const chrome = code('cluster', 'chrome.jsx');
+    expect(chrome).toMatch(/data-fill-at=\{m\.fillAt\}/);
+    expect(chrome).toMatch(/data-rest=\{col\}/);
+    const st = code('cluster', 'selfTest.js');
+    expect(st).toMatch(/getAttribute\('data-fill-at'\)/);
+    expect(st).toMatch(/getAttribute\('data-rest'\)/);
+  });
+
+  /* Danger marks light through the sweep, for the same reason the
+     lamps do: a bulb check claims the mark CAN light. */
+  it('lights the danger marks during the sweep', () => {
+    const st = code('cluster', 'selfTest.js');
+    const paint = st.slice(st.indexOf('export const paintSweep'),
+                           st.indexOf('export const useSelfTestSweep'));
+    expect(paint.length).toBeGreaterThan(200);
+    expect(paint).toMatch(/data-danger/);
+    expect(paint).toMatch(/DANGER_LIT/);
+  });
+
+  /* null puts the real readings back, so the gauges return to the
+     car rather than sticking where the sweep ended. */
+  it('restores the real reading when the sweep ends', () => {
+    expect(code('cluster', 'useStartupSelfTest.js')).toMatch(/pushSweep\(null\)/);
+    expect(code('cluster', 'selfTest.js')).toMatch(/if \(frac === null\)/);
+  });
+
+  it('stops its interval and drops its subscribers on unmount', () => {
     const src = code('cluster', 'useStartupSelfTest.js');
-    const cleanup = src.slice(src.indexOf('return () => {'));
+    const cleanup = src.slice(src.lastIndexOf('return () =>'));
     expect(cleanup.length).toBeGreaterThan(50);
     expect(cleanup).toMatch(/clearInterval\(stepper\)/);
   });
-
-  /* A separate context rather than widening the boolean one, so
-     WarningLight and the lamp band keep reading a plain flag. */
-  it('rides a context of its own', () => {
-    const src = code('cluster', 'selfTest.js');
-    expect(src).toMatch(/SelfTestSweepContext = createContext\(null\)/);
-    expect(code('cluster', 'layouts', 'Hybrid.jsx'))
-      .toMatch(/<SelfTestSweepContext\.Provider/);
-  });
-
-  it('the edge gauges prefer the swept fraction while it runs', () => {
-    const src = code('cluster', 'chrome.jsx');
-    expect(src).toMatch(/const frac = sweep === null \? realFrac : sweep;/);
-  });
-
-  /* The danger marks light through the sweep for the same reason the
-     lamps do: a bulb check claims the mark CAN light, not that
-     anything is wrong. */
-  it('lights the danger marks during the sweep', () => {
-    expect(code('cluster', 'chrome.jsx'))
-      .toMatch(/const alarm = sweep !== null \|\|/);
-  });
-
-  /* An unfed gauge draws its marks dark the rest of the time - the
-     honesty rule. During the sweep that has to yield, or a cluster
-     with no CAN would sweep nothing at all and look broken rather
-     than disconnected. */
-  it('sweeps even when the real reading is unavailable', () => {
-    expect(code('cluster', 'chrome.jsx'))
-      .toMatch(/else if \(sweep === null && !known\)/);
-  });
 });
+

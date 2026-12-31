@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useEffect } from 'react';
 
 /*
  * The startup self-test, as a flag the whole cluster can see.
@@ -44,32 +44,88 @@ export const SELF_TEST_HOLD_MS = 1900;
 export const SELF_TEST_SETTLE_MS = 800;
 
 /*
- * The swept fill fraction, for clusters whose gauges are segmented
- * bars rather than needles.
+ * The startup sweep for clusters whose gauges are segmented bars
+ * rather than needles.
  *
  * Track has no pivoting needle: its coolant and fuel gauges are rows
  * of marks that light as a fraction passes them. #239 gave it the
- * bulb check and left the sweep out, because there was nothing to
- * rotate - but a bar can sweep perfectly well by running its fill up
- * and back, which is what the real thing does at key-on.
+ * bulb check and left the sweep out; #245 added the sweep and drove
+ * it with state, 20 steps a second.
  *
- * A separate context from the boolean above rather than widening
- * that one, so WarningLight and the lamp band keep reading a plain
- * flag and nothing else has to change.
+ * THAT WAS THE BUG, and the reasoning behind it is worth keeping
+ * because it was plausible. The standing rule is no setState inside
+ * an animation loop, written for a gauge pod redrawn 120 times a
+ * second to rotate one line. #245 argued a dozen short <line>s at 20
+ * steps a second was a different shape. It counted the elements that
+ * CHANGE. React re-renders the component, and Track's is 370 SVG
+ * elements - so the sweep asked for about 7,400 element
+ * reconciliations a second, during the busiest moment of the Pi's
+ * boot. In a warm x86 container that is invisible. On the real panel
+ * the owner saw no animation at all.
  *
- * Defaults to null, meaning "not sweeping, use the real reading".
+ * So it is driven the way the needles are: the marks hand up refs,
+ * and the sweep writes their stroke attribute. 28 attribute writes a
+ * step instead of a tree, and no render at all.
  */
 export const SelfTestSweepContext = createContext(null);
 
-export const useSelfTestSweep = () => useContext(SelfTestSweepContext);
-
-/* 50ms, not a frame.
- *
- * The standing rule is no setState inside requestAnimationFrame -
- * written for a gauge pod being redrawn 120 times a second to rotate
- * one line. This is a different shape: a dozen short <line>s whose
- * stroke changes, and at 20 steps a second the whole sweep costs
- * thirty renders of a small group rather than ninety of a large one.
- * Stepped rather than smooth is also what a segmented bar does
- * anyway - it has no in-between states to show. */
+/* 50ms, not a frame. A segmented bar has no in-between states to
+   show, so driving it per frame would be writing the same values
+   repeatedly. */
 export const SELF_TEST_SWEEP_STEP_MS = 50;
+
+const LIT = '#FFFFFF';
+const UNLIT = '#1e1e26';
+const DANGER_LIT = '#ff2a1a';
+
+/*
+ * Paints one step of the sweep onto the given mark elements.
+ *
+ * Reads each mark's own data-fill-at, so the arithmetic lives with
+ * the mark rather than being duplicated here, and restores
+ * data-rest at the end - the colour React last decided on, which is
+ * the real reading. Restoring to a computed value instead would be
+ * this file guessing at what the gauge says.
+ */
+export const paintSweep = (nodes, frac) => {
+  if (!nodes) return;
+  for (const el of nodes) {
+    if (!el) continue;
+    if (frac === null) {
+      const rest = el.getAttribute('data-rest');
+      if (rest) el.setAttribute('stroke', rest);
+      continue;
+    }
+    if (el.getAttribute('data-danger') === '1') {
+      /* Danger marks light for the whole sweep, for the same reason
+         the lamps do: a bulb check claims the mark CAN light, not
+         that anything is wrong. */
+      el.setAttribute('stroke', DANGER_LIT);
+      continue;
+    }
+    const at = Number(el.getAttribute('data-fill-at'));
+    el.setAttribute('stroke', Number.isFinite(at) && at <= frac + 1e-9 ? LIT : UNLIT);
+  }
+};
+
+/*
+ * Subscribes a set of mark refs to the sweep.
+ *
+ * The context carries a SUBSCRIBE FUNCTION, not a number. A number
+ * would have to change on the provider to be delivered, which is
+ * the re-render this is avoiding - the function is stable, so the
+ * provider renders once and the sweep reaches the marks without
+ * React being involved again.
+ *
+ * Takes the refs rather than returning a value, so that a consumer
+ * physically cannot re-render on the sweep.
+ */
+export const useSelfTestSweep = (nodeRef) => {
+  const subscribe = useContext(SelfTestSweepContext);
+  useEffect(() => {
+    if (!subscribe || !nodeRef) return undefined;
+    /* The nodes are read at paint time, not at subscribe time: refs
+       are still being filled in while this effect runs. */
+    return subscribe((frac) => paintSweep(Object.values(nodeRef.current || {}).flat(), frac));
+  }, [subscribe, nodeRef]);
+};
