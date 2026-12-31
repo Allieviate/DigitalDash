@@ -4,6 +4,7 @@ import {
   gaugeArcPath, gaugeBandR, gaugeBandW, gaugeBandStops,
 } from '../../cluster/analogGauge';
 import { GaugeNotice } from '../../cluster/gaugeNotice';
+import { useSelfTest } from '../../cluster/selfTest';
 
 const DEG = Math.PI / 180;
 const polar = (cx, cy, r, angleDeg) => ({
@@ -137,6 +138,9 @@ function GaugePod({
    * message. The cluster decides, the pod draws. */
   notice = null,
 }) {
+  /* Read with the other hooks, above any early return. While the
+     self-test runs, this node's transform belongs to the sweep. */
+  const selfTestRunning = useSelfTest();
   const needleAngle = needleAngleFor(value, max);
 
   // Ticks never move. They were being rebuilt on every render, which
@@ -363,7 +367,26 @@ function GaugePod({
         stroke="#f0f0f0"
         strokeWidth="1.3"
         strokeLinecap="round"
-        style={{
+        style={selfTestRunning ? {
+          /* DURING THE SELF-TEST THE SWEEP OWNS THIS NODE.
+           
+             React is left out of transform and transition entirely,
+             because otherwise the two of them write the same
+             property and race. The sweep writes transform from a
+             requestAnimationFrame loop; React writes it from props
+             on every rpm tick, which on this cluster arrives about
+             every 70ms. On a fast machine the frame loop wins by
+             volume and the sweep looks smooth. On a loaded Pi the
+             frame loop is starved, React's writes dominate, and the
+             needle jumps between live readings instead of sweeping -
+             then arrives at the handoff wherever React last put it,
+             which is the snap the owner has been seeing.
+           
+             transformOrigin stays: it is not animated and the sweep
+             needs it to pivot about the right point. */
+          transformOrigin: `${CX}px ${CY}px`,
+          willChange: 'transform',
+        } : {
           transformOrigin: `${CX}px ${CY}px`,
           transform: `rotate(${needleAngle}deg)`,
           transition: 'transform 100ms ease-out',

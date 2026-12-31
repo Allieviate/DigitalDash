@@ -132,14 +132,27 @@ export const useStartupSelfTest = () => {
         n.style.transition = `transform ${SELF_TEST_SETTLE_MS}ms ease-out`;
         if (Number.isFinite(live)) n.style.transform = `rotate(${live}deg)`;
       });
-      setActive(false);
+      /* The lamps go out now; the needles do NOT hand back yet.
+       
+         setActive(false) used to fire here, and that was the other
+         half of the snap. Flipping it re-renders the pod with
+         React's own style back on the needle - transform plus its
+         ordinary 100ms transition - WHILE the 800ms settle is still
+         travelling. The browser keeps the same destination but
+         retimes the journey to 100ms, so the needle arrives in a
+         tenth of the time it was given. Measured smooth here because
+         the distance left to travel was small; on a loaded Pi, where
+         the starved frame loop leaves the needle further out, the
+         same retime is a jump across the dial.
+       
+         So the pod keeps its hands off until the travel is done,
+         and React resumes at the angle the needle has actually
+         reached. */
       pushSweep(null);
 
-      /* Once it has arrived, ordinary updates take their own timing
-         back. Leaving the long transition in place would make every
-         rpm change drift for most of a second. */
       settle = setTimeout(() => {
         nodes.forEach((n, i) => { n.style.transition = saved[i] || ''; });
+        setActive(false);
       }, SELF_TEST_SETTLE_MS);
     }, SELF_TEST_HOLD_MS);
 
