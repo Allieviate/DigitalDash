@@ -566,48 +566,77 @@ describe('the crescent travels home rather than cutting to it', () => {
   });
 });
 
-describe('the shift lights are lamps, so they get checked too', () => {
+describe('the shift lights run through the rev range', () => {
   /*
-   * Left out of the bulb check on both clusters that carry them.
-   * The owner: "the rev limiter light up top... that doesn't do the
-   * bulb check as well. For some odd reason, it's supposed to."
+   * They were left out of the self-test entirely, and the first fix
+   * lit every lamp at once like a telltale. That was what had been
+   * asked for and not what was meant: "I didn't mean the shift
+   * lights to be a bulb check... I was thinking more of like how the
+   * gauge sweeps work, where it runs through the sweep range of the
+   * revs."
    *
-   * The '89 has no shift lights and correctly gets none - this is a
+   * Which is the better idea on its merits. All-on proves the lamps
+   * light; running through proves the THRESHOLDS do - that stage one
+   * arrives where the setting says and the bar fills in the right
+   * order. So both layouts feed the sweep's fraction through the
+   * same arithmetic the live path uses, as a synthetic rpm.
+   *
+   * The '89 has no shift lights and correctly gets none - a
    * difference in the instrument, not in the behaviour.
    */
-  it('the Default Layout lights every lamp during the check', () => {
-    const src = code('components', 'hmi', 'DashWidgets.jsx');
-    expect(src).toMatch(/const selfTest = useSelfTest\(\)/);
-    const fn = src.slice(src.indexOf('const getLightOpacity'),
-                         src.indexOf('const isRedline'));
-    expect(fn.length).toBeGreaterThan(100);
-    expect(fn).toMatch(/if \(selfTest\) return 1;/);
-  });
-
-  /* Track's are driven from applyRpm, which the sweep locks out - so
-     without a paint of their own they freeze rather than light. */
-  it('Track paints them rather than letting them freeze', () => {
+  it('Track drives them through the real shift functions', () => {
     const src = code('cluster', 'layouts', 'Hybrid.jsx');
-    expect(src).toMatch(/const paintShiftLamps = useCallback/);
-    expect(src).toMatch(/paintShiftLamps\(true\)/);
-    expect(src).toMatch(/paintShiftLamps\(false\)/);
-    /* Lit for the whole sweep, released with the crescent - not
-       before it, or they go dark while the needle is still
-       travelling. */
-    const settle = src.slice(src.indexOf('settleTimer.current = setInterval'),
-                             src.indexOf('sweeping.current = true;'));
-    expect(settle.length).toBeGreaterThan(200);
-    expect(settle.indexOf('paintShiftLamps(false)'))
-      .toBeLessThan(settle.indexOf('applyRpm(lastRpm.current)'));
+    const paint = src.slice(src.indexOf('const paintShiftLamps'),
+                            src.indexOf('const paintCells'));
+    expect(paint.length).toBeGreaterThan(300);
+    /* A synthetic rpm, not a fraction of the lamp count - so the
+       thresholds decide, exactly as they do when driving. */
+    expect(paint).toMatch(/frac \* redlineRpm/);
+    expect(paint).toMatch(/shiftTier\(atRpm, shift\)/);
+    expect(paint).toMatch(/shiftFill\(atRpm, shift\)/);
+    /* And not the all-on version it replaced. */
+    expect(paint).not.toMatch(/shiftCellFill\(true, 'red'/);
   });
 
-  /* Checked on the rendered bar, not only in source: all fourteen
-     segments carry a lit fill while the crescent is at full sweep.
-     Four numeric probes tonight each measured something slightly
-     beside the point, so this one reads the fill and takes the
-     picture in the same instant. */
+  it('the Default Layout does the same, through its own thresholds', () => {
+    const src = code('components', 'hmi', 'DashWidgets.jsx');
+    const paint = src.slice(src.indexOf('const paintSwept'),
+                            src.indexOf('const subscribeSweep'));
+    expect(paint.length).toBeGreaterThan(200);
+    expect(paint).toMatch(/frac \* redline/);
+    expect(paint).toMatch(/yellowShift \+/);
+    expect(src).not.toMatch(/if \(selfTest\) return 1;/);
+  });
+
+  /* Written onto the lamps, not through state. Thirty re-renders a
+     second of a cluster is what kept Track's crescent from sweeping
+     at all on the Pi. */
+  it('neither layout re-renders to animate them', () => {
+    const w = code('components', 'hmi', 'DashWidgets.jsx');
+    const paint = w.slice(w.indexOf('const paintSwept'), w.indexOf('const subscribeSweep'));
+    expect(paint).toMatch(/el\.style\.opacity = String/);
+    expect(paint).not.toMatch(/set[A-Z]/);
+    expect(w).toMatch(/data-shift-lamp=\{i\}/);
+  });
+
+  /* The Default Layout carried only the self-test boolean until
+     now - its needles are driven by refs the hook already holds, so
+     nothing on it had needed the fraction. */
+  it('the Default Layout provides the sweep at all', () => {
+    expect(code('components', 'hmi', 'Dashboard.jsx'))
+      .toMatch(/<SelfTestSweepContext\.Provider value=\{selfTest\.subscribeSweep\}>/);
+  });
+
+  /* null hands the lamps back to the live rpm rather than leaving
+     them wherever the sweep ended. */
+  it('releases them to the car when the sweep ends', () => {
+    expect(code('cluster', 'layouts', 'Hybrid.jsx')).toMatch(/paintShiftLamps\(null\)/);
+    expect(code('components', 'hmi', 'DashWidgets.jsx'))
+      .toMatch(/el\.style\.removeProperty\('opacity'\)/);
+  });
+
   it('the bar is findable, so it can be measured at all', () => {
-    expect(code('cluster', 'layouts', 'Hybrid.jsx'))
-      .toMatch(/data-testid="shift-bar"/);
+    expect(code('cluster', 'layouts', 'Hybrid.jsx')).toMatch(/data-testid="shift-bar"/);
   });
 });
+

@@ -1,6 +1,6 @@
-import React, { useState, useEffect, memo } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useContext, memo } from 'react';
 import { useShiftPoints } from '../../cluster/useShiftPoints';
-import { useSelfTest } from '../../cluster/selfTest';
+import { useSelfTest, SelfTestSweepContext } from '../../cluster/selfTest';
 import { SHIFT_FLASH_MS, SHIFT_FLASH_DIM } from '../../cluster/tachScale';
 import { gearLabels, GEAR_COUNT_DEFAULT } from '../../cluster/gearStack';
 import { useVehicleSignal, useSignalIsAvailable } from '../../contexts/VehicleDataContext';
@@ -49,12 +49,26 @@ const rgb = ([r, g, b], alpha) =>
 // Shift lights bar
 export const ShiftLightsBar = memo(({ className = '' }) => {
   const rpm = useVehicleSignal('rpm');
-  /* The shift lights are lamps, and a bulb check checks lamps.
-     They had been left out of it on both clusters that carry them -
-     the owner: "the rev limiter light up top... that doesn't do the
-     bulb check as well. For some odd reason, it's supposed to."
-     The '89 has none and correctly gets none. */
+  /* The shift lights RUN THROUGH THE REV RANGE during the check,
+     rather than all lighting at once.
+   
+     They were left out of the self-test entirely until tonight, and
+     the first fix lit every lamp like a telltale. That was what had
+     been asked for and not what was meant: "I didn't mean the shift
+     lights to be a bulb check... I was thinking more of like how the
+     gauge sweeps work, where it runs through the sweep range of the
+     revs."
+   
+     Which is the better idea, and not only cosmetically. Lighting
+     them all proves the lamps work; running them through proves the
+     THRESHOLDS work - that stage one comes up where the setting says
+     and the bar fills in the right order. So the sweep's fraction is
+     fed through the same arithmetic the live path uses, as a
+     synthetic rpm, and what you watch at key-on is exactly what you
+     would see winding the engine out. */
   const selfTest = useSelfTest();
+  const lampEls = useRef([]);
+  const sweptRpm = useRef(null);
 
   // These three sliders live in Settings > Vehicle Parameters and,
   // until now, were saved and never read. The bar hardcoded a light
@@ -78,15 +92,41 @@ export const ShiftLightsBar = memo(({ className = '' }) => {
 
   const thresholdFor = (index) => yellowShift + step * index;
 
-  const getLightOpacity = (index) => {
-    /* Every lamp full during the check. Same rule as the telltales:
-       the claim is "this bulb works", which is true whatever the
-       engine is doing. */
-    if (selfTest) return 1;
+  const opacityAt = (index, atRpm) => {
     const threshold = thresholdFor(index);
     // Fade in over the gap between this lamp and the previous one.
-    return Math.min(Math.max((rpm - threshold) / step + 1, 0), 1);
+    return Math.min(Math.max((atRpm - threshold) / step + 1, 0), 1);
   };
+  const getLightOpacity = (index) => opacityAt(index, rpm);
+
+  /* Written straight onto the lamps, not through state. Thirty steps
+     a second of re-rendering this bar is the cost that kept Track's
+     crescent from sweeping at all on the Pi. */
+  const paintSwept = useCallback((frac) => {
+    sweptRpm.current = frac;
+    for (let i = 0; i < LIGHT_COUNT; i += 1) {
+      const el = lampEls.current[i];
+      if (!el) continue;
+      if (frac === null) { el.style.removeProperty('opacity'); continue; }
+      /* The whole dial's worth of revs, so the lamps come up where
+         the thresholds put them rather than at a fixed fraction.
+         The arithmetic is inlined rather than calling opacityAt,
+         which is rebuilt every render - depending on it would
+         resubscribe this to the sweep on every frame. */
+      const atRpm = frac * redline;
+      const threshold = yellowShift + ((redline - yellowShift) / (LIGHT_COUNT - 1)) * i;
+      const stepSize = Math.max(redline - yellowShift, 1) / (LIGHT_COUNT - 1);
+      el.style.opacity = String(
+        Math.min(Math.max((atRpm - threshold) / stepSize + 1, 0), 1),
+      );
+    }
+  }, [redline, yellowShift]);
+
+  const subscribeSweep = useContext(SelfTestSweepContext);
+  useEffect(() => {
+    if (!subscribeSweep) return undefined;
+    return subscribeSweep(paintSwept);
+  }, [subscribeSweep, paintSwept]);
 
   const isRedline = rpm >= redline;
 
@@ -125,6 +165,8 @@ export const ShiftLightsBar = memo(({ className = '' }) => {
           return (
             <div
               key={i}
+              ref={(el) => { if (el) lampEls.current[i] = el; }}
+              data-shift-lamp={i}
               className="w-[28px] h-[28px] rounded-full transition-opacity duration-75"
               style={{
                 opacity,

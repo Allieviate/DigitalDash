@@ -24,7 +24,7 @@ import {
   TONE_COLOR, LAMP_OVERFLOW_CATALOGUE, overflowVisible,
 } from '../../cluster/chrome';
 import { useLampStates } from '../../cluster/useLampStates';
-import { SelfTestContext } from '../../cluster/selfTest';
+import { SelfTestContext, SelfTestSweepContext } from '../../cluster/selfTest';
 import { useStartupSelfTest } from '../../cluster/useStartupSelfTest';
 import { useSourceStatus } from '../../contexts/VehicleDataContext';
 import EditModeLegend from './EditModeLegend';
@@ -566,6 +566,11 @@ const BG_GRADIENT =
       row, both overflow halves, and the slots between the side
       gauges - without any of them having to be told. */
    <SelfTestContext.Provider value={selfTest.active}>
+    {/* The sweep reaches the shift lights here. The Default
+        Layout carried only the boolean until now, because
+        nothing on it needed the fraction - its needles are
+        driven by refs the hook already holds. */}
+    <SelfTestSweepContext.Provider value={selfTest.subscribeSweep}>
     <div className="relative w-full h-full overflow-hidden" data-testid="dashboard" data-self-test={selfTest.active ? 'on' : 'off'}>
       {/* Background */}
       <div className="absolute inset-0" style={{ background: BG_GRADIENT, ...dim }} data-testid="dashboard-bg" />
@@ -925,6 +930,7 @@ const BG_GRADIENT =
         />
       )}
     </div>
+    </SelfTestSweepContext.Provider>
    </SelfTestContext.Provider>
   );
 };
