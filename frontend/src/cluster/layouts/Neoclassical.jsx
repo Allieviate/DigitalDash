@@ -139,7 +139,33 @@ const CX_FT = CX_SPEEDO + DIAL_GAP;
    this rule's 305 - right by coincidence on the speedometer at this
    radius, and a coincidence that would not survive either number
    changing. A rule that happens to agree is not the rule. */
-const TICK_INNER = 20;
+/* THE WHOLE SCALE SITS INSIDE THE SECOND RING. "Everything is
+   within that second ring", and the ticks were the one thing that
+   was not: they ran from r - 6 to r - 20 against a ring at
+   r - RING_INSET, so they STRADDLED it - starting outside and
+   ending inside. Measured 21px past it on both the tach and the
+   speedometer.
+ 
+   Derived from RING_INSET rather than written as numbers, so the
+   scale follows the ring if the ring is ever re-measured. The
+   needle follows too: needleLen reads TICK_INNER, so "the tip of
+   the needle touches the tick" survives the move without being
+   restated. That is the whole value of having expressed it as a
+   rule instead of a length. */
+/* The second ring's inset, declared HERE rather than beside the
+   component that draws it, because the tick geometry below derives
+   from it. Left where it was, this file compiled clean and rendered
+   a blank page - the constant was in its temporal dead zone at
+   module load. Fourth time this week a build has passed and the app
+   has not. */
+export const RING_INSET = px(3 / 16);
+
+const TICK_GAP = 4;                               // air inside the ring
+const TICK_OUTER = RING_INSET + TICK_GAP;
+const TICK_LEN_MAJOR = 14;
+const TICK_LEN_MINOR = 7;
+const TICK_INNER = TICK_OUTER + TICK_LEN_MAJOR;
+const NUMERAL_INSET = TICK_INNER + TICK_LEN_MAJOR;
 const needleLen = (r) => r - TICK_INNER;
 export const HUB_R = px(0.5 / 2);
 
@@ -388,13 +414,13 @@ const Dial = ({ cx, cy, r, max, step, label, sub, band = null, testId }) => {
   for (let i = 0; i <= count; i++) {
     const a = angleFor(i * step, max);
     const major = true;
-    const o = polar(cx, cy, r - 6, a);
-    const inn = polar(cx, cy, r - (major ? 20 : 13), a);
+    const o = polar(cx, cy, r - TICK_OUTER, a);
+    const inn = polar(cx, cy, r - (major ? TICK_INNER : TICK_OUTER + TICK_LEN_MINOR), a);
     ticks.push(
       <line key={`t${i}`} x1={o.x} y1={o.y} x2={inn.x} y2={inn.y}
         stroke={TICK} strokeWidth={major ? 2.6 : 1.4} strokeLinecap="round" />,
     );
-    const n = polar(cx, cy, r - 34, a);
+    const n = polar(cx, cy, r - NUMERAL_INSET, a);
     ticks.push(
       <text key={`n${i}`} x={n.x} y={n.y + 8} fill={NUMERAL}
         fontSize="19" fontWeight="500" textAnchor="middle"
@@ -404,8 +430,8 @@ const Dial = ({ cx, cy, r, max, step, label, sub, band = null, testId }) => {
     if (i < count) {
       for (let m = 1; m < 2; m++) {
         const am = angleFor(i * step + (step * m) / 2, max);
-        const mo = polar(cx, cy, r - 6, am);
-        const mi = polar(cx, cy, r - 13, am);
+        const mo = polar(cx, cy, r - TICK_OUTER, am);
+        const mi = polar(cx, cy, r - TICK_OUTER - TICK_LEN_MINOR, am);
         ticks.push(<line key={`m${i}-${m}`} x1={mo.x} y1={mo.y} x2={mi.x} y2={mi.y}
           stroke={TICK} strokeWidth="1.3" strokeLinecap="round" opacity="0.8" />);
       }
@@ -415,8 +441,13 @@ const Dial = ({ cx, cy, r, max, step, label, sub, band = null, testId }) => {
     <g data-testid={testId}>
       <circle cx={cx} cy={cy} r={r} fill={FACE} stroke={FACE_EDGE} strokeWidth="3" />
       <InnerRing cx={cx} cy={cy} r={r} />
+      {/* The redline band sits INSIDE the second ring, with the rest
+          of the scale. It was at r - 11, outside the ring by 16px,
+          and the last thing on the face still crossing it. Centred
+          on the tick band so it reads against the ticks it marks. */}
       {band && (
-        <path d={gaugeArcPath(cx, cy, r - 11, angleFor(band.from, max), SWEEP_END)}
+        <path d={gaugeArcPath(cx, cy, r - TICK_OUTER - TICK_LEN_MAJOR / 2,
+          angleFor(band.from, max), SWEEP_END)}
           stroke={TACH_BAND} strokeWidth="9" fill="none" strokeLinecap="butt"
           data-testid={`${testId}-band`} />
       )}
@@ -999,7 +1030,6 @@ export const ArcTick = ({ hx, hy, r, deg, color, width, standoff = 0 }) => {
   );
 };
 
-export const RING_INSET = px(3 / 16);
 
 export const InnerRing = ({ cx, cy, r }) => (
   <circle cx={cx} cy={cy} r={r - RING_INSET} fill="none"

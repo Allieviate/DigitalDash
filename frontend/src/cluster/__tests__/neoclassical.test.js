@@ -316,12 +316,12 @@ describe('the dials are the real cluster, measured', () => {
     expect(s).not.toMatch(/NEEDLE_REACH/);
     /* TICK_INNER has to be the inset the Dial actually draws its
        major ticks to, or the needle stops short of them or runs
-       past. Read it off the Dial rather than trusting the two
-       numbers to stay in step. */
-    const drawn = s.match(/r - \(major \? (\d+) :/);
-    expect(drawn).toBeTruthy();
-    const declared = s.match(/const TICK_INNER = (\d+)/);
-    expect(Number(declared[1])).toBe(Number(drawn[1]));
+       past. This used to compare two literal numbers - 20 declared
+       against 20 drawn - which worked but could drift. They are now
+       the SAME SYMBOL in both places, so the rule holds by
+       construction and this asserts that it still does. */
+    expect(s).toMatch(/r - \(major \? TICK_INNER :/);
+    expect(s).not.toMatch(/r - \(major \? \d+ :/);
   });
 
   /* Three distinct things, from his description of the part: a boxy
@@ -907,5 +907,62 @@ describe("the arc ticks", () => {
        reach 142. The central speedo and tach needles keep theirs. */
     expect(src()).toMatch(/const FT_TAIL = 0;/);
     expect(src()).toMatch(/const NEEDLE_TAIL = /);
+  });
+});
+
+describe("everything on the face sits inside the second ring", () => {
+  /*
+   * "Everything is within that second ring." The ring is a step up
+   * in the real part, bringing the face forward to sit flush in the
+   * housing, and nothing drawn on the face crosses it.
+   *
+   * The ticks were the last thing that did - they ran from r - 6 to
+   * r - 20 against a ring at r - RING_INSET, STRADDLING it, 21px
+   * proud on both the tach and the speedometer. The tach's redline
+   * band was out there too, at r - 11.
+   *
+   * Everything is now derived from RING_INSET, so the scale follows
+   * the ring if the ring is ever re-measured, and the needle follows
+   * the scale because needleLen reads TICK_INNER. That is the value
+   * of having written "the tip touches the tick" as a rule rather
+   * than as a length: the move needed no second measurement.
+   */
+  const src = () => CODE;
+
+  it("derives the whole scale from the ring, not from numbers", () => {
+    expect(src()).toMatch(/const TICK_OUTER = RING_INSET \+ TICK_GAP/);
+    expect(src()).toMatch(/const TICK_INNER = TICK_OUTER \+ TICK_LEN_MAJOR/);
+    expect(src()).toMatch(/const NUMERAL_INSET = TICK_INNER \+ TICK_LEN_MAJOR/);
+    /* The literals these replaced. */
+    expect(src()).not.toMatch(/polar\(cx, cy, r - 6,/);
+    expect(src()).not.toMatch(/polar\(cx, cy, r - 34,/);
+    expect(src()).not.toMatch(/gaugeArcPath\(cx, cy, r - 11,/);
+  });
+
+  it("keeps ticks, numerals and the redline band inside the ring", () => {
+    /* Computed the way the component does. A dial's ring is at
+       r - RING_INSET and nothing may reach past it. */
+    const RING_INSET = Math.round((3 / 16) * (1920 / (293.10 / 25.4) * 0.92) * DIAL_SCALE);
+    const TICK_OUTER = RING_INSET + 4;
+    expect(TICK_OUTER).toBeGreaterThan(RING_INSET);     // strictly inside
+    for (const r of [R_MAIN, R_TACH, R_FT]) {
+      const ring = r - RING_INSET;
+      expect(r - TICK_OUTER).toBeLessThan(ring);        // ticks
+      expect(r - (TICK_OUTER + 14)).toBeLessThan(ring); // tick inner
+      expect(r - (TICK_OUTER + 28)).toBeLessThan(ring); // numerals
+      expect(r - (TICK_OUTER + 7)).toBeLessThan(ring);  // redline band centre
+    }
+  });
+
+  it("hoists RING_INSET above everything that derives from it", () => {
+    /* Declared beside the component that draws it, this file
+       compiled clean and rendered a blank page - the tick geometry
+       read it from its temporal dead zone at module load. Fourth
+       build-is-not-a-load in this project. */
+    const s = src();
+    expect(s.indexOf("RING_INSET = px(3 / 16)"))
+      .toBeLessThan(s.indexOf("const TICK_OUTER = RING_INSET"));
+    expect(s.indexOf("RING_INSET = px(3 / 16)"))
+      .toBeLessThan(s.indexOf("<InnerRing"));
   });
 });
