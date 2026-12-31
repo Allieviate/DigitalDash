@@ -266,7 +266,14 @@ const angleFor = (v, max) => SWEEP_START + (SWEEP_END - SWEEP_START)
    numerals ride at r - 34, so the shoulder is just inside them and
    the boxy shaft runs almost the whole way. */
 const NEEDLE_SHOULDER_AT = 0.90;   // of the length: where the parallel sides stop
-const NEEDLE_TIP_W = 0.30;         // of the shaft's width: what the flat leaves
+const NEEDLE_TIP_W = 0.30;
+
+/* The needle's shadow offset. Down and to the right, matching the
+   bevel's light source up and to the left. Small - 2px at this
+   scale is about 1/80in on the real part, which is the sort of lift
+   a needle actually sits at above the face. */
+const NEEDLE_SHADOW_DX = 2;
+const NEEDLE_SHADOW_DY = 3;         // of the shaft's width: what the flat leaves
 
 /* The tail is measured too: "the base of the needle goes through
    the center and comes out 1/16 past the center circle." So it is
@@ -311,6 +318,31 @@ const Needle = ({ cx, cy, len, angle, shaftW = NEEDLE_BASE_W, tail = NEEDLE_TAIL
           1/16 measurement means nothing. */}
       <circle cx={cx} cy={cy} r={hub} fill="#45413c" stroke="#5e5a53" strokeWidth="1.2" />
       <circle cx={cx} cy={cy} r={hub * 0.42} fill="#35312c" />
+      {/* THE SHADOW, and it is a second polygon rather than an SVG
+          filter.
+        
+          "Could you add a shadow to the needles? It looks like
+           there's nothing on the white ones." The face is black,
+          grey and white throughout, so a white needle crossing a
+          grey arc has nothing to separate it.
+        
+          A feDropShadow would be fewer lines and the wrong choice
+          here. These needles rotate continuously, and a filter
+          re-rasterises its subject every frame - on the Pi that is
+          paid sixty times a second, for every needle, forever. An
+          offset copy is one more polygon in a tree that already
+          holds hundreds, and its cost does not depend on how fast
+          the needle moves.
+        
+          Offset down and right, away from a light source up and to
+          the left, which is where the bevel below already puts it.
+          The two have to agree or the needle reads as lit from two
+          directions at once. */}
+      <polygon
+        points={[tailA, rootA, shoA, tipA, tipB, shoB, rootB, tailB].join(' ')}
+        fill="#15130f" opacity="0.55"
+        transform={`translate(${NEEDLE_SHADOW_DX} ${NEEDLE_SHADOW_DY})`}
+      />
       <polygon
         points={[tailA, rootA, shoA, tipA, tipB, shoB, rootB, tailB].join(' ')}
         fill={NEEDLE}
@@ -657,11 +689,11 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
                 width={TICK_THICK} standoff={TICK_RED_STANDOFF} />
               <ArcTick hx={fx} hy={FTY} r={LEN} deg={fFull} color={TICK}
                 width={TICK_THICK} />
-              {[1, 2].map((i) => (
-                <ArcTick key={`ft${i}`} hx={fx} hy={FTY} r={LEN}
-                  deg={fEmpty + (fFull - fEmpty) * (i / 3)}
-                  color={TICK} width={TICK_THIN} />
-              ))}
+              {/* ONE in the middle, not two. "The fuel only has
+                  three - the middle two you currently have could
+                  just be one straight in the middle." */}
+              <ArcTick hx={fx} hy={FTY} r={LEN}
+                deg={(fEmpty + fFull) / 2} color={TICK} width={TICK_THIN} />
               <Needle cx={fx} cy={FTY} len={LEN - 14} shaftW={FT_SHAFT_W}
                 tail={FT_TAIL} hub={FT_HUB}
                 angle={fEmpty + SPAN * f} />
@@ -675,11 +707,18 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
                 width={TICK_THICK} standoff={TICK_RED_STANDOFF} />
               <ArcTick hx={tx} hy={FTY} r={LEN} deg={tCold} color={TICK}
                 width={TICK_THICK} />
-              {[1, 2].map((i) => (
-                <ArcTick key={`tt${i}`} hx={tx} hy={FTY} r={LEN}
-                  deg={tHot + (tCold - tHot) * (i / 3)}
-                  color={TICK} width={TICK_THIN} />
-              ))}
+              {/* NOTHING in the middle of the coolant arc. "It
+                  doesn't have anything in the middle at all - it
+                  just has the upper and lower one."
+                
+                  Which settles a count that looked like a
+                  contradiction. Three on fuel and two on coolant
+                  cannot both be mirror images, so one of them had
+                  to be wrong - except the mirroring was always
+                  about the ARCS, which are mirrored, and never
+                  about what is drawn on them. Two statements about
+                  different things, read as one about the same
+                  thing. */}
               <Needle cx={tx} cy={FTY} len={LEN - 14} shaftW={FT_SHAFT_W}
                 tail={FT_TAIL} hub={FT_HUB}
                 angle={tCold - SPAN * t} />
@@ -933,12 +972,17 @@ export const GearNumeral = ({ cx, cy, gear }) => {
  * slightly off the arc rather than touching it, "less than 1/16 of
  * an inch away"; the white ones are integrated into the arc itself.
  *
- * WHAT IS NOT YET MEASURED: how long they run, and where the
- * intermediate white ones sit along the sweep. The counts given
- * were three on the fuel arc and four on the coolant, which cannot
- * both be right if the two are mirror images, so this draws the
- * symmetric reading - a thick tick at each end plus two thin ones
- * between - and that is the part wanting his eyes.
+ * THE COUNTS, settled: the fuel arc carries three - red at empty,
+ * white at full, and one thin white at the midpoint. The coolant
+ * arc carries two, its ends only, with nothing between.
+ *
+ * They are NOT mirrored in what they carry, which is what made the
+ * first counts look contradictory. "It's like that for both, just
+ * flipped" was about the arcs, which are mirrored; the ticks on
+ * them are not. Two statements about different things, read as one.
+ *
+ * Still not measured: how long they run. TICK_LEN is judged on
+ * screen.
  */
 export const TICK_THICK = px(1 / 16);
 export const TICK_THIN = Math.max(2, Math.round(TICK_THICK * 0.45));

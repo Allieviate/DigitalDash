@@ -852,6 +852,53 @@ describe("the arc ticks", () => {
     expect(src()).not.toMatch(/deg=\{tCold\} color="#C2342B"/);
   });
 
+  it("carries three ticks on fuel and two on coolant", () => {
+    /* NOT mirrored in what they carry, which is what made the first
+       counts look contradictory. "It's like that for both, just
+       flipped" was about the ARCS, which are mirrored; the ticks on
+       them are not. Two statements about different things, read as
+       one about the same thing.
+     
+         fuel    - red at empty, white at full, one thin at midpoint
+         coolant - its two ends only, nothing between */
+    const ticks = src().match(/<ArcTick[\s\S]{0,200}?\/>/g);
+    expect(ticks.length).toBe(5);
+    const fuel = ticks.filter((t) => /hx=\{fx\}/.test(t));
+    const temp = ticks.filter((t) => /hx=\{tx\}/.test(t));
+    expect(fuel.length).toBe(3);
+    expect(temp.length).toBe(2);
+    /* The coolant arc has nothing between its ends. */
+    expect(temp.some((t) => /TICK_THIN/.test(t))).toBe(false);
+    /* The fuel arc's middle one is thin and sits at the midpoint. */
+    const mid = fuel.filter((t) => /TICK_THIN/.test(t));
+    expect(mid.length).toBe(1);
+    expect(mid[0]).toMatch(/deg=\{\(fEmpty \+ fFull\) \/ 2\}/);
+  });
+
+  it("shadows the needles with a polygon, not a filter", () => {
+    /* "It looks like there's nothing on the white ones" - a white
+       needle on a grey arc, on a face that is black, grey and white
+       throughout.
+     
+       A feDropShadow would be fewer lines and the wrong choice:
+       these needles rotate continuously, and a filter re-rasterises
+       its subject every frame. On the Pi that is paid sixty times a
+       second per needle. An offset copy costs one polygon in a tree
+       that already holds hundreds, and its cost does not depend on
+       how fast the needle moves. */
+    const s = src();
+    expect(s).not.toMatch(/feDropShadow|filter=/);
+    expect(s).toMatch(/translate\(\$\{NEEDLE_SHADOW_DX\} \$\{NEEDLE_SHADOW_DY\}\)/);
+    /* Offset down and right - the same light source the bevel uses,
+       up and to the left. Disagree and the needle reads as lit from
+       two directions. */
+    expect(s).toMatch(/const NEEDLE_SHADOW_DX = [1-9]/);
+    expect(s).toMatch(/const NEEDLE_SHADOW_DY = [1-9]/);
+    /* Behind the needle, never over it - same rule as the hub. */
+    const body = s.slice(s.indexOf('const Needle ='));
+    expect(body.indexOf('NEEDLE_SHADOW_DX')).toBeLessThan(body.indexOf('fill={NEEDLE}'));
+  });
+
   it("gives the fuel and temperature needles no tail", () => {
     /* They pivot at the rim and sweep inward, so a tail behind the
        hub has nowhere to go but the edge of the dial. Measured, it
