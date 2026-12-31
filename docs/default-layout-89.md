@@ -149,6 +149,51 @@ printed both. Worth copying.
 - Red marks at the **bottom** of the fuel arc and the **top** of the
   temp arc.
 
+### The telltale row, read off the real cluster
+
+Taken down from the owner's own housing, 2026-12-30. **Twelve
+squares in two rows**, which settles the count the forums only ever
+agreed nine of - the other three are blank on this car, which is
+presumably why nobody could name them.
+
+**Row one, eight across:**
+
+| | |
+|---|---|
+| 1 | *(blank)* |
+| 2 | *(blank)* |
+| 3 | battery |
+| 4 | oil |
+| 5 | brake |
+| 6 | seatbelt |
+| 7 | cruise control |
+| 8 | *(blank)* |
+
+**Row two, four across, below the first:**
+
+| | |
+|---|---|
+| 1 | high beam |
+| 2 | turn left |
+| 3 | turn right |
+| 4 | fuel |
+
+His description was "4 slots" on each side of row one and "2 on each
+side" of row two, so the reading above is four left and four right in
+the top row, two and two below. **Worth confirming against the car
+before the squares are drawn**, since a mirrored row would put the
+battery where the cruise lamp goes.
+
+**The three blanks stay blank**, and that is the honesty rule rather
+than laziness: a square with nothing behind it is not a lamp, and
+drawing one that never lights would be furniture pretending to be an
+instrument. The real cluster has them because Honda built one housing
+for several markets and trims.
+
+Note what this row does NOT contain: no check engine lamp, which the
+research expected. If that is right it is worth knowing, because
+FRANK draws one and the K24 certainly has one to report.
+
 ### Colours
 - Face is a **dark warm grey**, not black. `#2a2724`.
 - Numerals **white**.
