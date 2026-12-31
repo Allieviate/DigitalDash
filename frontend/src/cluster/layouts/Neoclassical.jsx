@@ -375,6 +375,7 @@ const Dial = ({ cx, cy, r, max, step, label, sub, band = null, testId }) => {
   return (
     <g data-testid={testId}>
       <circle cx={cx} cy={cy} r={r} fill={FACE} stroke={FACE_EDGE} strokeWidth="3" />
+      <InnerRing cx={cx} cy={cy} r={r} />
       {band && (
         <path d={gaugeArcPath(cx, cy, r - 11, angleFor(band.from, max), SWEEP_END)}
           stroke={TACH_BAND} strokeWidth="9" fill="none" strokeLinecap="butt"
@@ -526,6 +527,7 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
       <g data-testid="neo-fueltemp">
         <circle cx={CX_FT} cy={CY} r={R_FT} fill={FACE}
           stroke={FACE_EDGE} strokeWidth="3" />
+        <InnerRing cx={CX_FT} cy={CY} r={R_FT} />
 
         {/* Pivots sit ON the dial's own edge and the needles sweep
             INWARD across the face. That is the '88-89 arrangement;
@@ -649,8 +651,10 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
                    change to the sweep carries both the letter and
                    its symbol together instead of pulling them
                    apart. */
-                const fp = gaugePolar(fx, CY, LEN + 64, fFull);
-                const tp = gaugePolar(tx, CY, LEN + 64, tHot);
+                const fEnd = gaugePolar(fx, CY, LEN, fFull);
+                const tEnd = gaugePolar(tx, CY, LEN, tHot);
+                const fp = { x: fEnd.x, y: fEnd.y - 64 };
+                const tp = { x: tEnd.x, y: tEnd.y - 64 };
                 return (
                   <g>
                     <IsoSymbol x={fp.x} y={fp.y} icon="fuel"
@@ -670,11 +674,32 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
                    rather than guessed at the dial's corners - which
                    is where they landed first and did not line up
                    with anything. */
-                const at = (px, deg, r) => gaugePolar(px, CY, r, deg);
-                const fTop = at(fx, fFull, LEN + 26);
-                const fBot = at(fx, fEmpty, LEN + 26);
-                const tTop = at(tx, tHot, LEN + 26);
-                const tBot = at(tx, tCold, LEN + 26);
+                /* AT THE ARC'S ENDS, offset VERTICALLY - above the
+                   top end, below the bottom one.
+                 
+                   They were placed radially, at LEN + 26 from the
+                   hub. That reads as "just outside the arc" and is
+                   wrong here, because these needles sweep INWARD:
+                   radially outward from the hub points at the middle
+                   of the dial, so every letter landed inboard of its
+                   own arc, in the middle of the face. The owner spotted
+                   it from the render - "the letters sit at the bottom
+                   of the gauges, they don't sit on the inside, that's
+                   why they're getting in the way."
+                 
+                   It also explains an argument about the car slot. The
+                   slot kept appearing to swallow the E and the C, which
+                   looked like the slot being too wide; it was the
+                   letters being in the wrong place. A wrong number was
+                   blamed for two rounds before the real fault was
+                   found. */
+                const end = (px, deg) => gaugePolar(px, CY, LEN, deg);
+                const above = (p) => ({ x: p.x, y: p.y - 26 });
+                const below = (p) => ({ x: p.x, y: p.y + 26 });
+                const fTop = above(end(fx, fFull));
+                const fBot = below(end(fx, fEmpty));
+                const tTop = above(end(tx, tHot));
+                const tBot = below(end(tx, tCold));
                 const L = (p, ch, key) => (
                   <text key={key} x={p.x} y={p.y + 7} fill={LETTERING} fontSize="20"
                     textAnchor="middle" fontFamily="Helvetica, Arial, sans-serif">{ch}</text>
@@ -696,7 +721,43 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
             centre its top edge cut through the numeral - the gear
             spans y 336..369 and the slot began at 347. Measured, not
             guessed: the render is what caught it. */}
-        <CarSlot cx={CX_FT} cy={CY + 78} />
+        {/* POSITIONED FROM THE RIM, not from an offset anyone chose.
+            "The bottom line of the trapezoid is one sixteenth hugging
+            away from the bottom of the gauge." So the slot's lowest
+            drawn point - the arc's deepest, not the chord - sits
+            1/16in above the dial's edge, and everything else follows
+            from its height.
+          
+            It was CY + 78, a number picked to clear the gear
+            numeral. That cleared the gear by 3px and was otherwise
+            arbitrary.
+          
+            MEASURED FROM THE SECOND RING, not the outer bezel.
+            "Everything is within that second ring" - the ring is a
+            step up in the real part, and the face sits inside it.
+            The bezel is what he put the tape against, so the outer
+            edge is the datum for his figures, but nothing on the
+            face crosses the ring.
+          
+            That distinction matters here: 1/16in off the BEZEL puts
+            the slot's base 20px past the ring. 1/16in inside the
+            RING is what the part actually does.
+          
+            It costs a cross-check. He also said the slot's top sits
+            flush with the bottom of the two arcs; off the bezel that
+            landed within 1/16in, off the ring it sits about 1/4in
+            high. Both cannot hold with a 1 2/16in height - a slot
+            running from the arc bottoms to just inside the ring
+            measures almost exactly 1in, which was his FIRST reading
+            before he re-measured. The ring constraint is the
+            explicit one and wins; the gap is recorded rather than
+            split. */}
+        {/* 1/16in inside the second ring, which is itself 3/16in
+            inside the bezel. "Everything is within that second
+            ring." The slot needs no vertical placement of its own -
+            the base radius fixes it. */}
+        <CarSlot cx={CX_FT} dialCy={CY}
+          baseR={R_FT - RING_INSET - px(1 / 16)} />
       </g>
 
       <text x={960} y={690} fill={LETTERING} fontSize="14" textAnchor="middle"
@@ -780,22 +841,64 @@ export const GearNumeral = ({ cx, cy, gear }) => {
  * bows, set to 1/8in, and it wants his eyes before it is trusted.
  * Everything else here is his tape.
  */
+/* THE SECOND RING. "There's two rings. You have the utmost outer
+ * edge, and then you have another circle that stretches about 3/16
+ * of an inch." A concentric line inset from the rim on each dial -
+ * the face has it, and without it the dials read as flat discs.
+ */
+export const RING_INSET = px(3 / 16);
+
+export const InnerRing = ({ cx, cy, r }) => (
+  <circle cx={cx} cy={cy} r={r - RING_INSET} fill="none"
+    stroke={FACE_EDGE} strokeWidth="1.6" opacity="0.9"
+    data-testid="neo-inner-ring" />
+);
+
 export const CAR_SLOT_TOP_W = px(0.75);
 export const CAR_SLOT_BOT_W = px(2);
 export const CAR_SLOT_H = px(1.125);
 export const CAR_SLOT_BOW = px(0.125);
 
-export const CarSlot = ({ cx, cy }) => {
+export const CarSlot = ({ cx, dialCy, baseR }) => {
   const halfTop = CAR_SLOT_TOP_W / 2;
   const halfBot = CAR_SLOT_BOT_W / 2;
-  const yTop = cy - CAR_SLOT_H / 2;
-  const yBot = cy + CAR_SLOT_H / 2;
-  /* A quadratic's curve reaches half way to its control point, so
-     the control sits at twice the bow to make the arc bow by it. */
+  /* THE BASE RIDES THE DIAL. "It's doing this weird tapering away
+     from the circle - it rides along the circle, almost like a
+     parallel."
+   
+     The base is an arc about the DIAL'S OWN CENTRE at radius baseR,
+     so it stays parallel to the rim the whole way across. It was a
+     quadratic with a bow of its own, which gave it a curvature
+     unrelated to the dial's and let it drift away from the rim
+     toward the corners.
+   
+     Everything below is derived from that, which is why the shape
+     needs no vertical placement passed in:
+   
+       - the lowest point of the base is dialCy + baseR, straight
+         below the centre;
+       - the corners sit where x = cx +/- halfBot meets that circle,
+         so they ride UP from the lowest point, exactly as they do
+         on the part;
+       - the top edge is CAR_SLOT_H above the lowest point, because
+         that is how the height was measured: "straight down the
+         centre of that little trapezoid".
+   
+     That last point matters. Measuring the height down the centre
+     and drawing it from the corners would have made the slot too
+     short by the sagitta - about 50px here, a third of its height.
+   
+     This also retires CAR_SLOT_BOW, the one figure nobody could
+     measure, the real edge sitting at an angle no tape would reach
+     squarely. It never needed measuring: the curvature was the
+     dial's, and the dial is measured. */
+  const yLow = dialCy + baseR;                    // deepest point, on centre
+  const yCorner = dialCy + Math.sqrt(Math.max(0, baseR * baseR - halfBot * halfBot));
+  const yTop = yLow - CAR_SLOT_H;
   const d = `M ${cx - halfTop} ${yTop}`
     + ` L ${cx + halfTop} ${yTop}`
-    + ` L ${cx + halfBot} ${yBot}`
-    + ` Q ${cx} ${yBot + CAR_SLOT_BOW * 2} ${cx - halfBot} ${yBot}`
+    + ` L ${cx + halfBot} ${yCorner.toFixed(2)}`
+    + ` A ${baseR.toFixed(2)} ${baseR.toFixed(2)} 0 0 1 ${cx - halfBot} ${yCorner.toFixed(2)}`
     + ' Z';
   return (
     <g data-testid="neo-car-slot">

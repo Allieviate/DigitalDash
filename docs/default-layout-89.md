@@ -594,3 +594,73 @@ silently moved the arcs too.
 highest point on the arc - the difference between the two." That is
 the gap between the arcs at their closest approach, which is how
 the build already used it. The pivot derivation stands.
+
+### The second ring
+
+Every dial has two rings: the outer bezel, and a second circle
+**3/16 in inside it**, measured as the band width on one side. It is
+a step up in the real part, bringing the face forward so it sits
+flush in the housing.
+
+Two consequences, and they are easy to get backwards:
+
+1. **The bezel is the datum.** Every figure recorded here was taken
+   from the outermost perimeter, because that is what the tape was
+   held against.
+2. **Nothing on the face crosses the second ring.** "Everything is
+   within that second ring." So anything positioned relative to the
+   edge is positioned relative to the RING, 3/16 in further in.
+
+The car slot sits 1/16 in inside the ring - which is 1/4 in from
+the bezel, not 1/16.
+
+### The letters sit BELOW the arcs, not inside them
+
+The single most expensive mistake of the night, and a drawing error
+rather than a measurement one.
+
+F, E, H and C were placed radially, at `LEN + 26` from each hub,
+which reads as "just outside the arc". That is wrong on this gauge:
+the needles sweep INWARD, so radially outward from a hub points at
+the middle of the dial. Every letter landed inboard of its own arc,
+in the centre of the face.
+
+The visible symptom was the **car slot** appearing to swallow the E
+and the C. The slot's measured 2 in base was blamed. It was held at
+1 in for two rounds, with the photograph and a clearance
+measurement both seeming to agree, and a re-measure was about to be
+requested - all to compensate for a fault somewhere else entirely.
+
+> "The letters sit at the bottom of the gauges. They don't sit on
+> the inside of the gauges. That's why they're getting in the way."
+
+With the letters at their arc ends - F and H above, E and C below -
+the 2 in base fits with room to spare. **The tape was right and the
+drawing was wrong**, and the drawing error was quietly rewriting
+the tape.
+
+Guarded by a test that asserts all four labels and both symbols are
+placed off the arc ends, and that no radial placement exists on the
+face. Nothing caught this before that test was written.
+
+### The slot's base rides the rim
+
+> "It's doing this weird tapering away from the circle. It rides
+> along the circle, almost like a parallel."
+
+The base is an arc **concentric with the dial**, at a fixed radius
+inside it - not a curve with a bow of its own. Drawn as a quadratic
+it had a curvature unrelated to the dial's and drifted away from
+the rim toward the corners.
+
+This retires `CAR_SLOT_BOW`, the one figure nobody could measure,
+the real edge sitting at an angle no tape reaches squarely. It
+never needed measuring: the curvature was the dial's, and the dial
+is measured. **A guess can disappear by finding the rule behind it
+rather than by pinning the number down.**
+
+One consequence worth stating. The height was measured "straight
+down the centre", so it runs from the top edge to the base's
+LOWEST point, not to its corners. Drawing it from the corners makes
+the slot short by the sagitta - about 50px here, a third of its
+height.

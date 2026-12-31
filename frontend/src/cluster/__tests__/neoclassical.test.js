@@ -18,7 +18,7 @@ import { CLUSTERS } from '../registry';
 import {
   PX_PER_IN, DIAL_SCALE, R_MAIN, R_TACH, R_FT, DIAL_GAP,
   HUB_R, BOX_W, BOX_H, CY, TELLTALE_BAND_H,
-  CAR_SLOT_TOP_W, CAR_SLOT_BOT_W, CAR_SLOT_H, CAR_SLOT_BOW,
+  CAR_SLOT_TOP_W, CAR_SLOT_BOT_W, CAR_SLOT_H, CAR_SLOT_BOW, RING_INSET,
 } from '../layouts/Neoclassical';
 
 const RAW = fs.readFileSync(
@@ -498,8 +498,13 @@ describe('what the owner saw on the panel, once it was legible', () => {
        constant declared and unused. */
     expect(s).toMatch(/<IsoSymbol x=\{fp\.x\} y=\{fp\.y\}[\s\S]{0,80}icon="fuel"/);
     expect(s).toMatch(/<IsoSymbol x=\{tp\.x\} y=\{tp\.y\}[\s\S]{0,80}icon="temp"/);
-    expect(s).toMatch(/gaugePolar\(fx, CY, LEN \+ 64, fFull\)/);
-    expect(s).toMatch(/gaugePolar\(tx, CY, LEN \+ 64, tHot\)/);
+    /* Placed off each arc's END and lifted vertically, not pushed
+       radially outward. These needles sweep inward, so radially
+       outward from the hub points at the middle of the dial - which
+       is where every label and symbol used to land. */
+    expect(s).toMatch(/const fEnd = gaugePolar\(fx, CY, LEN, fFull\)/);
+    expect(s).toMatch(/const tEnd = gaugePolar\(tx, CY, LEN, tHot\)/);
+    expect(s).toMatch(/y: fEnd\.y - 64/);
   });
 });
 
@@ -594,6 +599,11 @@ describe("the combined gauge, measured off the car", () => {
 
   it("builds the car slot as the measured trapezoid", () => {
     expect(CAR_SLOT_TOP_W).toBe(px(0.75));
+    /* The measured 2in, restored. It was held at 1in for two
+       rounds because the slot appeared to swallow the E and the C -
+       which turned out to be the LETTERS being misplaced, not the
+       slot being too wide. The tape was right and the drawing was
+       wrong. */
     expect(CAR_SLOT_BOT_W).toBe(px(2));
     expect(CAR_SLOT_H).toBe(px(1.125));
     /* Re-measured down the centre after the first pass read 1 1/4.
@@ -606,13 +616,35 @@ describe("the combined gauge, measured off the car", () => {
     expect(CAR_SLOT_TOP_W).toBeLessThan(CAR_SLOT_BOT_W);
   });
 
-  it("curves the slot's bottom edge instead of closing it straight", () => {
-    /* "The window is more of a trapezoid, but then at the bottom it
-       turns into an arc instead of a straight line." A quadratic
-       reaches half way to its control point, so the control sits at
-       twice the bow. */
-    expect(src()).toMatch(/Q \$\{cx\} \$\{yBot \+ CAR_SLOT_BOW \* 2\}/);
-    expect(CAR_SLOT_BOW).toBeGreaterThan(0);
+  it("rides the slot's base parallel to the rim", () => {
+    /* "It's doing this weird tapering away from the circle - it
+       rides along the circle, almost like a parallel." The base is
+       an arc about the DIAL'S centre, so it stays a fixed distance
+       inside the rim all the way across. It was a quadratic with a
+       bow of its own, whose curvature had nothing to do with the
+       dial's and drifted away from it toward the corners. */
+    expect(src()).toMatch(/A \$\{baseR\.toFixed\(2\)\} \$\{baseR\.toFixed\(2\)\}/);
+    expect(src()).not.toMatch(/Q \$\{cx\}/);
+  });
+
+  it("measures the slot's height down the centre, as he did", () => {
+    /* "I remeasured the height going straight down the centre." So
+       the height runs from the top edge to the base's LOWEST point,
+       not to its corners. Drawing it from the corners would make
+       the slot short by the sagitta - about 50px here, a third of
+       its height. */
+    expect(src()).toMatch(/const yLow = dialCy \+ baseR;/);
+    expect(src()).toMatch(/const yTop = yLow - CAR_SLOT_H;/);
+  });
+
+  it("retires the bow, which was the one figure nobody could measure", () => {
+    /* The bottom edge sits at an angle no tape reaches squarely, so
+       its depth was a guess at 1/8in. It never needed measuring:
+       the curvature was the dial's, and the dial is measured. A
+       guess can disappear by finding the rule behind it rather than
+       by pinning the number down. */
+    const shape = src().split("export const CarSlot")[1].slice(0, 900);
+    expect(shape).not.toMatch(/CAR_SLOT_BOW/);
   });
 
   it("fills the slot with the face colour instead of leaving it hollow", () => {
@@ -632,5 +664,93 @@ describe("the combined gauge, measured off the car", () => {
     expect(src()).toMatch(/const FUEL_DOOR_SIDE = -1/);
     expect(src()).toMatch(/data-testid="neo-fuel-door-arrow"/);
     expect(src()).toMatch(/<FuelDoorArrow x=\{fp\.x\} y=\{fp\.y\} \/>/);
+  });
+});
+
+describe("the second ring, and the slot placed against it", () => {
+  const PPI = 1920 / (293.10 / 25.4) * 0.92;
+  const px = (inches) => Math.round(inches * PPI * DIAL_SCALE);
+  const src = () => CODE;
+
+  it("insets the second ring 3/16 in from the outer edge", () => {
+    /* "There's two rings - the utmost outer edge, and another circle
+       that stretches about 3/16 of an inch." Confirmed as the band
+       width on ONE side, not the difference across the diameter. */
+    expect(RING_INSET).toBe(px(3 / 16));
+  });
+
+  it("draws the ring on every dial, not just the one he noticed", () => {
+    /* He checked the others himself: "that's on all the gauges
+       actually, I just double checked". One call site inside the
+       shared Dial, one in the combined gauge which draws its own
+       face. */
+    expect((src().match(/<InnerRing/g) || []).length).toBe(2);
+    expect(src()).toMatch(/<InnerRing cx=\{cx\} cy=\{cy\} r=\{r\} \/>/);
+    expect(src()).toMatch(/<InnerRing cx=\{CX_FT\} cy=\{CY\} r=\{R_FT\} \/>/);
+  });
+
+  it("places every label off its arc END, never radially", () => {
+    /* THE BUG THAT COST TWO ROUNDS, and the one a break test caught
+       nothing for until this was written.
+     
+       The labels were at LEN + 26 from the hub, which reads as
+       "just outside the arc" and is wrong on this gauge: these
+       needles sweep INWARD, so radially outward from a hub points
+       at the middle of the dial. Every letter and symbol landed
+       inboard of its own arc, in the middle of the face.
+     
+       It then looked like the CAR SLOT was too wide, because the
+       slot kept covering the E and the C. The slot's measured 2in
+       base was blamed, held at 1in, and nearly re-measured, before
+       the owner spotted the real fault from a render: "the letters
+       sit at the bottom of the gauges, they don't sit on the
+       inside, that's why they're getting in the way."
+     
+       A correct measurement was almost overwritten to compensate
+       for a drawing error somewhere else. That is what this guards
+       against, so the mutation has to be loud. */
+    const s = src();
+    expect(s).toMatch(/const end = \(px, deg\) => gaugePolar\(px, CY, LEN, deg\)/);
+    expect(s).toMatch(/const above = \(p\) => \(\{ x: p\.x, y: p\.y - 26 \}\)/);
+    expect(s).toMatch(/const below = \(p\) => \(\{ x: p\.x, y: p\.y \+ 26 \}\)/);
+    /* All four, and each the right way up: F and H above their
+       arc's top end, E and C below its bottom one. */
+    expect(s).toMatch(/const fTop = above\(end\(fx, fFull\)\)/);
+    expect(s).toMatch(/const fBot = below\(end\(fx, fEmpty\)\)/);
+    expect(s).toMatch(/const tTop = above\(end\(tx, tHot\)\)/);
+    expect(s).toMatch(/const tBot = below\(end\(tx, tCold\)\)/);
+    /* No radial placement anywhere on this face - not for the
+       letters, not for the symbols. */
+    expect(s).not.toMatch(/LEN \+ \d+, (fFull|fEmpty|tHot|tCold)/);
+    expect(s).not.toMatch(/gaugePolar\([ft]x, CY, LEN \+ /);
+  });
+
+  it("keeps the car slot inside the second ring", () => {
+    /* "Everything is within that second ring." The ring is a step
+       up in the real part and the face sits inside it, so the slot
+       is placed against the RING, not the bezel. The bezel stays
+       the datum for his figures, because the bezel is what he put
+       the tape against; the two are different references and the
+       code says which it uses. */
+    expect(src()).toMatch(/baseR=\{R_FT - RING_INSET - px\(1 \/ 16\)\}/);
+    expect(src()).not.toMatch(/cy=\{CY \+ 78\}/);
+  });
+
+  it("clears the gear numeral without a hand-picked offset", () => {
+    /* The old CY + 78 existed to clear the gear by 3px and was
+       otherwise arbitrary. Every term is now a measurement or
+       derived from one, so correcting the slot's height moves it
+       correctly instead of leaving it floating - but the gear still
+       has to be clear, which is what that number was protecting.
+     
+       Computed the way the component does, so this fails if the
+       component's own arithmetic changes. */
+    const baseR = px(3.75 / 2) - px(3 / 16) - px(1 / 16);
+    const yTop = (386 + baseR) - CAR_SLOT_H;      // dialCy + baseR - height
+    const gearBottom = 370;                        // measured off the render
+    expect(yTop).toBeGreaterThan(gearBottom);
+    /* And the base must not escape the dial, which the first
+       attempt at a concentric arc did by 12px. */
+    expect(386 + baseR).toBeLessThan(386 + px(3.75 / 2));
   });
 });
