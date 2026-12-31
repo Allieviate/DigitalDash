@@ -12,9 +12,9 @@ Method lives in `verification-lessons.md`. This doc is state.
 ## Where it is now
 
 Repo `Allieviate/DigitalDash`, branch **`Version-3`**, all PRs merge
-there directly. Latest merged: **#245. Zero open PRs.**
+there directly. Latest merged: **#247. Zero open PRs.**
 
-Suites: frontend **1554**. Backend **541**.
+Suites: frontend **1560**. Backend **541**.
 
 **Three clusters are built.** The *ids* are `classic`, `hybrid` and
 `neoclassical`, deliberately unchanged since #164 renamed the labels.
@@ -135,7 +135,7 @@ There is no `kiosk.service` — it is `frank-kiosk.service`.
 | CAN hardening, CORS origin list | the Pi, with the HAT |
 | door / hood / trunk notices | signals that do not exist on the car |
 | the car model in the centre | the Meshy download, about $12 — grab the full GLB/FBX |
-| the '89's remaining faults | real cluster measurements, and his eyes |
+| the '89's remaining faults | his eyes — the measurements are in as of #247 |
 | New/Aged, lamp wording, night glow | five spec decisions that want his eyes before being drawn |
 | SIMULATED tag — keep or drop | his call |
 | ten dead gauge PNGs, 432 KB | his artwork; awaiting permission |
@@ -263,20 +263,29 @@ which is a **manual**, and that mattered.
 - **No Prindle stack.** He liked it until the comparison: *"the more I
   think about it, the more it doesn't make sense to have it there."* A
   manual cluster has no selector stack; there was nothing to select.
-- **Dial sizes were judged by eye and wrong in both directions.** Now
-  measured: face ~955 × 445, speedo 255 across (0.573 of face height),
-  tach 240 (0.539), fuel/temp 225 (0.506), centres spaced 287 (0.645).
-  Scaled against the canvas's 720 of height — the housing is 2.15:1
-  and the canvas 2.67:1, so height is the constraint.
+- **Dial sizes were judged by eye, then off a photograph, and are
+  now measured off the parts** (#247): housing 14.5 × 4.5 in, speedo
+  4.25 across, tach 3.75, fuel/temp 3.75 — the same as the tach, not
+  a step down — centres 4.25 apart both sides, hub 0.5, needle 2 long
+  and 3/16 at the base, both readout boxes 1.25 × 0.25.
+  **Width is the constraint**, correcting the earlier note: the real
+  housing is 3.22:1 and the dials span 2.88:1 against the canvas's
+  2.66:1, so fitting the width needs 0.942 where the height allows
+  1.021. Built at 0.92 — 153.08 px/in — which is close to life size
+  on the panel.
 - **The odometer sits between the hub and the numerals**, needle
   passing over it. Draw order is the mechanism.
 - **The car-model box is drawn and held empty.**
 - **Three label collisions fixed** (#243), all radius problems rather
   than font ones.
 
-**Still visibly wrong:** numerals crowd at 90/100, the dials sit high
-with dead space below, and the telltale row across the top of the real
-housing is not drawn at all.
+**The dead space below the dials is closed** by #247 — CY moved from
+400 to 360, so the tallest dial sits centred with equal air above and
+below.
+
+**Still visibly wrong:** the telltale row across the top of the real
+housing is not drawn at all, and the km/h inner ring reads as
+scattered where its numerals fall between the mph marks.
 
 ### Signal registry groundwork
 
@@ -711,9 +720,9 @@ reply.
 
 ### Next
 1. **The needle snap on the Pi** — the one unexplained defect.
-2. **The '89, with real measurements** once the tape measure is to
-   hand: dial diameters, centre-to-centre spacing, needle length hub
-   to tip, face width and height inside the bezel.
+2. **The '89's telltale row**, which the real housing carries across
+   its top and this cluster does not draw at all. The dial
+   measurements are in as of #247.
 3. **The CAN service hardening, redone.** The script needs to move
    somewhere root can reach without `CAP_DAC_OVERRIDE` — probably
    `/usr/local/lib/frank/`. **Needs the owner at the Pi.**

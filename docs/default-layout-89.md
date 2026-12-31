@@ -67,19 +67,61 @@ carries the Prindle the manual does not. Read off it directly:
 ### Measured geometry
 
 Set by eye first and **wrong in both directions** — far too large,
-then too small — across two PRs. Measuring the photograph settled it:
+then too small. A third pass measured his photograph, which was
+closer and still a photograph. These are the parts, taken with a
+tape measure 2026-12-30:
 
-| | measured | as a fraction of face height |
+| | measured | on the canvas |
 |---|---|---|
-| face | 955 × 445 | — |
-| speedometer | 255 across | 0.573 |
-| tachometer | 240 | 0.539 |
-| fuel / temp | 225 | 0.506 |
-| centre spacing | 287 | 0.645 |
+| housing | 14.5 x 4.5 in | — |
+| speedometer | 4.25 across | r 325 |
+| tachometer | 3.75 | r 287 |
+| fuel / temp | 3.75 — **the same as the tach** | r 287 |
+| centre spacing | 4.25, identical both sides | 651 |
+| needle hub | 0.5 diameter | r 38 |
+| needle | 2 in, hub to tip | 306 |
+| needle width | 3/16 at the base | 29 |
+| odometer box | 1.25 x 0.25 | 191 x 38 |
+| trip box | the same | 191 x 38 |
 
-**Height is the constraint.** The housing is 2.15:1 and the canvas
-2.67:1, so a fraction taken against width puts the dials 17%
-oversize.
+**Width is the constraint — this corrects the earlier note**, which
+reasoned from the photograph's 2.15:1 face and said height. The real
+housing is 3.22:1, and the three dials plus their outer radii span
+12.25 x 4.25 in, 2.88:1, against the canvas's 2.66:1:
+
+| | scale |
+|---|---|
+| fit the width | 11.539 / 12.25 = **0.942** |
+| fit the height | 4.339 / 4.25 = 1.021 |
+
+The canvas's 1920 x 720 is the panel's visible glass, 293.10 x
+110.20 mm, so an inch is 166.4px at life size. Built at **0.92**
+rather than the 0.942 that fits exactly, leaving 22px of margin a
+side: **153.08 px per inch**.
+
+That puts the cluster close to life size on the panel, which is what
+he found holding the parts up to the screen — *"when I put the gauge
+up to the screen, it's approximately the same size."*
+
+**Two measurements are read rather than taken literally.** Two inches
+of needle reaches 94% of the speedometer but would overhang the
+1.875in tach, so the 2 in is the speedometer's and the others take
+the ratio. And 3/16 in is 29px: a uniform 29px stroke is a plank with
+a cap the size of a thumb, so the needle is a tapered blade and the
+measured width is its base.
+
+### The housing, for the mount
+
+14.5 x 4.5 in, and the panel's visible glass is 11.54 x 4.34 — so the
+width fits with room and the height is close. The 600-nit panel's
+**outside** dimension is 322.63 x 142.11 mm, about 12.7 x 5.6 in,
+which is taller than the housing. It fits because the cover over the
+housing is larger again, with about an inch to spare, so the housing
+itself can grow half an inch.
+
+The dash side needs a **3D scan** to produce a STEP file; the curves
+are not measurable by hand. The panel side does not — Waveshare
+supplied both a drawing and a 3D model.
 
 ### Speedometer
 - **Two scales printed at once.** mph outer in white to **130**,
