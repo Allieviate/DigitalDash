@@ -537,6 +537,14 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
             which threw both arcs outside the dial entirely. */}
         {(() => {
           const R = R_FT, CX = CX_FT;
+          /* The whole arc assembly sits slightly ABOVE the dial's
+             centre. "They're a little off centered, not directly in
+             the centre - move the gauges maybe 5 to 10 pixels up."
+             Judged on the panel, so it is a pixel figure and stays
+             one rather than being dressed up as a fraction nobody
+             measured. */
+          const FT_LIFT = 8;
+          const FTY = CY - FT_LIFT;
           /* MEASURED, all of it, replacing three estimates.
            
              The arc radius was R_FT * 0.72, the sweep a flat 104
@@ -604,18 +612,30 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
              work out from a sign. */
           const fEmpty = SPAN / 2, fFull = -SPAN / 2;
           const tCold = 180 - SPAN / 2, tHot = 180 + SPAN / 2;
+
+          /* The symbol positions live HERE, in the gauge's own
+             scope, because the letters are placed beside them and
+             two sibling IIFEs cannot see each other's locals. They
+             were declared inside the symbols' block; the labels
+             referencing them compiled clean and rendered a blank
+             page - the third time this week a build has passed and
+             the app has not loaded. */
+          const fSymEnd = gaugePolar(fx, FTY, LEN, fFull);
+          const tSymEnd = gaugePolar(tx, FTY, LEN, tHot);
+          const fp = { x: fSymEnd.x, y: fSymEnd.y - 64 };
+          const tp = { x: tSymEnd.x, y: tSymEnd.y - 64 };
           return (
             <g>
-              <path d={gaugeArcPath(fx, CY, LEN, fEmpty, fFull)}
+              <path d={gaugeArcPath(fx, FTY, LEN, fEmpty, fFull)}
                 stroke={TICK} strokeWidth="2" fill="none" opacity="0.45" />
-              <path d={gaugeArcPath(fx, CY, LEN, fEmpty, fEmpty + DANGER)}
+              <path d={gaugeArcPath(fx, FTY, LEN, fEmpty, fEmpty + DANGER)}
                 stroke="#C2342B" strokeWidth="7" fill="none"
                 data-testid="neo-fuel-danger" />
-              <Needle cx={fx} cy={CY} len={LEN - 14} shaftW={FT_SHAFT_W}
+              <Needle cx={fx} cy={FTY} len={LEN - 14} shaftW={FT_SHAFT_W}
                 tail={FT_TAIL} hub={FT_HUB}
                 angle={fEmpty + SPAN * f} />
 
-              <path d={gaugeArcPath(tx, CY, LEN, tHot, tCold)}
+              <path d={gaugeArcPath(tx, FTY, LEN, tHot, tCold)}
                 stroke={TICK} strokeWidth="2" fill="none" opacity="0.45" />
               {/* Red at the TOP of the temp arc and the BOTTOM of
                   the fuel arc, per the spec. "Top" here means the end
@@ -623,10 +643,10 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
                   end of this sweep - the first version put it at the
                   cold end, which reads as a warning for an engine
                   that has not warmed up. */}
-              <path d={gaugeArcPath(tx, CY, LEN, tHot, tHot + DANGER)}
+              <path d={gaugeArcPath(tx, FTY, LEN, tHot, tHot + DANGER)}
                 stroke="#C2342B" strokeWidth="7" fill="none"
                 data-testid="neo-temp-danger" />
-              <Needle cx={tx} cy={CY} len={LEN - 14} shaftW={FT_SHAFT_W}
+              <Needle cx={tx} cy={FTY} len={LEN - 14} shaftW={FT_SHAFT_W}
                 tail={FT_TAIL} hub={FT_HUB}
                 angle={tCold - SPAN * t} />
 
@@ -651,10 +671,6 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
                    change to the sweep carries both the letter and
                    its symbol together instead of pulling them
                    apart. */
-                const fEnd = gaugePolar(fx, CY, LEN, fFull);
-                const tEnd = gaugePolar(tx, CY, LEN, tHot);
-                const fp = { x: fEnd.x, y: fEnd.y - 64 };
-                const tp = { x: tEnd.x, y: tEnd.y - 64 };
                 return (
                   <g>
                     <IsoSymbol x={fp.x} y={fp.y} icon="fuel"
@@ -693,13 +709,40 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
                    letters being in the wrong place. A wrong number was
                    blamed for two rounds before the real fault was
                    found. */
-                const end = (px, deg) => gaugePolar(px, CY, LEN, deg);
-                const above = (p) => ({ x: p.x, y: p.y - 26 });
-                const below = (p) => ({ x: p.x, y: p.y + 26 });
-                const fTop = above(end(fx, fFull));
-                const fBot = below(end(fx, fEmpty));
-                const tTop = above(end(tx, tHot));
-                const tBot = below(end(tx, tCold));
+                /* PLACED AGAINST THINGS ON THE FACE, not against a
+                   ratio measured off a photograph.
+                 
+                   Two rounds went on nudging these by percentages
+                   taken out of the owner's picture, and they kept
+                   landing "almost in the same spot". He then gave
+                   the rule the part actually uses:
+                 
+                     "The F and the H sit next to the ISO symbols."
+                     "The letters are offset away from the trapezoid,
+                      about a quarter of an inch."
+                 
+                   So F and H sit beside their symbols and E and C
+                   stand 1/4in clear of the slot's edge at their own
+                   height. Both are positions the face defines, which
+                   is why they need no fitting and why they stay
+                   right when what they sit against moves.
+                 
+                   NOTE the FTY. This helper read CY while the arcs
+                   and needles had already been lifted to FTY, so
+                   every label was being positioned against a centre
+                   the gauge no longer used - 8px of silent drift
+                   that would have looked like one more bad offset. */
+                const end = (px, deg) => gaugePolar(px, FTY, LEN, deg);
+                const SYM_GAP = px(0.24);     // symbol half + letter half + air
+                const SLOT_GAP = px(0.25);    // his quarter inch
+                const slotHalf = (y) =>
+                  carSlotHalfWidthAt(CY, R_FT - RING_INSET - px(1 / 16), y);
+                const fTop = { x: fp.x - SYM_GAP, y: fp.y };
+                const tTop = { x: tp.x + SYM_GAP, y: tp.y };
+                const fBotY = end(fx, fEmpty).y + px(0.26);
+                const tBotY = end(tx, tCold).y + px(0.26);
+                const fBot = { x: CX - slotHalf(fBotY) - SLOT_GAP, y: fBotY };
+                const tBot = { x: CX + slotHalf(tBotY) + SLOT_GAP, y: tBotY };
                 const L = (p, ch, key) => (
                   <text key={key} x={p.x} y={p.y + 7} fill={LETTERING} fontSize="20"
                     textAnchor="middle" fontFamily="Helvetica, Arial, sans-serif">{ch}</text>
@@ -858,6 +901,18 @@ export const CAR_SLOT_TOP_W = px(0.75);
 export const CAR_SLOT_BOT_W = px(2);
 export const CAR_SLOT_H = px(1.125);
 export const CAR_SLOT_BOW = px(0.125);
+
+/* The slot's half-width at a given height, so anything placed
+ * against its edge uses the same geometry the slot is drawn from
+ * rather than a second copy of the arithmetic. */
+export const carSlotHalfWidthAt = (dialCy, baseR, y) => {
+  const halfTop = CAR_SLOT_TOP_W / 2, halfBot = CAR_SLOT_BOT_W / 2;
+  const yLow = dialCy + baseR;
+  const yCorner = dialCy + Math.sqrt(Math.max(0, baseR * baseR - halfBot * halfBot));
+  const yTop = yLow - CAR_SLOT_H;
+  const t = Math.max(0, Math.min(1, (y - yTop) / Math.max(1, yCorner - yTop)));
+  return halfTop + t * (halfBot - halfTop);
+};
 
 export const CarSlot = ({ cx, dialCy, baseR }) => {
   const halfTop = CAR_SLOT_TOP_W / 2;

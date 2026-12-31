@@ -502,9 +502,14 @@ describe('what the owner saw on the panel, once it was legible', () => {
        radially outward. These needles sweep inward, so radially
        outward from the hub points at the middle of the dial - which
        is where every label and symbol used to land. */
-    expect(s).toMatch(/const fEnd = gaugePolar\(fx, CY, LEN, fFull\)/);
-    expect(s).toMatch(/const tEnd = gaugePolar\(tx, CY, LEN, tHot\)/);
-    expect(s).toMatch(/y: fEnd\.y - 64/);
+    /* Hoisted into the gauge's own scope, because the letters are
+       placed beside them and two sibling IIFEs cannot see each
+       other's locals. Declared inside the symbols' block, the
+       labels referencing them compiled clean and rendered a blank
+       page. */
+    expect(s).toMatch(/const fSymEnd = gaugePolar\(fx, FTY, LEN, fFull\)/);
+    expect(s).toMatch(/const tSymEnd = gaugePolar\(tx, FTY, LEN, tHot\)/);
+    expect(s).toMatch(/y: fSymEnd\.y - 64/);
   });
 });
 
@@ -585,8 +590,8 @@ describe("the combined gauge, measured off the car", () => {
        a sign, because this went in backwards once already - red at
        the cold end reads as a warning for an engine that has not
        warmed up yet. */
-    expect(src()).toMatch(/gaugeArcPath\(fx, CY, LEN, fEmpty, fEmpty \+ DANGER\)/);
-    expect(src()).toMatch(/gaugeArcPath\(tx, CY, LEN, tHot, tHot \+ DANGER\)/);
+    expect(src()).toMatch(/gaugeArcPath\(fx, FTY, LEN, fEmpty, fEmpty \+ DANGER\)/);
+    expect(src()).toMatch(/gaugeArcPath\(tx, FTY, LEN, tHot, tHot \+ DANGER\)/);
   });
 
   it("holds the danger band at its share of travel", () => {
@@ -689,40 +694,53 @@ describe("the second ring, and the slot placed against it", () => {
     expect(src()).toMatch(/<InnerRing cx=\{CX_FT\} cy=\{CY\} r=\{R_FT\} \/>/);
   });
 
-  it("places every label off its arc END, never radially", () => {
-    /* THE BUG THAT COST TWO ROUNDS, and the one a break test caught
-       nothing for until this was written.
+  it("places the labels against things on the face, never radially", () => {
+    /* THE BUG THAT COST TWO ROUNDS, and the guard that nothing
+       covered until it was written.
      
-       The labels were at LEN + 26 from the hub, which reads as
-       "just outside the arc" and is wrong on this gauge: these
-       needles sweep INWARD, so radially outward from a hub points
-       at the middle of the dial. Every letter and symbol landed
-       inboard of its own arc, in the middle of the face.
+       The labels were at LEN + 26 from each hub, which reads as
+       "just outside the arc" and is backwards here: these needles
+       sweep INWARD, so radially outward from a hub points at the
+       middle of the dial. Every letter landed inboard of its own
+       arc, the car slot appeared to cover the E and the C, and the
+       slot's CORRECT 2in base was blamed and nearly re-measured.
      
-       It then looked like the CAR SLOT was too wide, because the
-       slot kept covering the E and the C. The slot's measured 2in
-       base was blamed, held at 1in, and nearly re-measured, before
-       the owner spotted the real fault from a render: "the letters
-       sit at the bottom of the gauges, they don't sit on the
-       inside, that's why they're getting in the way."
-     
-       A correct measurement was almost overwritten to compensate
-       for a drawing error somewhere else. That is what this guards
-       against, so the mutation has to be loud. */
+       Two further rounds went on nudging them by percentages taken
+       off a photograph, which still left them "almost in the same
+       spot". The rule the face actually uses is positional, not
+       proportional: F and H beside their symbols, E and C a quarter
+       inch clear of the slot's edge. */
     const s = src();
-    expect(s).toMatch(/const end = \(px, deg\) => gaugePolar\(px, CY, LEN, deg\)/);
-    expect(s).toMatch(/const above = \(p\) => \(\{ x: p\.x, y: p\.y - 26 \}\)/);
-    expect(s).toMatch(/const below = \(p\) => \(\{ x: p\.x, y: p\.y \+ 26 \}\)/);
-    /* All four, and each the right way up: F and H above their
-       arc's top end, E and C below its bottom one. */
-    expect(s).toMatch(/const fTop = above\(end\(fx, fFull\)\)/);
-    expect(s).toMatch(/const fBot = below\(end\(fx, fEmpty\)\)/);
-    expect(s).toMatch(/const tTop = above\(end\(tx, tHot\)\)/);
-    expect(s).toMatch(/const tBot = below\(end\(tx, tCold\)\)/);
-    /* No radial placement anywhere on this face - not for the
-       letters, not for the symbols. */
+    expect(s).toMatch(/const fTop = \{ x: fp\.x - SYM_GAP, y: fp\.y \}/);
+    expect(s).toMatch(/const tTop = \{ x: tp\.x \+ SYM_GAP, y: tp\.y \}/);
+    expect(s).toMatch(/const fBot = \{ x: CX - slotHalf\(fBotY\) - SLOT_GAP/);
+    expect(s).toMatch(/const tBot = \{ x: CX \+ slotHalf\(tBotY\) \+ SLOT_GAP/);
+    expect(s).toMatch(/const SLOT_GAP = px\(0\.25\)/);
+    /* E and C measure off the SAME slot geometry the slot is drawn
+       from, not a second copy of the arithmetic. */
+    expect(s).toMatch(/carSlotHalfWidthAt\(CY, R_FT - RING_INSET - px\(1 \/ 16\), y\)/);
+    /* No radial placement anywhere on this face. */
     expect(s).not.toMatch(/LEN \+ \d+, (fFull|fEmpty|tHot|tCold)/);
-    expect(s).not.toMatch(/gaugePolar\([ft]x, CY, LEN \+ /);
+    expect(s).not.toMatch(/gaugePolar\([ft]x, (CY|FTY), LEN \+ /);
+  });
+
+  it("positions every label against the LIFTED centre", () => {
+    /* The arcs and needles were lifted to FTY while the label
+       helper still read CY - 8px of silent drift that would have
+       looked like one more bad offset rather than a stale
+       reference. The substitution that moved the rest missed it
+       because the helper's parameter is named px, not fx or tx. */
+    expect(src()).toMatch(/const end = \(px, deg\) => gaugePolar\(px, FTY, LEN, deg\)/);
+    expect(src()).not.toMatch(/gaugePolar\(px, CY, LEN, deg\)/);
+  });
+
+  it("lifts the arc assembly off the dial's centre", () => {
+    /* "They're a little off centered - move the gauges maybe 5 to
+       10 pixels up." Judged on the panel, so it stays a pixel
+       figure rather than being dressed up as a fraction nobody
+       measured. */
+    expect(src()).toMatch(/const FT_LIFT = 8;/);
+    expect(src()).toMatch(/const FTY = CY - FT_LIFT;/);
   });
 
   it("keeps the car slot inside the second ring", () => {
