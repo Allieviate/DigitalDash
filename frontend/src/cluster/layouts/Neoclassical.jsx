@@ -90,14 +90,36 @@ const LETTERING = '#b8b2a8';
    which is what he found holding the parts up to the screen - "when
    I put the gauge up to the screen, it's approximately the same
    size." */
-const PX_PER_IN = 153.08;
+export const PX_PER_IN = 153.08;
 
-export const R_MAIN = 325;   // speedometer, 4.25 in across
-export const R_TACH = 287;   // tachometer,  3.75
-export const R_FT = 287;     // fuel / temp, 3.75 - measured equal to the tach
+/* THE ONE COMPROMISE IN THE LAYOUT, named rather than baked in.
+ 
+   At full measured size the dials run y 35..685 of 720, leaving 35px
+   above the speedometer. The telltale row needs about 44 to read at
+   arm's length, and that row is not optional - it is twelve of the
+   cluster's instruments. So something had to give, and the owner
+   chose: "it can shrink the gauges just a bit."
+ 
+   0.954 is the smallest shrink that buys a usable band. It costs
+   under five percent of each dial and yields 76px above them. Every
+   figure below is still the MEASURED one - the inches read off the
+   parts - with this single factor applied, so the measurements stay
+   legible and the compromise stays one number. Put it back to 1.0
+   and you have the dials he measured and no room for the row. */
+export const DIAL_SCALE = 0.954;
+const px = (inches) => Math.round(inches * PX_PER_IN * DIAL_SCALE);
+
+export const R_MAIN = px(4.25 / 2);   // speedometer, 4.25 in across
+export const R_TACH = px(3.75 / 2);   // tachometer,  3.75
+export const R_FT = R_TACH;           // fuel / temp, measured equal to the tach
 const R_SIDE = R_TACH;
-export const DIAL_GAP = 651; // 4.25 in between centres, both sides
-const CY = 360;       // the canvas's own centre: a 325 radius reaches 35..685 of 720
+export const DIAL_GAP = px(4.25);     // between centres, both sides
+
+/* The dials sit below the band, centred in what is left rather than
+   on the canvas, so the air under them matches the air under the
+   row. */
+export const TELLTALE_BAND_H = 720 - 2 * R_MAIN - 24;
+export const CY = TELLTALE_BAND_H + R_MAIN;
 const CX_SPEEDO = 960;
 const CX_TACH = CX_SPEEDO - DIAL_GAP;
 const CX_FT = CX_SPEEDO + DIAL_GAP;
@@ -119,7 +141,11 @@ const CX_FT = CX_SPEEDO + DIAL_GAP;
    changing. A rule that happens to agree is not the rule. */
 const TICK_INNER = 20;
 const needleLen = (r) => r - TICK_INNER;
-const HUB_R = Math.round(0.5 / 2 * PX_PER_IN);          // 38
+export const HUB_R = px(0.5 / 2);
+
+/* Both readout boxes, 1.25 x 0.25 in. */
+export const BOX_W = px(1.25);
+export const BOX_H = px(0.25);
 /* The shaft's width, and the one measurement that did not survive
    being rendered.
    
@@ -142,8 +168,8 @@ const NEEDLE_BASE_W = 12.5;
    itself at cy + r - 56; km/h goes below the trip box. Named so the
    collision test can compare them rather than re-deriving both. */
 export const TRIP_Y = 96;
-export const KPH_LABEL_Y = 360 + TRIP_Y + 38 + 22;   // CY + trip + box height + gap
-export const MPH_LABEL_Y = 360 + 325 - 56;           // CY + R_MAIN - 56, as Dial draws it
+export const KPH_LABEL_Y = CY + TRIP_Y + BOX_H + 22;
+export const MPH_LABEL_Y = CY + R_MAIN - 56;         // as Dial draws it
 
 /* The fuel and temperature needles.
  
@@ -162,9 +188,33 @@ const FT_SHAFT_W = Math.round(NEEDLE_BASE_W * 0.68 * 10) / 10;
 const FT_HUB = Math.round(HUB_R * 0.62);
 const FT_TAIL = Math.round(FT_HUB * 1.25);
 
-/* Both readout boxes, 1.25 x 0.25 in. */
-const BOX_W = Math.round(1.25 * PX_PER_IN);   // 191
-const BOX_H = Math.round(0.25 * PX_PER_IN);   // 38
+/* The fuel door arrow: which side the filler is on.
+ *
+ * The stock '89 face does NOT have this - the owner pointed that
+ * out himself and then asked for it anyway: "this doesn't show
+ * which direction the gas tank is in, but it is on the driver's
+ * side." "No, let's show the fuel door arrow."
+ *
+ * So this is one of the few places the cluster deliberately departs
+ * from stock, and it earns it: the arrow is the single most useful
+ * thing a fuel gauge can tell a driver who is not the owner.
+ *
+ * It points LEFT because FRAN's filler is on the driver's side and
+ * FRAN is left-hand drive. That is a fact about this car, not a
+ * convention, which is why it is stated here rather than assumed -
+ * a right-hand-drive car or a different tank would flip it.
+ */
+const FUEL_DOOR_SIDE = -1;              // -1 points left, +1 right
+
+export const FuelDoorArrow = ({ x, y }) => {
+  const d = FUEL_DOOR_SIDE;
+  const tip = x + d * 24, back = x + d * 15;
+  return (
+    <polygon data-testid="neo-fuel-door-arrow"
+      points={`${tip},${y} ${back},${y - 6} ${back},${y + 6}`}
+      fill={LETTERING} opacity="0.85" />
+  );
+};
 
 const SWEEP_START = 150;
 const SWEEP_END = 390;
@@ -485,27 +535,85 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
             which threw both arcs outside the dial entirely. */}
         {(() => {
           const R = R_FT, CX = CX_FT;
-          const PIV = R_FT * 0.80;             // how far out each pivot sits
-          const LEN = R_FT * 0.72;             // needle, sweeping back inward
-          const SPAN = 104;            // degrees of travel
+          /* MEASURED, all of it, replacing three estimates.
+           
+             The arc radius was R_FT * 0.72, the sweep a flat 104
+             degrees, and the pivot R_FT * 0.80; none came off the
+             car. The tape says the hub sits 1in from the arc at its
+             nearest point AND 1in from it at the ends. Equal
+             distances from a point is the definition of a circular
+             arc about that point, so each arc is simply a circle of
+             radius 1in about its own hub - no bowing, no control
+             points.
+           
+             The arc's height then fixes the sweep rather than
+             leaving it to taste: a 1 1/4in chord on a 1in radius
+             subtends 2*asin(0.625) = 77.6 degrees. */
+          const LEN = px(1);                   // arc radius, hub to arc
+          const ARC_CHORD = px(1.25);          // arc height, end to end
+          const SPAN = 2 * Math.asin((ARC_CHORD / 2) / LEN) * 180 / Math.PI;
+
+          /* THE PIVOTS SIT OUT AT THE RIM and the needles sweep
+             INWARD, as the owner's photograph of this gauge shows.
+           
+             PIV is no longer a fraction of the dial anybody chose.
+             The 15/16in he measured is the gap between the two arcs
+             where they come closest. Each arc's nearest point to
+             centre lies LEN from its own hub, so that gap is
+             2 * (PIV - LEN), and the pivot falls out of two
+             measurements:
+           
+                 PIV = LEN + (15/16)/2 = 1 + 0.469 = 1.469 in
+           
+             Which lands within 2% of the R_FT * 0.80 that sat here
+             by guesswork. The guess was nearly right; it is now a
+             consequence of the tape rather than a coincidence, and
+             it moves if either measurement is revised.
+           
+             This number was briefly read as the hub-to-hub spacing,
+             which put the pivots half an inch off centre and the
+             needles sweeping outward. The photograph killed that
+             reading. Worth leaving on the record: the same 15/16
+             supports two completely different gauges, and only
+             asking which pair of points it spanned told them apart. */
+          const ARC_GAP = px(0.9375);          // 15/16 in between the arcs
+          const PIV = LEN + ARC_GAP / 2;
+
+          /* The red band was a flat 18 degrees against a 104 sweep -
+             17% of travel. Held at that fraction so shrinking the
+             sweep does not quietly widen the warning. */
+          const DANGER = SPAN * 0.17;
           const f = Math.max(0, Math.min(1, fuel / 100));
           const t = Math.max(0, Math.min(1, ((coolant || 0) - 40) / 80));
           /* Fuel on the left, pivoting at (CX-PIV) and sweeping its
              needle across the face: E low, F high. Temp mirrors it. */
           const fx = CX - PIV, tx = CX + PIV;
-          const fFrom = -SPAN / 2, fTo = SPAN / 2;      // relative to pointing right
+          /* Angles, with 0 pointing right and positive going DOWN
+             (y = cy + r*sin), both needles sweeping outward from the
+             middle of the face.
+           
+             The hubs are on the rim and the needles reach inward,
+             so fuel (left hub) is centred on 0 - pointing right -
+             with empty down and full up. Temperature mirrors it
+             about 180. The arcs then bow away from each other,
+             which is the shape in the photograph. Named rather than written as expressions so
+             that "the red goes at the empty end" is something the
+             code says out loud instead of something a reader has to
+             work out from a sign. */
+          const fEmpty = SPAN / 2, fFull = -SPAN / 2;
+          const tCold = 180 - SPAN / 2, tHot = 180 + SPAN / 2;
           return (
             <g>
-              <path d={gaugeArcPath(fx, CY, LEN, fFrom, fTo)}
+              <path d={gaugeArcPath(fx, CY, LEN, fEmpty, fFull)}
                 stroke={TICK} strokeWidth="2" fill="none" opacity="0.45" />
-              <path d={gaugeArcPath(fx, CY, LEN, fTo - 18, fTo)}
+              <path d={gaugeArcPath(fx, CY, LEN, fEmpty, fEmpty + DANGER)}
                 stroke="#C2342B" strokeWidth="7" fill="none"
                 data-testid="neo-fuel-danger" />
               <Needle cx={fx} cy={CY} len={LEN - 14} shaftW={FT_SHAFT_W}
                 tail={FT_TAIL} hub={FT_HUB}
-                angle={fTo - SPAN * f} />
+                angle={fEmpty + SPAN * f} />
 
-              <path d={gaugeArcPath(tx, CY, LEN, 180 - SPAN / 2, 180 + SPAN / 2)}
+              <path d={gaugeArcPath(tx, CY, LEN, tHot, tCold)}
                 stroke={TICK} strokeWidth="2" fill="none" opacity="0.45" />
               {/* Red at the TOP of the temp arc and the BOTTOM of
                   the fuel arc, per the spec. "Top" here means the end
@@ -513,12 +621,12 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
                   end of this sweep - the first version put it at the
                   cold end, which reads as a warning for an engine
                   that has not warmed up. */}
-              <path d={gaugeArcPath(tx, CY, LEN, 180 + SPAN / 2 - 18, 180 + SPAN / 2)}
+              <path d={gaugeArcPath(tx, CY, LEN, tHot, tHot + DANGER)}
                 stroke="#C2342B" strokeWidth="7" fill="none"
                 data-testid="neo-temp-danger" />
               <Needle cx={tx} cy={CY} len={LEN - 14} shaftW={FT_SHAFT_W}
                 tail={FT_TAIL} hub={FT_HUB}
-                angle={180 + SPAN / 2 - SPAN * t} />
+                angle={tCold - SPAN * t} />
 
               {/* THE ISO SYMBOLS, which this gauge was missing
                   entirely - the owner: "for the fuel and cooling
@@ -530,10 +638,29 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
                   them the only thing saying which half is which is
                   the letters. On a cluster that is going to run in a
                   car, a symbol reads faster than an E. */}
-              <IsoSymbol x={fx} y={CY + LEN * 0.42} icon="fuel"
-                color={LETTERING} size={34} testId="neo-fuel-iso" />
-              <IsoSymbol x={tx} y={CY + LEN * 0.42} icon="temp"
-                color={LETTERING} size={34} testId="neo-temp-iso" />
+              {(() => {
+                /* AT THE TOP, by the F and the H - not down the
+                   outside of the face where they first landed.
+                   "With the telltale lights being the fuel and the
+                   coolant temperatures, they sit up top with the F
+                   and the H, and it shows the symbol."
+                 
+                   Same angle as each letter, further out, so a
+                   change to the sweep carries both the letter and
+                   its symbol together instead of pulling them
+                   apart. */
+                const fp = gaugePolar(fx, CY, LEN + 64, fFull);
+                const tp = gaugePolar(tx, CY, LEN + 64, tHot);
+                return (
+                  <g>
+                    <IsoSymbol x={fp.x} y={fp.y} icon="fuel"
+                      color={LETTERING} size={34} testId="neo-fuel-iso" />
+                    <FuelDoorArrow x={fp.x} y={fp.y} />
+                    <IsoSymbol x={tp.x} y={tp.y} icon="temp"
+                      color={LETTERING} size={34} testId="neo-temp-iso" />
+                  </g>
+                );
+              })()}
 
               {/* F and E on the left with the pump, H on the right,
                   as the stock face has them. */}
@@ -544,10 +671,10 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
                    is where they landed first and did not line up
                    with anything. */
                 const at = (px, deg, r) => gaugePolar(px, CY, r, deg);
-                const fTop = at(fx, fFrom, LEN + 26);
-                const fBot = at(fx, fTo, LEN + 26);
-                const tTop = at(tx, 180 + SPAN / 2, LEN + 26);
-                const tBot = at(tx, 180 - SPAN / 2, LEN + 26);
+                const fTop = at(fx, fFull, LEN + 26);
+                const fBot = at(fx, fEmpty, LEN + 26);
+                const tTop = at(tx, tHot, LEN + 26);
+                const tBot = at(tx, tCold, LEN + 26);
                 const L = (p, ch, key) => (
                   <text key={key} x={p.x} y={p.y + 7} fill={LETTERING} fontSize="20"
                     textAnchor="middle" fontFamily="Helvetica, Arial, sans-serif">{ch}</text>
@@ -564,7 +691,12 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
             empty space Honda already designed - and the gear goes
             there, laid out the way P R N D4 D3 2 behaved. */}
         <GearNumeral cx={CX_FT} cy={CY - 34} gear={gear} />
-        <CarSlot cx={CX_FT} cy={CY + 52} />
+        {/* Dropped from CY+52 to clear the gear. The slot grew from
+            52px tall to 183 when it was measured, and at the old
+            centre its top edge cut through the numeral - the gear
+            spans y 336..369 and the slot began at 347. Measured, not
+            guessed: the render is what caught it. */}
+        <CarSlot cx={CX_FT} cy={CY + 78} />
       </g>
 
       <text x={960} y={690} fill={LETTERING} fontSize="14" textAnchor="middle"
@@ -624,9 +756,47 @@ export const GearNumeral = ({ cx, cy, gear }) => {
  * yet, and an outline sitting there unlit is a claim that the doors
  * are shut and being watched. Same rule as the empty lamp slots.
  */
-export const CarSlot = ({ cx, cy, w = 104, h = 52 }) => (
-  <g data-testid="neo-car-slot">
-    <rect x={cx - w / 2} y={cy - h / 2} width={w} height={h} rx={4}
-      fill="none" stroke="#3b3733" strokeWidth="1.4" />
-  </g>
-);
+/* Measured off the car, like everything else on this face: the top
+ * edge is 3/4in, the bottom is 2in corner to corner, and it stands
+ * 1 1/4in tall. It is not a rectangle - it is a trapezoid, narrow
+ * at the top and wide at the base, and the bottom is an arc rather
+ * than a straight line. ("The window is more of a trapezoid, but
+ * then at the bottom it turns into an arc instead of a straight
+ * line.")
+ *
+ * CAR_SLOT_BOW is the one figure NOT measured. The bottom edge sits
+ * at an angle on the real part and he said straight out that it was
+ * hard to get a tape on. So this is a guess at how deep the arc
+ * bows, set to 1/8in, and it wants his eyes before it is trusted.
+ * Everything else here is his tape.
+ */
+export const CAR_SLOT_TOP_W = px(0.75);
+export const CAR_SLOT_BOT_W = px(2);
+export const CAR_SLOT_H = px(1.25);
+export const CAR_SLOT_BOW = px(0.125);
+
+export const CarSlot = ({ cx, cy }) => {
+  const halfTop = CAR_SLOT_TOP_W / 2;
+  const halfBot = CAR_SLOT_BOT_W / 2;
+  const yTop = cy - CAR_SLOT_H / 2;
+  const yBot = cy + CAR_SLOT_H / 2;
+  /* A quadratic's curve reaches half way to its control point, so
+     the control sits at twice the bow to make the arc bow by it. */
+  const d = `M ${cx - halfTop} ${yTop}`
+    + ` L ${cx + halfTop} ${yTop}`
+    + ` L ${cx + halfBot} ${yBot}`
+    + ` Q ${cx} ${yBot + CAR_SLOT_BOW * 2} ${cx - halfBot} ${yBot}`
+    + ' Z';
+  return (
+    <g data-testid="neo-car-slot">
+      {/* Filled, not hollow: "you can put the background inside
+          that trapezoid weird shape". It reads as a window in the
+          face rather than an outline floating on it, which is what
+          it is - the aperture the car model will sit behind once
+          there is one. Still no car drawn: there is no door, hood
+          or trunk signal on this car, and an outline sitting there
+          unlit claims the doors are shut and being watched. */}
+      <path d={d} fill={FACE} stroke="#3b3733" strokeWidth="1.4" />
+    </g>
+  );
+};
