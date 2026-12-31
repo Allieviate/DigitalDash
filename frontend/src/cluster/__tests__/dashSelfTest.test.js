@@ -310,3 +310,69 @@ describe('Track sweeps its gauges without re-rendering them', () => {
   });
 });
 
+
+describe('the sweep owns the needle, and hands back only when it has arrived', () => {
+  /*
+   * The snap the owner saw on the real panel, in two halves. Both
+   * measured smooth in a warm container and neither was: the
+   * container simply never got slow enough for either to show.
+   */
+
+  /* HALF ONE: React and the sweep were writing the same property.
+   
+     The pod set transform and a 100ms transition from props on every
+     render, and rpm arrives about every 70ms. The sweep writes
+     transform from a frame loop. On a fast machine the frame loop
+     wins by volume. On a loaded Pi it is starved, React's writes
+     dominate, and the needle jumps between live readings instead of
+     sweeping. */
+  it('the pod leaves transform alone while the self-test runs', () => {
+    const src = code('components', 'hmi', 'Retro89Cluster.jsx');
+    expect(src).toMatch(/const selfTestRunning = useSelfTest\(\)/);
+    /* The hook is read with the others, above any early return. */
+    const body = src.slice(src.indexOf('function GaugePod'));
+    expect(body.indexOf('const selfTestRunning')).toBeLessThan(body.indexOf('return ('));
+    /* Two style objects: one without transform for the sweep, the
+       ordinary one otherwise. transformOrigin stays in both - it is
+       not animated and the sweep pivots about it. */
+    expect(src).toMatch(/style=\{selfTestRunning \? \{/);
+    const sweepStyle = src.slice(src.indexOf('style={selfTestRunning ? {'),
+                                 src.indexOf('} : {'));
+    expect(sweepStyle.length).toBeGreaterThan(40);
+    expect(sweepStyle).toMatch(/transformOrigin/);
+    expect(sweepStyle).not.toMatch(/transition:/);
+    expect(sweepStyle).not.toMatch(/transform: `rotate/);
+  });
+
+  /* HALF TWO: the pod took the needle back mid-journey.
+   
+     setActive(false) fired at the start of the handoff, which
+     re-rendered the pod with React's style - including its 100ms
+     transition - while the 800ms settle was still travelling. Same
+     destination, a tenth of the time. Smooth here because the
+     distance left was small; a jump on a Pi where the starved loop
+     leaves the needle further out. */
+  it('releases the needle only after the settle has run', () => {
+    const src = code('cluster', 'useStartupSelfTest.js');
+    /* Comments stripped, because the explanation above this change
+       names setActive(false) and a raw-source count reads it as a
+       second call - which is how the first version of this check
+       failed. */
+    const settleAt = src.indexOf('settle = setTimeout');
+    const releaseAt = src.indexOf('setActive(false)');
+    expect(settleAt).toBeGreaterThan(-1);
+    expect(releaseAt).toBeGreaterThan(-1);
+    expect(releaseAt).toBeGreaterThan(settleAt);
+    /* And exactly one release, so it cannot also fire early. */
+    expect(src.split('setActive(false)').length - 1).toBe(1);
+  });
+
+  it('still travels to the live angle rather than clearing', () => {
+    const src = code('cluster', 'useStartupSelfTest.js');
+    const done = src.slice(src.indexOf('const done = setTimeout'),
+                           src.lastIndexOf('return () =>'));
+    expect(done.length).toBeGreaterThan(200);
+    expect(done).toMatch(/getAttribute\('data-angle'\)/);
+    expect(done).not.toMatch(/style\.transform = '';/);
+  });
+});
