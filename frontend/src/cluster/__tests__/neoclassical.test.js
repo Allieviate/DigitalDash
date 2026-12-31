@@ -585,21 +585,45 @@ describe("the combined gauge, measured off the car", () => {
     expect(src()).not.toMatch(/fEmpty = 180 - SPAN \/ 2/);
   });
 
-  it("keeps the red at the empty end and the hot end", () => {
-    /* The danger band is anchored to the named angle rather than to
-       a sign, because this went in backwards once already - red at
-       the cold end reads as a warning for an engine that has not
-       warmed up yet. */
-    expect(src()).toMatch(/gaugeArcPath\(fx, FTY, LEN, fEmpty, fEmpty \+ DANGER\)/);
-    expect(src()).toMatch(/gaugeArcPath\(tx, FTY, LEN, tHot, tHot \+ DANGER\)/);
+  it("draws NO red band along either arc", () => {
+    /* DELIBERATELY ABSENT, not lost. A 17% red stroke ran along
+       each arc - low fuel at the E end, overheat at the H - and it
+       was wrong twice over.
+     
+       Wrong as a drawing: the real face marks those points with a
+       red TICK standing slightly off the arc, not a band laid
+       along it.
+     
+       Wrong as a thing to look at: a heavy band at the top of one
+       arc and the bottom of the other pulls the eye diagonally and
+       made the assembly read as off-centre, which it is not. The
+       owner diagnosed it himself - "I think it's because the red
+       lines are supposed to be the ticks."
+     
+       This guard exists so the next session does not "restore" a
+       missing warning. The needle against the E and the H still
+       says what the band said. The ticks are measured but not yet
+       built, and when they are they belong here as radial marks,
+       not as a band. */
+    const s = src();
+    expect(s).not.toMatch(/neo-fuel-danger/);
+    expect(s).not.toMatch(/neo-temp-danger/);
+    expect(s).not.toMatch(/const DANGER/);
+    expect(s).not.toMatch(/#C2342B/);
+    /* The arcs themselves are untouched - one plain stroke each. */
+    expect((s.match(/gaugeArcPath\((fx|tx), FTY, LEN,/g) || []).length).toBe(2);
   });
 
-  it("holds the danger band at its share of travel", () => {
-    /* A flat 18 degrees against the old 104 sweep was 17% of
-       travel; against the measured 77.6 it would silently become
-       23%, widening the warning because the gauge got smaller. */
-    expect(src()).toMatch(/const DANGER = SPAN \* 0\.17/);
-    expect(src()).not.toMatch(/- 18, /);
+  it("keeps the two arcs symmetric about the lifted centre", () => {
+    /* What the red was hiding. Both arcs span the same angles about
+       their own hubs, so their midpoints share a height and they
+       stand equally far from the dial's centre - measured off the
+       render at y 378 and 101px either side. If the assembly ever
+       does look off-centre, this is what says whether it IS. */
+    const s = src();
+    expect(s).toMatch(/const fEmpty = SPAN \/ 2, fFull = -SPAN \/ 2/);
+    expect(s).toMatch(/const tCold = 180 - SPAN \/ 2, tHot = 180 \+ SPAN \/ 2/);
+    expect(s).toMatch(/const fx = CX - PIV, tx = CX \+ PIV;/);
   });
 
   it("builds the car slot as the measured trapezoid", () => {

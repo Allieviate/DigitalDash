@@ -589,10 +589,26 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
           const ARC_GAP = px(0.9375);          // 15/16 in between the arcs
           const PIV = LEN + ARC_GAP / 2;
 
-          /* The red band was a flat 18 degrees against a 104 sweep -
-             17% of travel. Held at that fraction so shrinking the
-             sweep does not quietly widen the warning. */
-          const DANGER = SPAN * 0.17;
+          /* NO RED BANDS ON THE ARCS. They were a 17% stroke along
+             each arc - low fuel at the E end, overheat at the H -
+             and they were wrong twice over.
+           
+             Wrong as a drawing: the real face marks those points
+             with a red TICK standing slightly off the arc, not a
+             band laid along it.
+           
+             Wrong as a thing to look at: a heavy band at the top of
+             one arc and the bottom of the other pulls the eye
+             diagonally and made the whole assembly read as
+             off-centre. It is not - both arcs have their midpoint
+             at the same height and sit the same distance from the
+             dial's centre, measured. The owner found the cause
+             himself: "I think it's because the red lines are
+             supposed to be the ticks."
+           
+             The needle against the E and the H still says what the
+             band said, so nothing is lost by taking them out while
+             the ticks are still to be measured. */
           const f = Math.max(0, Math.min(1, fuel / 100));
           const t = Math.max(0, Math.min(1, ((coolant || 0) - 40) / 80));
           /* Fuel on the left, pivoting at (CX-PIV) and sweeping its
@@ -628,24 +644,12 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
             <g>
               <path d={gaugeArcPath(fx, FTY, LEN, fEmpty, fFull)}
                 stroke={TICK} strokeWidth="2" fill="none" opacity="0.45" />
-              <path d={gaugeArcPath(fx, FTY, LEN, fEmpty, fEmpty + DANGER)}
-                stroke="#C2342B" strokeWidth="7" fill="none"
-                data-testid="neo-fuel-danger" />
               <Needle cx={fx} cy={FTY} len={LEN - 14} shaftW={FT_SHAFT_W}
                 tail={FT_TAIL} hub={FT_HUB}
                 angle={fEmpty + SPAN * f} />
 
               <path d={gaugeArcPath(tx, FTY, LEN, tHot, tCold)}
                 stroke={TICK} strokeWidth="2" fill="none" opacity="0.45" />
-              {/* Red at the TOP of the temp arc and the BOTTOM of
-                  the fuel arc, per the spec. "Top" here means the end
-                  the needle reaches when hot, which is the low-angle
-                  end of this sweep - the first version put it at the
-                  cold end, which reads as a warning for an engine
-                  that has not warmed up. */}
-              <path d={gaugeArcPath(tx, FTY, LEN, tHot, tHot + DANGER)}
-                stroke="#C2342B" strokeWidth="7" fill="none"
-                data-testid="neo-temp-danger" />
               <Needle cx={tx} cy={FTY} len={LEN - 14} shaftW={FT_SHAFT_W}
                 tail={FT_TAIL} hub={FT_HUB}
                 angle={tCold - SPAN * t} />
