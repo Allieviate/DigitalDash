@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef } from 'react';
-import { SelfTestContext, SelfTestSweepContext } from '../selfTest';
+import { SelfTestContext, SelfTestSweepContext,
+  SELF_TEST_SETTLE_MS, SELF_TEST_SWEEP_STEP_MS } from '../selfTest';
 import { useStartupSelfTest } from '../useStartupSelfTest';
 import {
   CRESCENT, SWOOP_Y, crescentCell, crescentNumeral, cellsLit, crescentThickness,
@@ -556,17 +557,32 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
      reading. When the sweep ends it hands straight back to the live
      rpm rather than to a computed value, so the crescent cannot
      stick wherever the sweep left it. */
-  const paintCrescent = useCallback((frac) => {
-    if (frac === null) {
-      /* Release first, then repaint from the live reading - the
-         other order leaves applyRpm returning early and the
-         crescent stuck wherever the sweep ended. */
-      sweeping.current = false;
-      applyRpm(lastRpm.current);
-      return;
+  /* Where the sweep currently has the crescent, so the settle knows
+     what it is travelling FROM. */
+  const sweptFrac = useRef(0);
+  const settleTimer = useRef(null);
+
+  /* One place that turns a fraction into 80 cell fills, used by the
+     sweep and by the settle that follows it. */
+  /* The shift lights are lamps too, and were left out of the bulb
+     check. They are driven from applyRpm, which the sweep locks out
+     - so without this they simply freeze rather than lighting. */
+  const paintShiftLamps = useCallback((lit) => {
+    for (let i = 0; i < shiftGeom.length; i += 1) {
+      const el = shiftEls.current[i];
+      if (!el) continue;
+      const want = lit
+        ? shiftCellFill(true, 'red', classicShiftLights, SHIFT_COLORS)
+        : shiftCellFill(false, 'off', classicShiftLights, SHIFT_COLORS);
+      if (shiftColors.current[i] !== want) {
+        el.setAttribute('fill', want);
+        shiftColors.current[i] = want;
+      }
     }
-    sweeping.current = true;
-    const lit = Math.round(frac * CRESCENT.cells);
+  }, [shiftGeom, classicShiftLights]);
+
+  const paintCells = useCallback((frac) => {
+    const lit = Math.round(Math.max(0, Math.min(1, frac)) * CRESCENT.cells);
     const redFrom = redlineFromCell(redlineRpm, maxRpm);
     for (let i = 0; i < CRESCENT.cells; i += 1) {
       const el = cellEls.current[i];
@@ -579,11 +595,61 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
         cellColors.current[i] = want;
       }
     }
-  }, [applyRpm, redlineRpm, maxRpm]);
+  }, [redlineRpm, maxRpm]);
+
+  const paintCrescent = useCallback((frac) => {
+    if (frac === null) {
+      /* TRAVEL TO THE LIVE READING, don't cut to it.
+       
+         This used to release and call applyRpm in the same tick,
+         which jumps the crescent from wherever the sweep ended -
+         zero, all cells out - straight to the idle reading. The
+         owner, watching Track after the crescent finally swept:
+         "just like the default layout on how it was doing the
+         snapback, the current track setup is doing the same thing."
+       
+         It is the same fault the needle had in #236 and the same
+         answer: go to the value rather than letting go of it. The
+         needle could use a CSS transition because it rotates; 80
+         discrete cell fills cannot, so the fraction is stepped
+         there over the same SELF_TEST_SETTLE_MS. */
+      const from = sweptFrac.current;
+      const to = CRESCENT.cells > 0
+        ? cellsLit(lastRpm.current, maxRpm) / CRESCENT.cells
+        : 0;
+      const t0 = Date.now();
+      if (settleTimer.current) clearInterval(settleTimer.current);
+      settleTimer.current = setInterval(() => {
+        const p = Math.min((Date.now() - t0) / SELF_TEST_SETTLE_MS, 1);
+        /* Ease out, so it arrives rather than stopping dead. */
+        const eased = 1 - Math.pow(1 - p, 3);
+        paintCells(from + (to - from) * eased);
+        if (p >= 1) {
+          clearInterval(settleTimer.current);
+          settleTimer.current = null;
+          /* Only now does the rpm signal get its cells back. */
+          sweeping.current = false;
+          paintShiftLamps(false);
+          applyRpm(lastRpm.current);
+        }
+      }, SELF_TEST_SWEEP_STEP_MS);
+      return;
+    }
+    sweeping.current = true;
+    sweptFrac.current = frac;
+    paintShiftLamps(true);
+    paintCells(frac);
+  }, [applyRpm, paintCells, paintShiftLamps, maxRpm]);
 
   /* Pulled out so the dependency is the function itself, not a
      property read off an object the linter cannot see into. It is
      stable - useCallback with no deps - so this subscribes once. */
+  /* A settle left running after unmount would write to detached
+     nodes, and a second self-test would race it. */
+  useEffect(() => () => {
+    if (settleTimer.current) clearInterval(settleTimer.current);
+  }, []);
+
   const { subscribeSweep } = selfTest;
   useEffect(() => subscribeSweep((frac) => paintCrescent(frac)),
     [subscribeSweep, paintCrescent]);

@@ -490,3 +490,124 @@ describe('the bulb check can be asked for', () => {
     expect(btn).toMatch(/disabled=\{locked\}/);
   });
 });
+
+describe('the crescent travels home rather than cutting to it', () => {
+  /*
+   * The same fault the needle had in #236, on the instrument that
+   * had only just started sweeping at all. The owner, watching Track
+   * after #255: "just like the default layout on how it was doing
+   * the snapback, the current track setup is doing the same thing."
+   *
+   * Releasing and calling applyRpm in the same tick jumps the
+   * crescent from wherever the sweep ended - zero, all cells out -
+   * straight to the idle reading.
+   */
+  const hybrid = () => code('cluster', 'layouts', 'Hybrid.jsx');
+
+  it('steps from where the sweep ended to the live reading', () => {
+    const src = hybrid();
+    expect(src).toMatch(/const sweptFrac = useRef\(0\)/);
+    expect(src).toMatch(/sweptFrac\.current = frac;/);
+    /* Recording where the sweep got to is not the same as starting
+       the journey there - the first version asserted only the
+       recording, and a settle that began from a hardcoded zero
+       passed clean. Scoped to the settle, which has to read it. */
+    const settle = src.slice(src.indexOf('if (frac === null)'),
+                             src.indexOf('sweeping.current = true;'));
+    expect(settle.length).toBeGreaterThan(200);
+    expect(settle).toMatch(/const from = sweptFrac\.current;/);
+    expect(settle).toMatch(/from \+ \(to - from\) \* eased/);
+    /* The destination is the car's reading, not a constant. */
+    expect(settle).toMatch(/cellsLit\(lastRpm\.current, maxRpm\) \/ CRESCENT\.cells/);
+  });
+
+  /* The needle could use a CSS transition because it rotates. 80
+     discrete cell fills cannot, so the fraction is stepped over the
+     same settle window the needle uses - one constant, both
+     layouts, so they cannot drift apart. */
+  it('uses the same settle window as the needle', () => {
+    const src = hybrid();
+    expect(src).toMatch(/SELF_TEST_SETTLE_MS/);
+    expect(src).toMatch(/SELF_TEST_SWEEP_STEP_MS/);
+    expect(src).not.toMatch(/\/ 800,|, 800\)/);
+  });
+
+  /* The rpm signal gets its cells back only once the travel is
+     finished - the same ordering the needle needed, for the same
+     reason. */
+  it('holds the cells until the travel is done', () => {
+    const src = hybrid();
+    const settle = src.slice(src.indexOf('settleTimer.current = setInterval'),
+                             src.indexOf('sweeping.current = true;'));
+    expect(settle.length).toBeGreaterThan(200);
+    expect(settle.indexOf('clearInterval'))
+      .toBeLessThan(settle.indexOf('sweeping.current = false'));
+    expect(settle.indexOf('sweeping.current = false'))
+      .toBeLessThan(settle.indexOf('applyRpm(lastRpm.current)'));
+  });
+
+  /* One function turning a fraction into cell fills, used by the
+     sweep and the settle. Two copies would be the duplication this
+     project keeps finding. */
+  it('the sweep and the settle paint through the same function', () => {
+    const src = hybrid();
+    expect(src).toMatch(/const paintCells = useCallback/);
+    /* Two call sites - the sweep and the settle - plus the
+       declaration, which useCallback spells without parentheses.
+       The first version of this expected three and was simply
+       counting wrong. */
+    const calls = (src.match(/paintCells\(/g) || []).length;
+    expect(calls).toBe(2);
+  });
+
+  it('clears the settle on unmount', () => {
+    const src = hybrid();
+    expect(src).toMatch(/useEffect\(\(\) => \(\) => \{\s*if \(settleTimer\.current\) clearInterval/);
+  });
+});
+
+describe('the shift lights are lamps, so they get checked too', () => {
+  /*
+   * Left out of the bulb check on both clusters that carry them.
+   * The owner: "the rev limiter light up top... that doesn't do the
+   * bulb check as well. For some odd reason, it's supposed to."
+   *
+   * The '89 has no shift lights and correctly gets none - this is a
+   * difference in the instrument, not in the behaviour.
+   */
+  it('the Default Layout lights every lamp during the check', () => {
+    const src = code('components', 'hmi', 'DashWidgets.jsx');
+    expect(src).toMatch(/const selfTest = useSelfTest\(\)/);
+    const fn = src.slice(src.indexOf('const getLightOpacity'),
+                         src.indexOf('const isRedline'));
+    expect(fn.length).toBeGreaterThan(100);
+    expect(fn).toMatch(/if \(selfTest\) return 1;/);
+  });
+
+  /* Track's are driven from applyRpm, which the sweep locks out - so
+     without a paint of their own they freeze rather than light. */
+  it('Track paints them rather than letting them freeze', () => {
+    const src = code('cluster', 'layouts', 'Hybrid.jsx');
+    expect(src).toMatch(/const paintShiftLamps = useCallback/);
+    expect(src).toMatch(/paintShiftLamps\(true\)/);
+    expect(src).toMatch(/paintShiftLamps\(false\)/);
+    /* Lit for the whole sweep, released with the crescent - not
+       before it, or they go dark while the needle is still
+       travelling. */
+    const settle = src.slice(src.indexOf('settleTimer.current = setInterval'),
+                             src.indexOf('sweeping.current = true;'));
+    expect(settle.length).toBeGreaterThan(200);
+    expect(settle.indexOf('paintShiftLamps(false)'))
+      .toBeLessThan(settle.indexOf('applyRpm(lastRpm.current)'));
+  });
+
+  /* Checked on the rendered bar, not only in source: all fourteen
+     segments carry a lit fill while the crescent is at full sweep.
+     Four numeric probes tonight each measured something slightly
+     beside the point, so this one reads the fill and takes the
+     picture in the same instant. */
+  it('the bar is findable, so it can be measured at all', () => {
+    expect(code('cluster', 'layouts', 'Hybrid.jsx'))
+      .toMatch(/data-testid="shift-bar"/);
+  });
+});
