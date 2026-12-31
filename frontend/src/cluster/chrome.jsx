@@ -739,10 +739,26 @@ export const EdgeGauges = ({
      is both what a bar can do and what the real thing does at
      key-on. null the rest of the time, which leaves the real
      readings alone. */
-  const sweep = useSelfTestSweep();
+  /* The sweep is driven onto the marks directly, not through state.
+   
+     #245 drove it with setSweepFrac at 20 steps a second, arguing
+     that the standing no-setState-in-an-animation rule was written
+     for a gauge pod redrawn 120 times a second and that "a dozen
+     short <line>s is a different shape". That counted the elements
+     that CHANGE. React re-renders the component, and this one is
+     370 SVG elements - so the sweep asked for roughly 7,400 element
+     reconciliations a second, during the busiest moment of the Pi's
+     boot. It measured fine in a warm x86 container and the owner saw
+     no animation at all on the real panel.
+   
+     So the marks carry refs and the sweep writes their stroke, the
+     same way the needles are driven. No re-render, and the cost is
+     28 attribute writes a step instead of a tree. */
+  const sweepNodes = useRef({ left: [], right: [] });
+  useSelfTestSweep(sweepNodes);
 
   const render = (which, realFrac) => {
-    const frac = sweep === null ? realFrac : sweep;
+    const frac = realFrac;
     const marks = edgeGaugeMarks(which);
     const isTemp = which === 'left';
     /* Both ends of the scale now alarm on the same thresholds the
@@ -750,13 +766,9 @@ export const EdgeGauges = ({
      * frac > 0.86, which is 108.8 C on this scale, while the overheat
      * telltale came up at 110 C - the gauge and the lamp disagreeing
      * about the same fact by a degree and change. */
-    /* The danger marks light through the whole sweep, for the same
-       reason the lamps do: a bulb check claims the mark can light,
-       not that anything is wrong. Off the sweep they go back to
-       reading the car. */
-    const alarm = sweep !== null || (isTemp
+    const alarm = isTemp
       ? coolantMarkerState(coolantC, coolantAvailable) === 'hot'
-      : fuelMarkerState(frac, fuelAvailable) === 'low');
+      : fuelMarkerState(frac, fuelAvailable) === 'low';
     const g = EDGE_GAUGES[which];
     const known = Number.isFinite(frac);
     const markerColor = isTemp
@@ -767,10 +779,13 @@ export const EdgeGauges = ({
         {marks.map((m, i) => {
           let col;
           if (m.danger) col = alarm ? COLORS.redHot : '#5a1a20';
-          else if (sweep === null && !known) col = '#1e1e26';
+          else if (!known) col = '#1e1e26';
           else col = m.fillAt <= frac + 1e-9 ? COLORS.white : '#1e1e26';
           return (
             <line key={i} x1={m.x1} y1={m.y1} x2={m.x2} y2={m.y2}
+              ref={(el) => { if (el) sweepNodes.current[which][i] = el; }}
+              data-fill-at={m.fillAt} data-danger={m.danger ? '1' : '0'}
+              data-rest={col}
               stroke={col} strokeWidth="6.5" strokeLinecap="round" />
           );
         })}

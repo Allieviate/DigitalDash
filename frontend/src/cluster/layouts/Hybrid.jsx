@@ -557,7 +557,7 @@ const Hybrid = ({ mode = '+R', clock = '', onOpenSettings }) => {
 
   return (
    <SelfTestContext.Provider value={selfTest.active}>
-    <SelfTestSweepContext.Provider value={selfTest.active ? selfTest.sweepFrac : null}>
+    <SelfTestSweepContext.Provider value={selfTest.subscribeSweep}>
     <svg
       viewBox="0 0 1920 720"
       width="100%"

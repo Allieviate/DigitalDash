@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 /* gaugeAngle, not Retro89Cluster's needleAngleFor.
  *
  * They compute the same thing, and the import was the cheaper-looking
@@ -52,9 +52,18 @@ import { SELF_TEST_SWEEP_MS, SELF_TEST_HOLD_MS, SELF_TEST_SETTLE_MS,
 export const useStartupSelfTest = () => {
   const [active, setActive] = useState(true);
   /* The same out-and-back journey the needles make, as a fraction,
-     for clusters whose gauges are segmented bars. null once the
-     sweep is over, which puts the real readings back. */
-  const [sweepFrac, setSweepFrac] = useState(0);
+     for clusters whose gauges are segmented bars.
+   
+     Pushed to subscribers rather than held in state. #245 held it in
+     state and stepped it 20 times a second, which re-rendered the
+     whole cluster - 370 SVG elements on Track - at every step. The
+     subscribe function is stable, so the provider renders once. */
+  const sweepSubs = useRef(new Set());
+  const subscribe = useCallback((fn) => {
+    sweepSubs.current.add(fn);
+    return () => sweepSubs.current.delete(fn);
+  }, []);
+  const pushSweep = (frac) => { for (const fn of sweepSubs.current) fn(frac); };
   const tachNeedle = useRef(null);
   const speedoNeedle = useRef(null);
 
@@ -96,7 +105,7 @@ export const useStartupSelfTest = () => {
     const stepper = setInterval(() => {
       const progress = Math.min((Date.now() - stepStart) / SELF_TEST_SWEEP_MS, 1);
       const leg = progress < 0.5 ? progress * 2 : 1 - (progress - 0.5) * 2;
-      setSweepFrac(1 - Math.pow(1 - leg, 3));
+      pushSweep(1 - Math.pow(1 - leg, 3));
       if (progress >= 1) clearInterval(stepper);
     }, SELF_TEST_SWEEP_STEP_MS);
 
@@ -124,7 +133,7 @@ export const useStartupSelfTest = () => {
         if (Number.isFinite(live)) n.style.transform = `rotate(${live}deg)`;
       });
       setActive(false);
-      setSweepFrac(null);
+      pushSweep(null);
 
       /* Once it has arrived, ordinary updates take their own timing
          back. Leaving the long transition in place would make every
@@ -150,5 +159,5 @@ export const useStartupSelfTest = () => {
     };
   }, []);
 
-  return { active, sweepFrac, tachNeedle, speedoNeedle };
+  return { active, subscribeSweep: subscribe, tachNeedle, speedoNeedle };
 };
