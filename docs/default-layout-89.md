@@ -522,3 +522,60 @@ the three numbers are consistent rather than three guesses.
 He expected this to be the hard one: "there are arcs too, so really
 don't know how we're gonna go about that." Two radial measurements
 settled it.
+
+### The pivot, and one number that described two gauges
+
+A fourth measurement arrived after the three above: **15/16 in**,
+given as "how far apart they are from each other".
+
+Read as the spacing between the two **hubs**, it puts the pivots
+just under half an inch either side of centre, with the needles
+sweeping outward. That version was built and rendered. A reference
+photograph of the same cluster then showed the pivots out on the
+**rim**, needles sweeping inward, which is what the file had before.
+
+Read as the gap between the two **arcs** at their closest, it fits
+the photograph exactly and derives the one number nobody had
+measured. Each arc's nearest point to centre lies `LEN` from its own
+hub, so that gap is `2 * (PIV - LEN)`:
+
+    PIV = LEN + (15/16)/2 = 1 + 0.469 = 1.469 in
+
+That is within 2% of the `R_FT * 0.80` that had sat in the file as
+a guess. The guess was nearly right. It is now a consequence of the
+tape instead of a coincidence, and it moves if either measurement
+is revised.
+
+**The lesson is not that the measurement was wrong - it was exactly
+right.** The same number supported two completely different gauges,
+and nothing in the number said which. Only asking *which pair of
+points the tape spanned* told them apart. The next measurement will
+be ambiguous in the same way, so the question to ask with any
+distance is what it was measured between, not how long it was.
+
+### Two things that still do not reconcile
+
+Recorded rather than resolved, because splitting the difference
+between two honest readings produces a number neither of them
+supports.
+
+**The slot's base.** Measured at 2 in, from a tape running 1 to 3.
+But the slot's sides were also measured at a quarter inch inside
+the E and the C, and those letters are 144px apart on the panel -
+so a quarter inch inboard of each leaves room for about 1 in, not
+2. The reference photograph reads about 1 in as well. The build
+uses the 2 in as measured and the base currently overhangs both
+letters.
+
+**The arc ends.** The build puts them 1.38 in apart; the photograph
+reads about 1.47. That one is within the photograph's own error -
+it is shot slightly off-axis and the foreshortening runs the right
+way - so it is noted, not chased.
+
+### Not yet built
+
+The tick marks. Described as three on the fuel arc (one red at the
+bottom, two white) and four on the coolant, running **radially**
+back toward the hub rather than along the arc, with the red one
+standing slightly off the arc - under 1/16 in - rather than
+touching it. The white ones are integrated into the arc itself.
