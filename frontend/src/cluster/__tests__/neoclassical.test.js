@@ -256,12 +256,52 @@ describe('the dials are the real cluster, measured', () => {
      out. The same 2 inches on the 1.875in tach would hang over its
      edge, so the measurement is the speedometer's and the others
      take the ratio. */
-  it('needles reach but never overhang their dial', () => {
+  /* "The tip of the needle touches the tick." So the length is the
+     dial's own tick geometry, not a fraction of the radius. The old
+     NEEDLE_REACH = 0.94 landed at 305.5 against this rule's 305 -
+     right by coincidence at this radius, and a coincidence that
+     would not survive either number changing. */
+  it('needles run to the ticks, on every dial', () => {
     const s = src();
-    expect(s).toMatch(/NEEDLE_REACH = 0\.94/);
-    expect(s).toMatch(/len=\{R_MAIN \* NEEDLE_REACH\}/);
-    expect(s).toMatch(/len=\{R_SIDE \* NEEDLE_REACH\}/);
-    expect(s).not.toMatch(/len=\{R_(MAIN|SIDE) - \d+\}/);
+    expect(s).toMatch(/needleLen = \(r\) => r - TICK_INNER/);
+    expect(s).toMatch(/len=\{needleLen\(R_MAIN\)\}/);
+    expect(s).toMatch(/len=\{needleLen\(R_SIDE\)\}/);
+    expect(s).not.toMatch(/NEEDLE_REACH/);
+    /* TICK_INNER has to be the inset the Dial actually draws its
+       major ticks to, or the needle stops short of them or runs
+       past. Read it off the Dial rather than trusting the two
+       numbers to stay in step. */
+    const drawn = s.match(/r - \(major \? (\d+) :/);
+    expect(drawn).toBeTruthy();
+    const declared = s.match(/const TICK_INNER = (\d+)/);
+    expect(Number(declared[1])).toBe(Number(drawn[1]));
+  });
+
+  /* Three distinct things, from his description of the part: a boxy
+     parallel shaft, a trapezoid at the tip only, and a flat end. A
+     continuous taper gets all three wrong at once. */
+  it('is a boxy shaft with the trapezoid confined to the tip', () => {
+    const s = src();
+    expect(s).toMatch(/NEEDLE_SHOULDER_AT = 0\.9/);
+    expect(Number(s.match(/NEEDLE_SHOULDER_AT = ([\d.]+)/)[1])).toBeGreaterThanOrEqual(0.85);
+    /* Not zero: he measured a flat, not a point. */
+    expect(Number(s.match(/NEEDLE_TIP_W = ([\d.]+)/)[1])).toBeGreaterThan(0.1);
+  });
+
+  /* "The base of the needle goes through the center and comes out
+     1/16 past the center circle" - so the tail is the hub plus a
+     sixteenth, tied to HUB_R so they cannot drift apart. */
+  it('the tail clears the hub by the measured sixteenth', () => {
+    expect(src()).toMatch(/NEEDLE_TAIL = HUB_R \+ Math\.round\(\(1 \/ 16\) \* PX_PER_IN\)/);
+  });
+
+  /* "It sits on top of it. That's why" - which is what makes the
+     tail visible at all. Drawn the other way round, the cap covers
+     it and the 1/16 means nothing. */
+  it('draws the needle over the hub, not under it', () => {
+    const needle = src().slice(src().indexOf('const Needle ='), src().indexOf('const Dial ='));
+    expect(needle.length).toBeGreaterThan(200);
+    expect(needle.indexOf('<circle')).toBeLessThan(needle.indexOf('<polygon'));
   });
 
   it('the needle is a tapered blade, not a 29px stroke', () => {
@@ -272,7 +312,7 @@ describe('the dials are the real cluster, measured', () => {
     const needle = s.slice(s.indexOf('const Needle ='), s.indexOf('const Dial ='));
     expect(needle.length).toBeGreaterThan(200);
     expect(needle).toMatch(/<polygon/);
-    expect(needle).not.toMatch(/strokeWidth=\{(w|baseW)\}/);
+    expect(needle).not.toMatch(/strokeWidth=\{(w|baseW|shaftW)\}/);
   });
 
   it('the hub is the measured half inch', () => {
