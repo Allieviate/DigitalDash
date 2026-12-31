@@ -22,6 +22,7 @@ from odometer import Odometer, is_simulated
 import system_net
 import system_about
 from bt_agent import PairingAgent
+from bt_media import BluetoothMedia
 from signals import (
     COOLANT_WARN_C,
     LAMP_TEST_FIELDS,
@@ -202,6 +203,18 @@ class MediaPlaybackIn(BaseModel):
     source: str = ""
 
 
+class MediaCommandIn(BaseModel):
+    #: One of bt_media.ACTIONS. Validated there against a fixed
+    #: table rather than used to build a method name.
+    action: str = ""
+
+
+#: AVRCP over BlueZ. Reads what the phone is playing and presses the
+#: four buttons, for the case Android Auto does not cover: music from
+#: a phone that is paired but not running an Android Auto session.
+bt_media = BluetoothMedia()
+
+
 @api_router.get("/navigation")
 async def get_navigation():
     """Turn-by-turn from Android Auto, or nothing.
@@ -279,6 +292,35 @@ async def post_media_playback(body: MediaPlaybackIn, request: Request):
     require_loopback(request)
     media.on_playback(state=body.state, source=body.source)
     return {"status": "ok"}
+
+
+@api_router.get("/media/bluetooth")
+async def get_media_bluetooth():
+    """What BlueZ says is playing.
+
+    A read, so no loopback guard - it reveals a track title, which
+    the dash is already showing on a screen in a car. The POST below
+    is a different matter.
+    """
+    if not bt_media.available():
+        return {"connected": False, "state": "none", "track": None,
+                "available": False}
+    state = bt_media.snapshot()
+    state["available"] = True
+    return state
+
+
+@api_router.post("/media/command")
+async def post_media_command(body: MediaCommandIn, request: Request):
+    """Press play, pause, next or previous.
+
+    Loopback only, like every other POST that makes the car do
+    something. A page on the network being able to skip the driver's
+    music is a small thing; a page on the network being able to do it
+    is not.
+    """
+    require_loopback(request)
+    return bt_media.command(body.action)
 
 
 @api_router.post("/navigation/clear")
