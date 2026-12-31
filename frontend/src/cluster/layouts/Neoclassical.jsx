@@ -5,6 +5,7 @@ import { useShiftPoints } from '../useShiftPoints';
 import { speedoScale } from '../speedoScale';
 import { useUnit } from '../../lib/useUnit';
 import { gaugePolar, gaugeArcPath } from '../analogGauge';
+import { IsoSymbol } from '../chrome';
 import { SelfTestContext } from '../selfTest';
 import { useStartupSelfTest } from '../useStartupSelfTest';
 
@@ -144,6 +145,23 @@ export const TRIP_Y = 96;
 export const KPH_LABEL_Y = 360 + TRIP_Y + 38 + 22;   // CY + trip + box height + gap
 export const MPH_LABEL_Y = 360 + 325 - 56;           // CY + R_MAIN - 56, as Dial draws it
 
+/* The fuel and temperature needles.
+ 
+   They were left on the Needle component's old defaults - a 2.1px
+   shaft on a 4px hub - while the main dials got the measured ones,
+   so they read as hairlines on pinheads beside them: "their bevels
+   are very small."
+ 
+   Scaled to their own dial rather than given the mains' numbers.
+   These needles are 0.72 of a 287px radius against the speedo's 305,
+   so about two thirds the length, and a needle's parts scale with
+   the needle. No measurement for them yet - he has offered to take
+   the fuel gauge's spacing - so this is proportion, and it is
+   labelled as such. */
+const FT_SHAFT_W = Math.round(NEEDLE_BASE_W * 0.68 * 10) / 10;
+const FT_HUB = Math.round(HUB_R * 0.62);
+const FT_TAIL = Math.round(FT_HUB * 1.25);
+
 /* Both readout boxes, 1.25 x 0.25 in. */
 const BOX_W = Math.round(1.25 * PX_PER_IN);   // 191
 const BOX_H = Math.round(0.25 * PX_PER_IN);   // 38
@@ -259,9 +277,17 @@ const Needle = ({ cx, cy, len, angle, shaftW = NEEDLE_BASE_W, tail = NEEDLE_TAIL
         stroke="#7d7468" strokeWidth={Math.max(1, shaftW * 0.15)}
         strokeLinecap="butt" opacity="0.75"
         transform={`translate(${-ux * shaftW * 0.2} ${-uy * shaftW * 0.2})`} />
-      {/* A small cap over the pivot, so the needle reads as turning
-          on something rather than crossing it. */}
-      <circle cx={cx} cy={cy} r={hub * 0.3} fill="#2e2a26" />
+      {/* NOTHING GOES OVER THE NEEDLE.
+       
+          There was a small cap here, drawn after the polygon, on the
+          reasoning that it made the needle read as turning on
+          something rather than crossing it. The real part is the
+          other way round and he said so plainly: "the needle sits on
+          top of the bevel, nothing sits on top of the needle."
+       
+          Which is how a real instrument is built - the needle is the
+          last thing fitted, pressed onto the spindle, so there is
+          nothing above it to cast a shadow on it. */}
     </g>
   );
 };
@@ -475,7 +501,8 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
               <path d={gaugeArcPath(fx, CY, LEN, fTo - 18, fTo)}
                 stroke="#C2342B" strokeWidth="7" fill="none"
                 data-testid="neo-fuel-danger" />
-              <Needle cx={fx} cy={CY} len={LEN - 14} w={2.1} tail={0} hub={4}
+              <Needle cx={fx} cy={CY} len={LEN - 14} shaftW={FT_SHAFT_W}
+                tail={FT_TAIL} hub={FT_HUB}
                 angle={fTo - SPAN * f} />
 
               <path d={gaugeArcPath(tx, CY, LEN, 180 - SPAN / 2, 180 + SPAN / 2)}
@@ -489,8 +516,24 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
               <path d={gaugeArcPath(tx, CY, LEN, 180 + SPAN / 2 - 18, 180 + SPAN / 2)}
                 stroke="#C2342B" strokeWidth="7" fill="none"
                 data-testid="neo-temp-danger" />
-              <Needle cx={tx} cy={CY} len={LEN - 14} w={2.1} tail={0} hub={4}
+              <Needle cx={tx} cy={CY} len={LEN - 14} shaftW={FT_SHAFT_W}
+                tail={FT_TAIL} hub={FT_HUB}
                 angle={180 + SPAN / 2 - SPAN * t} />
+
+              {/* THE ISO SYMBOLS, which this gauge was missing
+                  entirely - the owner: "for the fuel and cooling
+                  gauges, for one, they don't have the ISO symbols."
+               
+                  The stock face has a pump by the fuel arc and a
+                  thermometer by the temperature one, and this is a
+                  combined gauge with no label of its own, so without
+                  them the only thing saying which half is which is
+                  the letters. On a cluster that is going to run in a
+                  car, a symbol reads faster than an E. */}
+              <IsoSymbol x={fx} y={CY + LEN * 0.42} icon="fuel"
+                color={LETTERING} size={34} testId="neo-fuel-iso" />
+              <IsoSymbol x={tx} y={CY + LEN * 0.42} icon="temp"
+                color={LETTERING} size={34} testId="neo-temp-iso" />
 
               {/* F and E on the left with the pump, H on the right,
                   as the stock face has them. */}

@@ -396,3 +396,56 @@ describe('the needle reads as a real one', () => {
     expect(needle).not.toMatch(/linearGradient|radialGradient|url\(#/);
   });
 });
+
+describe('what the owner saw on the panel, once it was legible', () => {
+  const src = () => CODE;
+
+  /* "The needle sits on top of the bevel, nothing sits on top of the
+     needle." Which is how a real instrument is built - the needle is
+     the last thing fitted, pressed onto the spindle, so nothing is
+     above it to cast a shadow on it. There was a small cap drawn
+     after the polygon. */
+  it('nothing is drawn over the needle', () => {
+    const s = src();
+    const needle = s.slice(s.indexOf('const Needle ='), s.indexOf('const Dial ='));
+    expect(needle.length).toBeGreaterThan(300);
+    const poly = needle.indexOf('<polygon');
+    expect(poly).toBeGreaterThan(-1);
+    /* Every circle belongs before the needle, not after it. */
+    const after = needle.slice(poly);
+    expect(after).not.toMatch(/<circle/);
+  });
+
+  /* "Their bevels are very small." The fuel and temperature needles
+     were left on the component's old defaults - a 2.1px shaft on a
+     4px hub - while the main dials took the measured ones. */
+  it('the fuel and temp needles are scaled to their dial', () => {
+    const s = src();
+    /* The CALL SITES, not the declarations. The first version
+       asserted the constants existed, which stayed true with both
+       needles switched back to hairlines - declared and unused is
+       exactly the shape this project keeps finding. */
+    const uses = (s.match(/shaftW=\{FT_SHAFT_W\}/g) || []).length;
+    expect(uses).toBe(2);                 // fuel and temperature
+    expect((s.match(/hub=\{FT_HUB\}/g) || []).length).toBe(2);
+    expect(s).not.toMatch(/hub=\{4\}/);
+    /* Derived from the measured numbers rather than typed again, so
+       a change to the hub moves both. */
+    expect(s).toMatch(/FT_HUB = Math\.round\(HUB_R \* /);
+    expect(s).toMatch(/FT_SHAFT_W = Math\.round\(NEEDLE_BASE_W \* /);
+  });
+
+  /* "For the fuel and cooling gauges, for one, they don't have the
+     ISO symbols." It is a combined gauge with no label of its own,
+     so without them the only thing saying which half is which is a
+     letter. */
+  it('the combined gauge carries a pump and a thermometer', () => {
+    const s = src();
+    /* Matched on the element, not the attribute. "icon=" survives
+       the component being swapped for a plain <g>, which is how the
+       first version of this passed against a version that drew
+       nothing at all. */
+    expect(s).toMatch(/<IsoSymbol x=\{fx\}[\s\S]{0,120}icon="fuel"/);
+    expect(s).toMatch(/<IsoSymbol x=\{tx\}[\s\S]{0,120}icon="temp"/);
+  });
+});
