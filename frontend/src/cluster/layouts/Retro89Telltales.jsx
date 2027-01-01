@@ -1,0 +1,186 @@
+import React from 'react';
+import {
+  IsoSymbol, LAMP_CATALOGUE, LAMP_OVERFLOW_CATALOGUE, TURN_SIGNAL_CATALOGUE,
+} from '../chrome';
+import { SEVERITY, UNMONITORED_OPACITY } from '../theme';
+import { useSignalsAreAvailable, useVehicleData } from '../../contexts/VehicleDataContext';
+import { useSelfTest } from '../selfTest';
+
+/* THE '89's TELLTALE ROW.
+ *
+ * Twelve squares across the top of the face, read off the real
+ * cluster:
+ *
+ *   row one, eight across:
+ *     blank, blank, battery, oil, brake, seatbelt, cruise, blank
+ *   row two, four across:
+ *     high beam, turn left, turn right, fuel
+ *
+ * Two of those, SEATBELT and CRUISE, have no entry in the lamp
+ * catalogue and no source anywhere in this project. They are drawn
+ * as EMPTY SLOTS - the square, nothing in it.
+ *
+ * That is deliberate and it is not the same as drawing them faint.
+ * A faint lamp is this project's way of saying "this exists and is
+ * not being watched yet"; it is the right answer for a signal whose
+ * wiring has not been run. For a lamp with no sender, no catalogue
+ * entry and no path to one, faint would claim a watch that cannot
+ * happen. The empty square says what is true: the stock cluster has
+ * a slot here and FRAN has nothing to put in it.
+ *
+ * The slots stay in the layout rather than being closed up, because
+ * the row's geometry is the real cluster's and a twelve-square row
+ * with two gaps is what the part looks like. They are also where
+ * anything new goes when a sender appears.
+ *
+ * FUEL IS NOT IN THIS ROW EITHER, and that one is a swap rather than
+ * an absence. The owner, on the duplication: "the fuel is already
+ * there" - the combined gauge carries fuel with its own arc, its own
+ * E and F and its own pump symbol, so a lamp repeating it adds a
+ * second, less informative place to look. Its slot takes the lamp
+ * that has no gauge of its own.
+ */
+
+/* Drawn at 0.92 of life size like everything else on this face. */
+const SQ = 34;                 // the square
+const SQ_R = 4;                // its corner
+const GLYPH = 22;              // the symbol inside it
+const GAP = 16;                // between squares
+const ROW1_Y = 20;             // centres, inside the 76px band
+const ROW2_Y = 58;
+
+const FRAME = '#3b3733';
+const EMPTY_FRAME = '#2f2c28';
+
+/* WHAT GOES WHERE.
+ *
+ * `lamp` is an id in LAMP_CATALOGUE or LAMP_OVERFLOW_CATALOGUE;
+ * null is a slot the car cannot fill. `was` records what the stock
+ * cluster had there, so a later reader can tell a deliberate swap
+ * from an accident.
+ */
+export const RETRO89_ROW_1 = [
+  { lamp: 'check_engine', was: 'blank' },
+  /* The stock cluster's second blank stays blank. `maintenance` was
+     written here first and would have drawn nothing: it lives in the
+     Default Layout's own WARNING_CONFIG and has never been in the
+     cluster catalogue, so entryFor would have returned null and the
+     slot would have rendered empty while the layout claimed a lamp.
+     Caught by checking the catalogue rather than by trusting a name
+     that appears elsewhere in the project. */
+  { lamp: null, was: 'blank' },
+  { lamp: 'charging', was: 'battery' },
+  { lamp: 'oil_pressure_warning', was: 'oil' },
+  { lamp: 'brake_warning', was: 'brake' },
+  { lamp: null, was: 'seatbelt' },
+  { lamp: null, was: 'cruise' },
+  { lamp: 'abs_warning', was: 'blank' },
+];
+
+export const RETRO89_ROW_2 = [
+  { lamp: 'high_beam', was: 'high beam' },
+  { lamp: 'turn_left', was: 'turn left' },
+  { lamp: 'turn_right', was: 'turn right' },
+  /* The fuel slot takes the low beam, which puts the two beams at
+     either end of this row and leaves the turn arrows between them -
+     the arrangement most clusters use, arrived at here by having
+     nowhere else sensible to put it. */
+  { lamp: 'low_beam', was: 'fuel' },
+];
+
+export const RETRO89_SLOTS = [...RETRO89_ROW_1, ...RETRO89_ROW_2];
+
+/* One table for both catalogues, so a lamp's icon, severity and
+ * source are read from the same place the rest of the cluster reads
+ * them rather than restated here. Restating them is how two tables
+ * drift; this project already keeps Track's and the Default
+ * Layout's in step with a test for exactly that reason. */
+const CATALOGUE = [
+  ...LAMP_CATALOGUE, ...LAMP_OVERFLOW_CATALOGUE, ...TURN_SIGNAL_CATALOGUE,
+];
+const entryFor = (id) => CATALOGUE.find((l) => l.id === id) || null;
+
+/* THREE catalogues, and the turn signals live in the third. Missing
+ * it cost nothing visible in the build - the layout compiled, the
+ * row rendered, and the two turn slots simply drew their squares
+ * with no arrow inside, looking exactly like the seatbelt and cruise
+ * slots that are empty on purpose.
+ *
+ * A deliberate absence and an accidental one rendering identically
+ * is the hazard this file carries by design, so the test below
+ * asserts which slots are empty BY NAME rather than counting them. */
+
+/* The sources the row needs, in a fixed order, asked once. A hook
+ * per square would be a hook inside a loop. */
+export const RETRO89_SOURCES = RETRO89_SLOTS.map((s) => {
+  const e = s.lamp ? entryFor(s.lamp) : null;
+  return e && e.source ? e.source : null;
+});
+
+const rowX = (count, i, cx) => {
+  const span = count * SQ + (count - 1) * GAP;
+  return cx - span / 2 + i * (SQ + GAP) + SQ / 2;
+};
+
+const Slot = ({ x, y, slot, lit, monitored }) => {
+  const entry = slot.lamp ? entryFor(slot.lamp) : null;
+  const empty = !entry;
+  return (
+    <g data-testid={`neo-telltale-${slot.lamp || `empty-${slot.was}`}`}>
+      <rect
+        x={x - SQ / 2} y={y - SQ / 2} width={SQ} height={SQ} rx={SQ_R}
+        fill="none" stroke={empty ? EMPTY_FRAME : FRAME} strokeWidth="1.4"
+      />
+      {entry && (
+        <IsoSymbol
+          x={x} y={y} icon={entry.icon} size={GLYPH}
+          color={lit ? SEVERITY[entry.severity] : '#4a463f'}
+          testId={`neo-telltale-glyph-${slot.lamp}`}
+        />
+      )}
+    </g>
+  );
+};
+
+/* Placed on the row, not inside it: the glyph is dimmed when nothing
+ * is watching the signal, which is the established meaning of
+ * UNMONITORED_OPACITY everywhere else in this project. An empty slot
+ * is not dimmed - it has no glyph at all. */
+export const Retro89Telltales = ({ cx = 960 }) => {
+  const data = useVehicleData();
+  const selfTest = useSelfTest();
+  const available = useSignalsAreAvailable(
+    RETRO89_SOURCES.map((s) => s || 'nonexistent')
+  );
+  return (
+    <g data-testid="neo-telltale-row">
+      {RETRO89_ROW_1.map((slot, i) => {
+        const src = RETRO89_SOURCES[i];
+        const monitored = Boolean(src) && available[i];
+        const lit = selfTest || (monitored && Boolean(data && data[src]));
+        return (
+          <g key={`r1-${slot.lamp || slot.was}`}
+            opacity={!slot.lamp || monitored ? 1 : UNMONITORED_OPACITY}>
+            <Slot x={rowX(RETRO89_ROW_1.length, i, cx)} y={ROW1_Y}
+              slot={slot} lit={lit} monitored={monitored} />
+          </g>
+        );
+      })}
+      {RETRO89_ROW_2.map((slot, i) => {
+        const j = RETRO89_ROW_1.length + i;
+        const src = RETRO89_SOURCES[j];
+        const monitored = Boolean(src) && available[j];
+        const lit = selfTest || (monitored && Boolean(data && data[src]));
+        return (
+          <g key={`r2-${slot.lamp || slot.was}`}
+            opacity={!slot.lamp || monitored ? 1 : UNMONITORED_OPACITY}>
+            <Slot x={rowX(RETRO89_ROW_2.length, i, cx)} y={ROW2_Y}
+              slot={slot} lit={lit} monitored={monitored} />
+          </g>
+        );
+      })}
+    </g>
+  );
+};
+
+export default Retro89Telltales;

@@ -1,4 +1,5 @@
 import React from 'react';
+import { Retro89Telltales } from './Retro89Telltales';
 import { useVehicleData } from '../../contexts/VehicleDataContext';
 import { useSettingsSelector } from '../../contexts/SettingsContext';
 import { useShiftPoints } from '../useShiftPoints';
@@ -504,6 +505,12 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
     <svg viewBox="0 0 1920 720" width="100%" height="100%"
       style={{ display: 'block', background: '#141210' }}
       data-testid="cluster-neoclassical">
+
+      {/* The telltale row, in the band the dials were shrunk to make.
+          0.954 was chosen as the smallest shrink that would leave
+          room for this, so the band existing and staying empty was
+          the one outstanding debt on this face. */}
+      <Retro89Telltales cx={CX_SPEEDO} />
 
       {/* Tachometer, left. Counts to whatever the engine is set to,
           with the band starting at the configured redline - the
