@@ -47,6 +47,31 @@ const NEEDLE = '#F5EFE3';     // picked from five candidates; pure white read "t
 const NUMERAL = '#f2f0ec';
 const MPH_SCALE = '#f2f0ec';
 const KPH_SCALE = '#E8A33D';  // the inner km/h ring, amber on the stock face
+/* The 55 is its own colour on the real face - a brighter yellow than
+   the ring it sits on, because it is not part of that scale. It is
+   the old federal speed limit, which Honda marked so it could be
+   found without reading the numerals around it. */
+const SPEED_55 = '#FFCC33';
+
+/* SIXTEEN numerals on the speedometer, not eight.
+ 
+   The owner, reading his own cluster: "this speedometer, unlike the
+   other ones, goes in increments of 10 ... 10, smaller tick
+   representing 15, then 20, smaller tick, 30".
+ 
+   speedoScale caps a dial at nine intervals, and that cap is RIGHT
+   for the pod it was written for - the Default Layout draws its
+   numerals in 56px and they collide past nine. This dial is 620px
+   across and the real part numbers it every 10, so the cap is the
+   other layout's constraint leaking into this one.
+ 
+   Passing the ceiling in, rather than hardcoding step 10 here, keeps
+   the snapping that stops a km/h dial counting 0, 18.6, 37.1. At this
+   ceiling km/h lands on 20s to a top of 260 - 2.5 over the true
+   257.5, where the nine-interval dial overshot by 12.5. The finer
+   ceiling made the metric dial more accurate, not less. */
+const NEO_DIAL_INTERVALS = 16;
+
 const TACH_BAND = '#E06A2B';  // orange, not red - the stock tach band is orange
 const TICK = '#d8d4cd';
 const LETTERING = '#b8b2a8';
@@ -183,6 +208,14 @@ const TICK_LEN_MINOR = px(0.11);
 const NUMERAL_SIZE = px(0.23 / 0.7);
 const TICK_INNER = TICK_OUTER + TICK_LEN_MAJOR;
 const NUMERAL_INSET = TICK_INNER + TICK_LEN_MAJOR;
+/* Exported so the tests read THIS number rather than recomputing it.
+   A test that recomputes a formula in its own local variables passes
+   against code the formula no longer matches - it happened tonight to
+   the telltale clearance check, which passed against a row pushed
+   90px into the dials, and again to the first version of the numeral
+   fit below. */
+export const MARKER_55 = Math.round(NUMERAL_SIZE * 0.6);
+
 const needleLen = (r) => r - TICK_INNER;
 export const HUB_R = px(0.5 / 2);
 
@@ -425,9 +458,32 @@ const Needle = ({ cx, cy, len, angle, shaftW = NEEDLE_BASE_W, tail = NEEDLE_TAIL
 };
 
 /* A dial face: ticks, numerals and an optional coloured band. */
+/* How big a numeral can be on a dial with `count` gaps in it.
+ 
+   The 0.23in cap height was measured off the TACHOMETER, scaled
+   against its known 3 3/4in face. Applying it to the speedometer put
+   48px numerals in 60px of arc, and 70-80-90 ran together at the
+   crown.
+ 
+   That is not a drawing error to nudge: the real part cannot have
+   equal numerals on both dials either. The speedo sweeps the same
+   240 degrees as the tach and fits SIXTEEN numerals in it where the
+   tach fits eight, so each one gets half the room. Its numerals are
+   necessarily smaller, and the honest size is the one its own
+   geometry allows rather than the one measured off its neighbour.
+ 
+   Three digits is the widest numeral any of these dials carries, and
+   0.56em is about the digit advance in this family. The 0.85 keeps a
+   gap rather than letting 130 and 140 touch at their corners. */
+export const numeralSizeFor = (r, count, measured) => {
+  const slot = (r - NUMERAL_INSET) * ((SWEEP_END - SWEEP_START) * Math.PI / 180) / count;
+  return Math.min(measured, Math.floor((slot * 0.85) / (0.56 * 3)));
+};
+
 const Dial = ({ cx, cy, r, max, step, label, sub, band = null, testId }) => {
   const ticks = [];
   const count = Math.round(max / step);
+  const numSize = numeralSizeFor(r, count, NUMERAL_SIZE);
   for (let i = 0; i <= count; i++) {
     const a = angleFor(i * step, max);
     const major = true;
@@ -439,8 +495,8 @@ const Dial = ({ cx, cy, r, max, step, label, sub, band = null, testId }) => {
     );
     const n = polar(cx, cy, r - NUMERAL_INSET, a);
     ticks.push(
-      <text key={`n${i}`} x={n.x} y={n.y + NUMERAL_SIZE * 0.35} fill={NUMERAL}
-        fontSize={NUMERAL_SIZE} fontWeight="500" textAnchor="middle"
+      <text key={`n${i}`} x={n.x} y={n.y + numSize * 0.35} fill={NUMERAL}
+        fontSize={numSize} fontWeight="500" textAnchor="middle"
         fontFamily="Helvetica, Arial, sans-serif">{i * step}</text>,
     );
     /* Minor ticks between the majors, which the stock face has. */
@@ -488,6 +544,7 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
   const tach = useShiftPoints();
   const speedo = speedoScale(
     useSettingsSelector((st) => st.speedo_max), useUnit('speed'),
+    NEO_DIAL_INTERVALS,
   );
   const gearCount = useSettingsSelector((st) => st.forward_gears) || 5;
   const selfTest = useStartupSelfTest();
@@ -524,6 +581,21 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
      it reads as wired up. */
   const DIAL_MAX = speedo.max;
   const DIAL_STEP = speedo.step;
+  /* SIXTEEN numerals, not eight.
+   
+     The owner, reading his own cluster: "this speedometer, unlike the
+     other ones, goes in increments of 10 ... 10, smaller tick
+     representing 15, then 20, smaller tick, 30".
+   
+     speedoScale caps a dial at nine intervals, and that cap is
+     correct for the pod it was written for - the Default Layout draws
+     its numerals in 56px. This dial is 620px across, and the real
+     part numbers it every 10. Passing the ceiling in rather than
+     hardcoding a step keeps the snapping logic that stops a km/h dial
+     counting 0, 18.6, 37.1: at this ceiling km/h lands on 20s to a
+     top of 260, which is 2.5 over the true 257.5 rather than the
+     12.5 the nine-interval dial overshot by. */
+
   /* The inner ring is whichever unit is NOT on the outer one, so the
      two never show the same scale twice and never lose one. */
   const innerIsKph = speedo.unit !== 'kph';
@@ -540,6 +612,10 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
    
      Half the outer numeral, half the inner one, and a gap. */
   const INNER_SIZE = Math.round(NUMERAL_SIZE * 0.42);
+  /* The 55 sits between the two scales in size, as it does on the
+     real face: "it is a bigger text than the smaller numbers" but
+     still smaller than the speed numerals it sits inside. */
+  const MARKER_55_SIZE = MARKER_55;
   const INNER_RING_R = R_MAIN - NUMERAL_INSET
     - NUMERAL_SIZE * 0.5 - INNER_SIZE * 0.5 - 10;
 
@@ -605,7 +681,8 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
            marks, so there is clear space for it there. */
         const a = angleFor(speedo.unit === 'kph' ? 88.5 : 55, DIAL_MAX);
         const p = polar(CX_SPEEDO, CY, INNER_RING_R, a);
-        return <text x={p.x} y={p.y + 6} fill={KPH_SCALE} fontSize={INNER_SIZE + 2}
+        return <text x={p.x} y={p.y + MARKER_55_SIZE * 0.35} fill={SPEED_55}
+          fontSize={MARKER_55_SIZE}
           fontWeight="700" textAnchor="middle"
           fontFamily="Helvetica, Arial, sans-serif"
           data-testid="neo-speedo-55">55</text>;

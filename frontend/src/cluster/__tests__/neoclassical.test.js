@@ -8,6 +8,7 @@
  */
 import fs from 'fs';
 import path from 'path';
+import { speedoScale } from '../speedoScale';
 import { CLUSTERS } from '../registry';
 /* The measured constants, IMPORTED rather than scraped out of the
    source with a regex. Three times in this project a source-regex
@@ -196,7 +197,7 @@ describe('the speedometer labels do not collide', () => {
   /* On the inner ring with the km/h numerals, in their amber, which
      is where the real one is and the only place it fits: 55 mph is
      88.5 km/h, between the 80 and 100 marks. */
-  it('puts the 55 on the inner ring, in the km/h amber', () => {
+  it('puts the 55 on the inner ring, in its own brighter yellow', () => {
     const src = live();
     /* MPH_MAX is gone - the dial follows the stored setting now, so
        the 55's angle is taken against DIAL_MAX like everything else
@@ -206,12 +207,17 @@ describe('the speedometer labels do not collide', () => {
     expect(at).toBeGreaterThan(-1);
     const block = src.slice(at, at + 320);
     /* The same radius the inner numerals use, so moving the ring
-       moves the 55 with it. */
+       moves the 55 with it. It is NOT in the ring's colour any more:
+       the owner says it is a brighter yellow on the real face,
+       because it is not part of that scale - it is the old federal
+       limit, marked to be found without reading the numerals. */
     expect(block).toContain('INNER_RING_R');
+    expect(block).toContain('SPEED_55');
+    expect(block).not.toContain('KPH_SCALE');
     /* 88.5 km/h IS 55 mph - the marker follows the unit rather than
        printing an mph number on a km/h ring. */
     expect(src).toContain("speedo.unit === 'kph' ? 88.5 : 55");
-    expect(block).toMatch(/KPH_SCALE/);
+    expect(block).toMatch(/SPEED_55/);
   });
 
   /* mph and km/h far enough apart that neither sits on the other.
@@ -1061,7 +1067,12 @@ describe("the scale is drawn at the size the part is", () => {
        half its size and thin with it. Stated as the measurement it
        comes from rather than as the pixel figure it works out to. */
     expect(src()).toMatch(/const NUMERAL_SIZE = px\(0\.23 \/ 0\.7\);/);
-    expect(src()).toMatch(/fontSize=\{NUMERAL_SIZE\}/);
+    /* NUMERAL_SIZE is now the CEILING a dial may use, not the size
+       every dial uses: the measurement came off the tachometer and
+       the speedometer cannot fit it. See "sizes each dial its own
+       numerals" below. */
+    expect(src()).toMatch(/numeralSizeFor\(r, count, NUMERAL_SIZE\)/);
+    expect(src()).toMatch(/fontSize=\{numSize\}/);
     expect(src()).not.toMatch(/fontSize="\d+" fontWeight="500"/);
     expect(px(0.23 / 0.7)).toBeGreaterThan(40);
   });
@@ -1076,5 +1087,103 @@ describe("the scale is drawn at the size the part is", () => {
       expect(r - TICK_OUTER).toBeLessThan(r - px(3 / 16));   // inside the ring
       expect(r - NUMERAL_INSET - px(0.23 / 0.7) / 2).toBeGreaterThan(r * 0.45);
     }
+  });
+});
+
+describe("the speedometer counts in tens", () => {
+  const src = () => CODE;
+  const PPI = 153.08;
+  const px = (i) => Math.round(i * PPI * DIAL_SCALE);
+
+  it('asks the scale for sixteen intervals, rather than hardcoding a step', () => {
+    /* The owner: "this speedometer, unlike the other ones, goes in
+       increments of 10 ... 10, smaller tick representing 15, then
+       20, smaller tick, 30".
+     
+       Hardcoding step 10 here would have been one line shorter and
+       would have broken km/h: a metric dial counting in tens runs to
+       260 in 26 numerals. Passing the CEILING keeps the snapping. */
+    expect(src()).toMatch(/const NEO_DIAL_INTERVALS = 16;/);
+    expect(src()).toMatch(/NEO_DIAL_INTERVALS,\s*\n\s*\);/);
+    expect(src()).not.toMatch(/const DIAL_STEP = 10;/);
+  });
+
+  it('gives mph sixteen numerals and km/h thirteen', () => {
+    /* The ceiling is not a step: each unit still lands on a round
+       one. The metric dial got MORE accurate at the finer ceiling -
+       260 against a true 257.5, where nine intervals overshot to
+       270. */
+    expect(speedoScale(160, 'mph', 16)).toMatchObject({ max: 160, step: 10 });
+    expect(speedoScale(160, 'kph', 16)).toMatchObject({ max: 260, step: 20 });
+    expect(speedoScale(160, 'mph', 9)).toMatchObject({ max: 160, step: 20 });
+  });
+
+  it('leaves every other dial on the nine-interval ceiling', () => {
+    /* The cap exists because the Default Layout draws numerals in a
+       56px pod. Raising it globally would crowd those pods - the
+       whole point of passing it in is that ONE dial opts out. */
+    expect(speedoScale(160, 'mph')).toMatchObject({ step: 20 });
+  });
+
+  it('puts a minor tick halfway between each pair, so on the fives', () => {
+    /* The angle expression alone is not enough: it stays in the file
+       when the loop around it never runs. The BOUND is the thing
+       that decides whether any minor tick is drawn. */
+    expect(src()).toMatch(/angleFor\(i \* step \+ \(step \* m\) \/ 2, max\)/);
+    expect(src()).toMatch(/for \(let m = 1; m < 2; m\+\+\)/);
+    /* Anchor on CODE, which has its comments stripped precisely so
+       an assertion cannot pass by matching the prose that explains
+       the thing instead of the thing. The first version of this
+       line searched it for a comment and silently matched nothing. */
+    const at = src().indexOf('for (let m = 1; m < 2; m++)');
+    expect(at).toBeGreaterThan(-1);
+    expect(src().slice(at - 60, at)).toMatch(/if \(i < count\)/);
+  });
+
+  it('sizes each dial its own numerals, because sixteen need less room than eight', () => {
+    /* THE MEASUREMENT THAT DESCRIBED THE WRONG DIAL.
+     
+       0.23in cap height came off the TACHOMETER, scaled against its
+       known 3 3/4in face, and was then used on both. At 48px in 60px
+       of arc the speedo ran 70-80-90 together at the crown.
+     
+       The real part cannot have equal numerals either: both dials
+       sweep 240 degrees, and the speedo fits sixteen numerals where
+       the tach fits eight. Half the room means smaller numerals. The
+       fitted size is a consequence of the geometry, not a nudge. */
+    expect(src()).toMatch(/fontSize=\{numSize\}/);
+    /* IMPORT the function rather than restating its arithmetic. The
+       first version of this test recomputed the fit in local
+       variables and passed against a mutation that shrank the real
+       one - the same failure as the telltale clearance check, which
+       passed against a row 90px inside the dials. */
+    const { numeralSizeFor } = jest.requireActual('../layouts/Neoclassical.jsx');
+    const fit = (r, n) => numeralSizeFor(r, n, px(0.23 / 0.7));
+    /* The tach is under its own ceiling, so it keeps the measurement. */
+    expect(fit(R_TACH, 8)).toBe(px(0.23 / 0.7));
+    /* The speedo is not, so it gets what fits - and what fits is
+       strictly smaller, or the numerals would still collide. */
+    expect(fit(R_MAIN, 16)).toBeLessThan(px(0.23 / 0.7));
+    /* Three digits at the fitted size inside one slot, with a gap. */
+    /* These two only measure the slot for the assertion; the fit
+       itself still comes from the imported function above. */
+    const SW = (390 - 150) * Math.PI / 180;
+    const INSET = (px(3 / 16) + 4) + px(0.17) + px(0.17);
+    const slot = (R_MAIN - INSET) * SW / 16;
+    expect(fit(R_MAIN, 16) * 0.56 * 3).toBeLessThan(slot);
+  });
+
+  it('marks the 55 brighter than the ring it sits on, and between the two sizes', () => {
+    /* "it is a bigger text than the smaller numbers" - bigger than
+       the km/h ring, still smaller than the speed numerals. */
+    expect(src()).toMatch(/const SPEED_55 = '#FFCC33';/);
+    expect(src()).toMatch(/fill=\{SPEED_55\}/);
+    const NUMERAL_SIZE = px(0.23 / 0.7);
+    const INNER_SIZE = Math.round(NUMERAL_SIZE * 0.42);
+    /* The real constant, not a copy of its formula. */
+    const { MARKER_55 } = jest.requireActual('../layouts/Neoclassical.jsx');
+    expect(MARKER_55).toBeGreaterThan(INNER_SIZE);
+    expect(MARKER_55).toBeLessThan(NUMERAL_SIZE);
+    expect(src()).toMatch(/const MARKER_55_SIZE = MARKER_55;/);
   });
 });
