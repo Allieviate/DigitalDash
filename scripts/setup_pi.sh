@@ -360,9 +360,36 @@ FRANK_LIBDIR=/usr/local/lib/frank
 sudo install -d -m 0755 -o root -g root "$FRANK_LIBDIR"
 sudo install -m 0755 -o root -g root \
     "$PROJECT_DIR/scripts/can_up.sh" "$FRANK_LIBDIR/can_up.sh"
-echo "  installed can_up.sh to $FRANK_LIBDIR (reachable by root without CAP_DAC_OVERRIDE)"
 
-install_unit "$PROJECT_DIR/scripts/frank-can.service" frank-can.service
+# Belt and braces on the thing that has already failed twice.
+#
+# `set -euo pipefail` at the top of this script means a failed
+# install above aborts before reaching here, so this guard is not
+# load-bearing for that case - and the comment that first sat here
+# claimed it was, having missed the set -e by one line. Wrong
+# reasons in comments outlive the code they justify, so: the abort
+# is the real protection.
+#
+# The guard stays for the case set -e does not cover - an install
+# that reports success but leaves something that will not execute -
+# and because this unit's failure mode is the car's only CAN link
+# going down with status 126, which has happened twice. Confirming
+# the file is there and executable before pointing a root unit at it
+# costs one test.
+#
+# If it is not there, the old unit is left exactly as it is and the
+# link keeps working off the checkout copy.
+if sudo test -x "$FRANK_LIBDIR/can_up.sh"; then
+    echo "  installed can_up.sh to $FRANK_LIBDIR (root-reachable without CAP_DAC_OVERRIDE)"
+    install_unit "$PROJECT_DIR/scripts/frank-can.service" frank-can.service
+else
+    echo
+    echo "  WARNING: could not install can_up.sh to $FRANK_LIBDIR."
+    echo "  Leaving the existing frank-can unit alone rather than pointing"
+    echo "  it at a file that is not there. The CAN link keeps working."
+    echo
+fi
+
 
 # Kiosk display.
 install_unit "$PROJECT_DIR/scripts/frank-kiosk.service" frank-kiosk.service

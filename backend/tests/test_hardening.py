@@ -282,6 +282,49 @@ class TestCanScriptIsReachableByBoundedRoot:
         assert s.index('FRANK_LIBDIR=/usr/local/lib/frank') < s.index(
             'install_unit "$PROJECT_DIR/scripts/frank-can.service"')
 
+    def test_the_unit_is_only_installed_if_the_script_arrived(self):
+        """FAIL CLOSED, and this is not theoretical: setup_pi.sh does
+        NOT set -e. A failed install - sudo declined, read-only
+        filesystem, anything - would otherwise fall straight through
+        and write a unit whose ExecStart points at a file that is not
+        there. Status 126 again, reached from the other direction,
+        on the car's only CAN link.
+
+        If the script is not there, the old unit is left exactly as
+        it is and the link keeps working off the checkout copy."""
+        s = self._setup()
+        assert 'if sudo test -x "$FRANK_LIBDIR/can_up.sh"; then' in s
+        guard = s.index('if sudo test -x "$FRANK_LIBDIR/can_up.sh"; then')
+        unit = s.index('install_unit "$PROJECT_DIR/scripts/frank-can.service"')
+        assert guard < unit, 'the unit install must sit inside the guard'
+        assert unit < s.index('  WARNING: could not install can_up.sh')
+        # and exactly once - not also unconditionally somewhere else
+        assert s.count(
+            'install_unit "$PROJECT_DIR/scripts/frank-can.service"') == 1
+
+    def test_setup_aborts_on_a_failed_install(self):
+        """The REAL protection, and the thing I got wrong first.
+
+        I wrote the guard above believing setup_pi.sh had no set -e,
+        having checked the first twenty lines when it is on line 21.
+        It does: `set -euo pipefail`. A failed install therefore
+        aborts the script before any unit is written, which is
+        stronger than the guard.
+
+        Asserting it here means the guard's justification can never
+        drift from the truth again - if someone removes set -e, this
+        fails and they find out the guard just became load-bearing."""
+        s = self._setup()
+        assert 'set -euo pipefail' in s
+        assert s.index('set -euo pipefail') < s.index('FRANK_LIBDIR=')
+
+    def test_the_comment_does_not_claim_otherwise(self):
+        """A wrong reason in a comment outlives the code it
+        justifies. The first version of this block asserted the
+        script had no set -e, in the file, for the next reader."""
+        s = self._setup()
+        assert 'This script does not set -e' not in s
+
     def test_still_no_hardening_on_the_unit(self):
         """The guard stays until this is confirmed on hardware. Every
         assertion in #186 read this file as text, and a unit that
