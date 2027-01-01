@@ -103,6 +103,32 @@ const IsoAbsIcon = () => (
 );
 
 /** ISO 7000 ref 2108 - airbag / restraint system */
+/** ISO 7000 ref 2410 - seatbelt. A seated figure with the belt
+ * running shoulder to opposite hip.
+ *
+ * THE BELT IS A GAP, not a band. Everything in these icons paints in
+ * currentColor, so a strap drawn over the body would merge with it
+ * and vanish. Cutting the torso into two pieces with a diagonal
+ * space between them leaves the belt reading as the lens colour
+ * showing through - which is exactly what the real lens does, the
+ * symbol being masked out of the colour rather than printed on it.
+ *
+ * Drawn bold because it renders at about 28px in the telltale row;
+ * the fine buckle detail of the full ISO mark disappears there.
+ */
+const IsoSeatbeltIcon = () => (
+  <>
+    <circle cx="72" cy="38" r="22" />
+    {/* torso above the belt */}
+    <path d="M48 74 h42 l-30 46 h-12 a6 6 0 0 1 -6 -6 v-34 a6 6 0 0 1 6 -6 z" />
+    {/* torso below the belt, and the thigh */}
+    <path d="M104 74 h10 a6 6 0 0 1 6 6 v46 h22 a10 10 0 0 1 0 20 h-94
+             a6 6 0 0 1 -6 -6 v-8 a6 6 0 0 1 6 -6 h18 z" />
+    {/* the shin, completing the seated L */}
+    <path d="M48 146 h20 v36 a10 10 0 0 1 -20 0 z" />
+  </>
+);
+
 const IsoAirbagIcon = () => (
   <>
     <g>
@@ -287,4 +313,5 @@ export const ISO_LAMP_ICONS = {
   low_beam: IsoLowBeamIcon,
   high_beam: IsoHighBeamIcon,
   service: IsoServiceIcon,
+  seatbelt: IsoSeatbeltIcon,
 };

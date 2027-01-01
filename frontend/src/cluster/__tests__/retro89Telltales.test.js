@@ -5,6 +5,7 @@ import {
 } from '../layouts/Retro89Telltales';
 import {
   LAMP_CATALOGUE, LAMP_OVERFLOW_CATALOGUE, TURN_SIGNAL_CATALOGUE,
+  LAMP_PENDING_CATALOGUE,
 } from '../chrome';
 import { TELLTALE_BAND_H, DIAL_SCALE } from '../layouts/Neoclassical';
 
@@ -14,6 +15,7 @@ const SRC = fs.readFileSync(
   path.join(__dirname, '..', 'layouts', 'Retro89Telltales.jsx'), 'utf8');
 const CATALOGUE = [
   ...LAMP_CATALOGUE, ...LAMP_OVERFLOW_CATALOGUE, ...TURN_SIGNAL_CATALOGUE,
+  ...LAMP_PENDING_CATALOGUE,
 ];
 
 describe("the '89's telltale row", () => {
@@ -45,47 +47,76 @@ describe("the '89's telltale row", () => {
       if (slot.lamp === null) continue;
       const entry = CATALOGUE.find((l) => l.id === slot.lamp);
       expect(entry).toBeDefined();
-      expect(entry.icon).toBeTruthy();
+      /* A lamp carries EITHER a pictogram or lettering. BRAKE, DOOR
+         and CRUISE CONTROL are printed words in the real lens, so
+         demanding an icon of them would force the invention of
+         symbols the car does not use. */
+      expect(Boolean(entry.icon) || Boolean(entry.text)).toBe(true);
     }
   });
 
-  it('leaves empty exactly the slots this car cannot fill, by name', () => {
-    /* BY NAME, not by count. Counting would pass if a lamp silently
-       failed to resolve and a deliberate blank were filled in the
-       same change. */
-    const empty = RETRO89_SLOTS.filter((s) => s.lamp === null).map((s) => s.was);
-    expect(empty.sort()).toEqual(['blank', 'cruise', 'seatbelt']);
+  it('has no empty slots left - every one carries a lamp', () => {
+    /* REVERSED, deliberately. Seatbelt, door and cruise were drawn
+       as empty squares on the reasoning that nothing could light
+       them. The owner's photograph of an intact cluster shows all
+       three, and the reasoning was wrong in a way worth keeping on
+       record:
+     
+       The AIRBAG lamp came off this row because a 1989 Accord never
+       had airbags - nothing could ever feed it, on any '89. But FRAN
+       has doors, it has seatbelts, and the model line had cruise.
+       Those senders simply are not run yet, which is exactly what
+       the faint unmonitored state means - "this exists and nothing
+       is watching it". An empty square said the opposite.
+     
+       "Can't ever" and "not yet" are different, and drawing them the
+       same way loses the difference. */
+    expect(RETRO89_SLOTS.every((s2) => s2.lamp !== null)).toBe(true);
+    expect(SRC).not.toMatch(/\{ lamp: null/);
   });
 
-  it('draws nothing for seatbelt and cruise, rather than drawing them faint', () => {
-    /* The honesty rule, at its sharpest. Faint means "this exists
-       and nothing is watching it yet" and is right for a signal
-       whose wiring has not been run. Seatbelt and cruise have no
-       catalogue entry, no sender and no path to one on a 1989
-       Accord - faint would claim a watch that cannot happen.
-
-       Same reasoning that took the SRS lamp off this row: a lamp
-       that cannot light is not a lamp. */
-    const seatbelt = RETRO89_SLOTS.find((s) => s.was === 'seatbelt');
-    const cruise = RETRO89_SLOTS.find((s) => s.was === 'cruise');
-    expect(seatbelt.lamp).toBeNull();
-    expect(cruise.lamp).toBeNull();
-    expect(CATALOGUE.find((l) => l.id === 'seatbelt')).toBeUndefined();
-    expect(CATALOGUE.find((l) => l.id === 'cruise')).toBeUndefined();
+  it('draws seatbelt, door and cruise faint rather than not at all', () => {
+    /* They have no source, so nothing lights them today and the row
+       dims them. That is the honest state and it resolves itself
+       the day a sender appears - no layout change needed. */
+    for (const id of ['seatbelt', 'door_ajar', 'cruise_control']) {
+      const slot = RETRO89_SLOTS.find((s2) => s2.lamp === id);
+      expect(slot).toBeDefined();
+      const entry = CATALOGUE.find((l) => l.id === id);
+      expect(entry).toBeDefined();
+      expect(entry.source).toBeNull();
+    }
+    /* And the row still dims what has no source. */
+    expect(SRC).toMatch(/UNMONITORED_OPACITY/);
   });
 
-  it('gives every drawn lamp a real source', () => {
-    /* A lamp with source null - ecu_link is the one - reports where
-       the numbers come from rather than anything about the car, and
-       has no place in a row of the car's own telltales. */
-    RETRO89_SLOTS.forEach((slot, i) => {
-      if (slot.lamp === null) {
-        expect(RETRO89_SOURCES[i]).toBeNull();
+  it('keeps the airbag lamp off this row, which is a different case', () => {
+    /* The distinction the reversal above turns on. No '89 Accord can
+       feed this one, so faint would claim a watch that can never
+       happen rather than one not yet wired. */
+    expect(RETRO89_SLOTS.some((s2) => s2.lamp === 'airbag_warning')).toBe(false);
+  });
+
+  it('keeps the ECU link off the row, source or no source', () => {
+    /* Not the same as the pending three. ecu_link reports where the
+       numbers come from rather than anything about the car, so it
+       has no place among the car's own telltales whether or not it
+       ever gains a source. */
+    expect(RETRO89_SLOTS.some((s2) => s2.lamp === 'ecu_link')).toBe(false);
+  });
+
+  it('gives every lamp the car is wired for a real source', () => {
+    /* The pending three excepted, a lamp on this row reads something
+       real. A drawn lamp with no source and no reason to be pending
+       is a lamp that can never light. */
+    const pending = ['seatbelt', 'door_ajar', 'cruise_control'];
+    RETRO89_SLOTS.forEach((slot, n) => {
+      if (pending.includes(slot.lamp)) {
+        expect(RETRO89_SOURCES[n]).toBeNull();
         return;
       }
-      expect(RETRO89_SOURCES[i]).toBeTruthy();
+      expect(RETRO89_SOURCES[n]).toBeTruthy();
     });
-    expect(RETRO89_SLOTS.some((s) => s.lamp === 'ecu_link')).toBe(false);
   });
 
   it('does not repeat what the dials already carry', () => {
@@ -252,9 +283,12 @@ describe("the '89's telltale row", () => {
        So the square carries the lamp colour and the symbol is drawn
        in near-black ALWAYS. A symbol drawn in the lamp colour over
        an unfilled box is a modern dash, and is what this replaced. */
-    expect(SRC).toMatch(/fill=\{empty \? 'none' : lens\}/);
+    expect(SRC).toMatch(/const lensFill = empty \? 'none' : lens;/);
     expect(SRC).toMatch(/color=\{LENS_SYMBOL\}/);
     expect(SRC).not.toMatch(/color=\{lit \?/);
+    /* Both lens shapes take the same fill - the arrow windows are a
+       different outline, not a different rule. */
+    expect((SRC.match(/fill=\{lensFill\}/g) || []).length).toBe(2);
   });
 
   it('keeps a tint in the lens when it is dark', () => {
@@ -265,7 +299,7 @@ describe("the '89's telltale row", () => {
     const unlit = Number(SRC.match(/const LENS_UNLIT = ([\d.]+);/)[1]);
     expect(unlit).toBeGreaterThan(0.05);
     expect(unlit).toBeLessThan(0.4);
-    expect(SRC).toMatch(/fillOpacity=\{empty \? 0 : \(lit \? 1 : LENS_UNLIT\)\}/);
+    expect(SRC).toMatch(/const lensOpacity = empty \? 0 : \(lit \? 1 : LENS_UNLIT\);/);
   });
 
   it('lights the lens with flat colour, never a filter', () => {
@@ -284,5 +318,49 @@ describe("the '89's telltale row", () => {
        from a 110 x 34 rectangle to a 73px square. */
     expect(SRC).toMatch(/const GLYPH = Math\.round\(SQ_H \* 0\.\d+\)/);
     expect(SRC).not.toMatch(/const GLYPH = \d+;/);
+  });
+
+  it('leaves a gap between neighbouring lenses', () => {
+    /* "There's a gap between that and the box next to it." They were
+       laid edge to edge because the 1/2in width arrived with no gap
+       beside it, and a row of touching windows reads as one long
+       strip rather than as separate lamps.
+     
+       ESTIMATED, not measured - one of only two numbers on this row
+       that are not his tape, the other being TELLTALE_RATIO. */
+    expect(SRC).toMatch(/const LENS_GAP = Math\.round\(px89\(0\.5\) \* 0\.\d+\);/);
+    expect(SRC).toMatch(/outward \* \(SQ_W \+ LENS_GAP\)/);
+    expect(SRC).not.toMatch(/outward \* SQ_W\b/);
+  });
+
+  it('keeps the arrow clear of its own pointed window', () => {
+    /* "The arrows are not touching the box that it's in." A glyph at
+       full size inside an aperture of the SAME SHAPE merges with it,
+       and the lamp stops reading as a symbol in a window - it
+       becomes one solid arrow. Only the two turn signals have that
+       problem, so only they are reduced. */
+    expect(SRC).toMatch(/size=\{arrow !== 0 \? Math\.round\(GLYPH \* 0\.\d+\) : GLYPH\}/);
+  });
+
+  it('fills the lens with the symbol', () => {
+    /* "Make the telltale lights fit the actual squares." At 0.62 the
+       glyph sat small inside a window nearly twice as wide as tall
+       and read as an icon floating in a box rather than a shape cut
+       out of a lens. */
+    const k = Number(SRC.match(/const GLYPH = Math\.round\(SQ_H \* ([\d.]+)\)/)[1]);
+    expect(k).toBeGreaterThan(0.7);
+    expect(k).toBeLessThan(0.95);   // beyond this the rounded corners clip it
+  });
+
+  it('draws the turn signal lenses as arrows, not rectangles', () => {
+    /* "The box for them isn't a box - it's like a box mixed with a
+       triangle, to indicate an arrow." The APERTURE is the arrow.
+       On the real lens the window comes to a point in the direction
+       of travel, so a lit indicator reads as a moving arrow at the
+       edge of vision where a pictogram in a rectangle would not. */
+    expect(SRC).toMatch(/const arrowLens = \(x, y, w, h, dir\)/);
+    expect(SRC).toMatch(/d=\{arrowLens\(x, y, SQ_W, SQ_H, arrow\)\}/);
+    expect(SRC).toMatch(/slot\.lamp === 'turn_left' \? -1/);
+    expect(SRC).toMatch(/slot\.lamp === 'turn_right' \? 1/);
   });
 });

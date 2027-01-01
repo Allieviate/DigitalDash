@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   IsoSymbol, LAMP_CATALOGUE, LAMP_OVERFLOW_CATALOGUE, TURN_SIGNAL_CATALOGUE,
+  LAMP_PENDING_CATALOGUE,
 } from '../chrome';
 import { SEVERITY, UNMONITORED_OPACITY, px89 } from '../theme';
 import { useSignalsAreAvailable, useVehicleData } from '../../contexts/VehicleDataContext';
@@ -106,7 +107,15 @@ const SQ_R = 4;
 /* The symbol fills the lens rather than floating in it - "the
    telltale light needs to fit that box". 0.62 of the box leaves a
    margin the lens reads through at arm's length. */
-const GLYPH = Math.round(SQ_H * 0.62);
+/* The symbol FILLS the lens. At 0.62 it sat small inside a box
+   nearly twice as wide as it was tall and read as an icon floating
+   in a window rather than a lens with a shape cut out of it. 0.82
+   of the height is as large as it goes before the rounded corners
+   start clipping it. */
+const GLYPH = Math.round(SQ_H * 0.82);
+/* Smaller than it was: CRUISE CONTROL over two lines was touching
+   the lens edges even after being squeezed to fit. */
+const TEXT_SIZE = Math.round(SQ_H * 0.24);
 /* THE TWO ROWS DO NOT LINE UP, and that is the part, not a slip.
  *
  *   "They're a little weird. The second row starts an extra half an
@@ -116,6 +125,16 @@ const GLYPH = Math.round(SQ_H * 0.62);
  * steps the beams and turn arrows inboard of the lamps above them.
  * Written as a base plus an offset rather than two measurements, so
  * the relationship survives a re-measure of either. */
+/* THE LENSES DO NOT TOUCH. "There's a gap between that and the box
+   next to it." They were laid edge to edge because the 1/2in width
+   arrived with no gap alongside it, and a row of touching windows
+   reads as one long strip rather than as separate lamps.
+ 
+   ESTIMATED, not measured - about a sixth of a lens, which is what
+   the photograph looks like at the scale it can be read. One of two
+   numbers on this row that are not his tape, the other being
+   TELLTALE_RATIO. */
+const LENS_GAP = Math.round(px89(0.5) * 0.17);
 const ROW_START = px89(1.25);       // row one, inner edge from centre
 const ROW2_OFFSET = px89(0.5);      // row two starts this much further out
 const ROW2_START = ROW_START + ROW2_OFFSET;
@@ -159,19 +178,16 @@ const LENS_SYMBOL = '#17150f'; // the masked-out symbol, near-black
  */
 export const RETRO89_ROW_1 = [
   { lamp: 'check_engine', was: 'blank' },
-  /* The stock cluster's second blank stays blank. `maintenance` was
-     written here first and would have drawn nothing: it lives in the
-     Default Layout's own WARNING_CONFIG and has never been in the
-     cluster catalogue, so entryFor would have returned null and the
-     slot would have rendered empty while the layout claimed a lamp.
-     Caught by checking the catalogue rather than by trusting a name
-     that appears elsewhere in the project. */
-  { lamp: null, was: 'blank' },
+  /* DOOR, which the photograph shows as a printed word in this row
+     rather than a blank. `maintenance` was written here first and
+     would have drawn nothing - it lives in the Default Layout's own
+     WARNING_CONFIG and has never been in the cluster catalogue. */
+  { lamp: 'door_ajar', was: 'blank' },
   { lamp: 'charging', was: 'battery' },
   { lamp: 'oil_pressure_warning', was: 'oil' },
   { lamp: 'brake_warning', was: 'brake' },
-  { lamp: null, was: 'seatbelt' },
-  { lamp: null, was: 'cruise' },
+  { lamp: 'seatbelt', was: 'seatbelt' },
+  { lamp: 'cruise_control', was: 'cruise' },
   { lamp: 'abs_warning', was: 'blank' },
 ];
 
@@ -195,6 +211,7 @@ export const RETRO89_SLOTS = [...RETRO89_ROW_1, ...RETRO89_ROW_2];
  * Layout's in step with a test for exactly that reason. */
 const CATALOGUE = [
   ...LAMP_CATALOGUE, ...LAMP_OVERFLOW_CATALOGUE, ...TURN_SIGNAL_CATALOGUE,
+  ...LAMP_PENDING_CATALOGUE,
 ];
 const entryFor = (id) => CATALOGUE.find((l) => l.id === id) || null;
 
@@ -226,25 +243,112 @@ const rowX = (count, i, cx, start) => {
   const half = count / 2;
   const outward = i < half ? half - 1 - i : i - half;   // 0 = innermost
   const side = i < half ? -1 : 1;
-  return cx + side * (start + outward * SQ_W + SQ_W / 2);
+  return cx + side * (start + outward * (SQ_W + LENS_GAP) + SQ_W / 2);
+};
+
+/* THE TURN SIGNAL LENSES ARE ARROWS, which is a detail of the part
+ * rather than a decoration.
+ *
+ *   "The turn signals are pretty unique too. The box for them isn't
+ *    a box - it's like a box mixed with a triangle, to indicate an
+ *    arrow."
+ *
+ * So the APERTURE is the arrow, not just the symbol inside it. On
+ * the real lens the window itself comes to a point in the direction
+ * of travel, which means a lit indicator reads as a moving arrow
+ * even at the edge of vision, where a pictogram inside a rectangle
+ * would not. That is the whole reason the part is made that way and
+ * it is worth copying exactly.
+ *
+ * Drawn as a path rather than a rect: the flat end keeps the
+ * rounded corners the other lenses have, the point does not.
+ */
+const NOSE = 0.34;            // how much of the width the point takes
+
+const arrowLens = (x, y, w, h, dir) => {
+  const hw = w / 2, hh = h / 2;
+  const tip = x + dir * hw;
+  const shoulder = x + dir * (hw - w * NOSE);
+  const back = x - dir * hw;
+  const r = SQ_R;
+  return `M ${back + dir * r} ${y - hh}`
+    + ` L ${shoulder} ${y - hh}`
+    + ` L ${tip} ${y}`
+    + ` L ${shoulder} ${y + hh}`
+    + ` L ${back + dir * r} ${y + hh}`
+    + ` Q ${back} ${y + hh} ${back} ${y + hh - r}`
+    + ` L ${back} ${y - hh + r}`
+    + ` Q ${back} ${y - hh} ${back + dir * r} ${y - hh}`
+    + ' Z';
 };
 
 const Slot = ({ x, y, slot, lit }) => {
   const entry = slot.lamp ? entryFor(slot.lamp) : null;
   const empty = !entry;
   const lens = entry ? SEVERITY[entry.severity] : null;
+  const arrow = slot.lamp === 'turn_left' ? -1
+    : slot.lamp === 'turn_right' ? 1 : 0;
+  const lensFill = empty ? 'none' : lens;
+  const lensOpacity = empty ? 0 : (lit ? 1 : LENS_UNLIT);
+  const lensStroke = empty ? EMPTY_FRAME : FRAME;
   return (
     <g data-testid={`neo-telltale-${slot.lamp || `empty-${slot.was}`}`}>
+      {arrow !== 0 ? (
+        <path
+          d={arrowLens(x, y, SQ_W, SQ_H, arrow)}
+          fill={lensFill} fillOpacity={lensOpacity}
+          stroke={lensStroke} strokeWidth="1.4"
+          data-lit={lit ? '1' : '0'} data-arrow={arrow > 0 ? 'right' : 'left'}
+        />
+      ) : (
       <rect
         x={x - SQ_W / 2} y={y - SQ_H / 2} width={SQ_W} height={SQ_H} rx={SQ_R}
-        fill={empty ? 'none' : lens}
-        fillOpacity={empty ? 0 : (lit ? 1 : LENS_UNLIT)}
-        stroke={empty ? EMPTY_FRAME : FRAME} strokeWidth="1.4"
+        fill={lensFill}
+        fillOpacity={lensOpacity}
+        stroke={lensStroke} strokeWidth="1.4"
         data-lit={lit ? '1' : '0'}
       />
-      {entry && (
+      )}
+      {/* WORDS, not pictograms, for the lamps the part prints as
+          words. BRAKE, DOOR and CRUISE CONTROL are lettering in the
+          real lens - which is why those windows are wider and
+          uneven on the photograph rather than a uniform row. Drawing
+          a pictogram for them would be inventing a symbol the car
+          does not use. */}
+      {entry && entry.text && (
+        <text
+          x={x} y={y} textAnchor="middle"
+          fill={LENS_SYMBOL} fontSize={TEXT_SIZE}
+          fontWeight="700" letterSpacing="0.5"
+          data-testid={`neo-telltale-text-${slot.lamp}`}
+        >
+          {entry.text.split('\n').map((line, n, all) => (
+            /* textLength holds the longest word inside the lens
+               instead of letting it spill. CRUISE CONTROL ran past
+               its window by a third before this - on the real
+               cluster that lens is simply wider to suit the word,
+               and since this row draws uniform windows the lettering
+               has to give instead. */
+            <tspan key={line} x={x}
+              textLength={Math.min(SQ_W - 16, line.length * TEXT_SIZE * 0.78)}
+              lengthAdjust="spacingAndGlyphs"
+              dy={n === 0 ? (all.length > 1 ? -TEXT_SIZE * 0.1 : TEXT_SIZE * 0.35)
+                : TEXT_SIZE * 1.0}>
+              {line}
+            </tspan>
+          ))}
+        </text>
+      )}
+      {entry && !entry.text && (
+        /* The arrow sits SMALLER inside its pointed lens. "The
+           arrows are not touching the box that it's in." A glyph at
+           the full size merges with an aperture the same shape as
+           itself, and the lamp stops reading as a symbol in a window
+           and becomes one solid arrow. The rectangular lenses have
+           no such problem, so only these two are reduced. */
         <IsoSymbol
-          x={x} y={y} icon={entry.icon} size={GLYPH}
+          x={x - (arrow * SQ_W * 0.06)} y={y} icon={entry.icon}
+          size={arrow !== 0 ? Math.round(GLYPH * 0.72) : GLYPH}
           color={LENS_SYMBOL}
           testId={`neo-telltale-glyph-${slot.lamp}`}
         />

@@ -125,6 +125,30 @@ export const MAIN_LAMP_COUNT = 8;
  * appear as the hardware does, one at a time, and a slot that lit
  * before its sender existed would be the dashboard lying.
  */
+/* LAMPS THE CAR HAS AND FRAN IS NOT WIRED FOR YET.
+ *
+ * Seatbelt, door and cruise, all three visible on the owner's
+ * photograph of an intact '89 cluster - the first two as a
+ * pictogram and printed words, cruise as words.
+ *
+ * These are NOT the airbag case. That lamp came off this car's row
+ * because a 1989 Accord never had airbags, so nothing could ever
+ * light it. FRAN has doors, it has seatbelts, and the model line had
+ * cruise; the senders simply are not run yet. That is precisely
+ * what the faint, unmonitored treatment means - "this exists and
+ * nothing is watching it" - and drawing them as empty squares, as
+ * this row did, said the opposite.
+ *
+ * source is null for all three, so nothing lights them today. The
+ * row draws them dimmed, which is the honest state, and they come up
+ * on their own when a source appears.
+ */
+export const LAMP_PENDING_CATALOGUE = [
+  { id: 'seatbelt', icon: 'seatbelt', severity: 'caution', source: null, name: 'Seatbelt', permanent: true },
+  { id: 'door_ajar', icon: null, text: 'DOOR', severity: 'caution', source: null, name: 'Door', permanent: true },
+  { id: 'cruise_control', icon: null, text: 'CRUISE\nCONTROL', severity: 'active', source: null, name: 'Cruise control' },
+];
+
 export const LAMP_OVERFLOW_CATALOGUE = [
   { id: 'low_beam', icon: 'low_beam', severity: 'active', source: 'headlights', half: 'left', name: 'Headlights' },
   { id: 'high_beam', icon: 'high_beam', severity: 'info', source: 'high_beams', half: 'right', name: 'High beam' },
