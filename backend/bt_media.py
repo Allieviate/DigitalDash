@@ -45,9 +45,24 @@ from __future__ import annotations
 import json
 import os
 import subprocess
+import time
 from typing import Any, Callable, Dict, List, Optional
 
 BUSCTL_CANDIDATES = ("/usr/bin/busctl", "/bin/busctl")
+
+#: How long one BlueZ read is reused before busctl is asked again.
+#:
+#: The cluster polls /api/media once a second. One read here is THREE
+#: subprocess spawns - tree, Track, Status - and each may block for up
+#: to CALL_TIMEOUT_S. Three spawns a second, for ever, on the same
+#: event loop that answers the gauges is how a media slot freezes a
+#: tachometer. A track changes every few minutes, so reusing an answer
+#: for a few seconds costs nothing anybody can see.
+SNAPSHOT_TTL_S = 3.0
+
+#: What the dash calls a track that arrived over AVRCP rather than
+#: from the Android Auto bridge.
+BLUETOOTH_SOURCE = "Bluetooth"
 
 #: How long a busctl call may take before it is abandoned. A hung
 #: call must never hold the signal loop, and D-Bus on a healthy
@@ -171,6 +186,98 @@ def parse_status(json_text: str) -> str:
     if not isinstance(value, str):
         return "stopped"
     return _STATUS_MAP.get(value.strip().lower(), "stopped")
+
+
+def merge_media(aa: Dict[str, Any], bt: Optional[Dict[str, Any]]) -> Dict[str, Any]:
+    """One answer for the media slot, out of the two things that know.
+
+    WHY THIS IS IN THE BACKEND AND NOT THE HOOK
+
+    useMedia.js already says it, about itself: "The backend decides
+    when a track stops counting - see media.py. This does not add
+    rules of its own, because two places deciding when to blank the
+    same slot is how they end up disagreeing." Merging in the hook
+    would have been precisely that second decider.
+
+    PRECEDENCE
+
+    Android Auto wins whenever it has a track. It carries more than
+    AVRCP does and it is the thing already on the screen. Bluetooth
+    answers the case that nothing answered before: a phone playing
+    music with no Android Auto session - which is what a car stereo
+    does, and what the owner was doing when the slot sat blank.
+
+    THE HONESTY RULE
+
+    A connected phone that has not told us a title comes back
+    connected with no track. That is a different fact from nothing
+    being connected, and the slot is entitled to the difference. It
+    must not fill the gap with a placeholder, which is why there is no
+    branch here that invents one.
+    """
+    if aa.get("track"):
+        return aa
+    if not isinstance(bt, dict) or not bt.get("connected"):
+        return aa
+
+    track = bt.get("track")
+    if not track:
+        # A phone is sitting there connected and has told us nothing
+        # worth printing. Say connected; say nothing else.
+        return {**aa, "connected": True, "source": BLUETOOTH_SOURCE}
+
+    return {
+        "track": track,
+        "state": bt.get("state") or "none",
+        "source": BLUETOOTH_SOURCE,
+        "connected": True,
+        # media.py measures age from the last bridge message. AVRCP is
+        # polled, so there is no equivalent and None is the honest
+        # answer rather than a zero that would read as "just now".
+        "age_seconds": None,
+    }
+
+
+class SnapshotCache:
+    """A short-lived copy of the last BlueZ answer.
+
+    Deliberately NOT inside BluetoothMedia.snapshot(). A test pins
+    that the player path is looked up on every call, and the reason it
+    gives is sound: a cached path outlives the phone that owned it,
+    and the dash would question a dead object and report the silence
+    as a stopped track. This caches the ANSWER, not the path, and
+    drops it on a timer.
+
+    `clock` is injectable so expiry can be tested without sleeping.
+    """
+
+    def __init__(self, read: Callable[[], Dict[str, Any]],
+                 ttl_s: float = SNAPSHOT_TTL_S,
+                 clock: Callable[[], float] = time.monotonic):
+        self._read = read
+        self._ttl = ttl_s
+        self._clock = clock
+        self._value: Optional[Dict[str, Any]] = None
+        self._at: Optional[float] = None
+
+    def get(self) -> Dict[str, Any]:
+        now = self._clock()
+        if self._value is not None and self._at is not None \
+                and now - self._at < self._ttl:
+            return self._value
+        self._value = self._read()
+        self._at = now
+        return self._value
+
+    def invalidate(self) -> None:
+        """Forget it, so the next poll re-reads.
+
+        Called after a button press: play and pause are the two things
+        a driver expects to see take effect at once, and waiting out
+        the TTL would make the dash look like it had ignored them.
+        """
+        self._value = None
+        self._at = None
 
 
 class BluetoothMedia:

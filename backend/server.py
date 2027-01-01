@@ -23,7 +23,7 @@ import system_net
 import system_power
 import system_about
 from bt_agent import PairingAgent
-from bt_media import BluetoothMedia
+from bt_media import BluetoothMedia, SnapshotCache, merge_media
 from signals import (
     COOLANT_WARN_C,
     LAMP_TEST_FIELDS,
@@ -215,6 +215,10 @@ class MediaCommandIn(BaseModel):
 #: a phone that is paired but not running an Android Auto session.
 bt_media = BluetoothMedia()
 
+#: Three busctl spawns per read, and /api/media is polled every
+#: second. See SNAPSHOT_TTL_S.
+bt_media_cache = SnapshotCache(bt_media.snapshot)
+
 
 @api_router.get("/navigation")
 async def get_navigation():
@@ -263,9 +267,24 @@ async def get_media():
     away, which is what the handoff state below reports: the bridge
     lives inside autoapp, so when autoapp is gone nothing is playing
     on this dash whatever the last message said.
+
+    THEN BLUETOOTH, which is why this reads two sources. The bridge
+    only knows what autoapp told it, so a phone playing music over
+    plain A2DP with no Android Auto session left this slot blank -
+    correctly, by the logic above, and uselessly. /api/media/bluetooth
+    knew the answer and had no caller anywhere in the frontend.
+
+    Offloaded to a thread because the BlueZ read is blocking
+    subprocess work and this endpoint is polled once a second by the
+    cluster; blocking here stalls the event loop that serves the
+    gauges.
     """
     present = aa_handoff().get("state") in aa_connected_states
-    return media.snapshot(connected=present)
+    state = media.snapshot(connected=present)
+    if state.get("track") or not bt_media.available():
+        return state
+    bt = await asyncio.to_thread(bt_media_cache.get)
+    return merge_media(state, bt)
 
 
 @api_router.post("/androidauto/screen")
@@ -306,7 +325,7 @@ async def get_media_bluetooth():
     if not bt_media.available():
         return {"connected": False, "state": "none", "track": None,
                 "available": False}
-    state = bt_media.snapshot()
+    state = dict(await asyncio.to_thread(bt_media_cache.get))
     state["available"] = True
     return state
 
@@ -321,7 +340,13 @@ async def post_media_command(body: MediaCommandIn, request: Request):
     is not.
     """
     require_loopback(request)
-    return bt_media.command(body.action)
+    result = bt_media.command(body.action)
+    if result.get("ok"):
+        # Play and pause are the two things a driver expects to see
+        # take effect at once. Waiting out the TTL would make the dash
+        # look like it had ignored the press.
+        bt_media_cache.invalidate()
+    return result
 
 
 @api_router.post("/navigation/clear")
