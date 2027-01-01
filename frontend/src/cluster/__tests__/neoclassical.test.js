@@ -417,13 +417,37 @@ describe('the dials are the real cluster, measured', () => {
     expect(HUB_R).toBe(Math.round(0.5 / 2 * PPI * DIAL_SCALE));
   });
 
-  it('both readout boxes are 1.25 x 0.25 in', () => {
+  it('the odometer is 1.25 x 0.25 in and the trip is narrower', () => {
     const s = src();
     expect(BOX_W).toBe(Math.round(1.25 * PPI * DIAL_SCALE));
     expect(BOX_H).toBe(Math.round(0.25 * PPI * DIAL_SCALE));
-    /* Both boxes, not just the odometer - he measured the trip and
-       it came back identical. */
-    expect((s.match(/width=\{BOX_W\} height=\{BOX_H\}/g) || []).length).toBe(2);
+    /* This said BOTH boxes, on an earlier reading that had the trip
+       coming back identical. Re-measured: "the trip box is smaller
+       than the odometer box, and the width of that is an inch and
+       2/16." Same height, narrower. */
+    const { TRIP_W } = jest.requireActual('../layouts/Neoclassical.jsx');
+    expect(TRIP_W).toBe(Math.round(1.125 * PPI * DIAL_SCALE));
+    expect(TRIP_W).toBeLessThan(BOX_W);
+    expect((s.match(/width=\{BOX_W\} height=\{BOX_H\}/g) || []).length).toBe(1);
+    expect((s.match(/width=\{TRIP_W\} height=\{BOX_H\}/g) || []).length).toBe(1);
+  });
+
+  it('stacks both unit labels above the trip box', () => {
+    /* "we need to move the unit of measurements, kilometer and
+       miles per hour, above the trip."
+     
+       They were split: MPH at the bottom of the dial, where Dial
+       draws every label, and km/h below the trip box - the two
+       halves of one block at opposite ends of the face. */
+    const s = src();
+    expect(s).toMatch(/data-testid="neo-speedo-unit"/);
+    expect(s).toMatch(/const TRIP_Y = UNIT_LABEL_Y \+ UNIT_LABEL_GAP \+ 14;/);
+    expect(s).toMatch(/const KPH_LABEL_Y = CY \+ UNIT_LABEL_Y \+ UNIT_LABEL_GAP;/);
+    /* The speedo no longer hands Dial a label of its own. */
+    expect(s).not.toMatch(/label=\{speedo\.unit/);
+    const { UNIT_LABEL_Y, UNIT_LABEL_GAP, TRIP_Y } = jest.requireActual('../layouts/Neoclassical.jsx');
+    expect(UNIT_LABEL_Y).toBeLessThan(UNIT_LABEL_Y + UNIT_LABEL_GAP);
+    expect(UNIT_LABEL_Y + UNIT_LABEL_GAP).toBeLessThan(TRIP_Y);
   });
 
   /* The hub grew from a 5px cap to a measured 38px radius, and the
@@ -1054,7 +1078,9 @@ describe("the speedometer follows its setting", () => {
        being assumed to be km/h, which is what made the old code
        unable to express a km/h-outside dial at all. */
     expect(src()).toMatch(/const innerIsKph = speedo\.unit !== 'kph';/);
-    expect(src()).toMatch(/label=\{speedo\.unit === 'kph' \? 'km\/h' : 'MPH'\}/);
+    /* The outer unit is its own label above the trip box now, not
+       an argument to Dial. */
+    expect(src()).toMatch(/data-testid="neo-speedo-unit">\{speedo\.unit === 'kph' \? 'km\/h' : 'MPH'\}/);
     expect(src()).toMatch(/innerIsKph \? 'km\/h' : 'MPH'/);
   });
 
