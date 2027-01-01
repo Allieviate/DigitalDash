@@ -1,0 +1,37 @@
+[Unit]
+Description=FRANK Bluetooth lockdown (not pairable until asked)
+# After bluetooth.service, because setting an adapter property needs
+# bluetoothd answering on D-Bus. bluetooth.target alone is not enough:
+# it is reached before the adapter is necessarily ready.
+After=bluetooth.service
+Requires=bluetooth.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/lib/frank/frank-bt-lockdown.sh
+
+# Runs as the dash user, in the bluetooth group. NOT root: changing an
+# adapter property is exactly what that group membership and the
+# existing polkit rule are for, and the whole pairing path is already
+# built to need no sudo - there are tests asserting sudo appears
+# nowhere in it. Adding a root unit here would undo that on the way to
+# making things safer.
+User=__USER__
+Group=bluetooth
+
+NoNewPrivileges=yes
+# No capabilities at all. Unlike frank-can, this genuinely needs none.
+CapabilityBoundingSet=
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target
