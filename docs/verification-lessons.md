@@ -506,6 +506,20 @@ assertions were absent.
 there as that it is weak.** Check the file before rewriting the
 assertion.
 
+**And a third cause: the mutation never applied at all.** Twice in
+one evening — two mutations in #274 and three in #275 — the harness
+reported MISSED for mutations that had never run, because apostrophes
+in the mutations' own descriptions broke the shell quoting of the
+command that applied them. MISSED is the same word it uses for a
+genuinely weak assertion. Re-running #275's three found a real gap
+behind one of them: the lens had no test at all.
+
+**A break test has two claims in it: that the mutation happened, and
+that nothing caught it.** Only the second is interesting, and the
+report does not separate them. Before rewriting an assertion, confirm
+the file on disk actually changed — a diff, a grep for the mutated
+text, anything that proves the edit landed.
+
 ---
 
 ## A ban over a whole file is a ban on a future you cannot see
@@ -736,6 +750,28 @@ width put the dials 17% oversize. Fitting a real object into a
 different aspect ratio means picking which dimension governs, and
 saying so.
 
+### And the part you are measuring may not be the part
+
+The '89's telltales were built as squares off a tape — half an inch
+wide, measured off the spare housing, the most trustworthy kind of
+number this project has. They are not squares. The housing he was
+measuring **had been cut about to test-fit the panel, straight through
+the telltale area** (#276), and a photograph of an intact cluster put
+them at roughly 1.6:1.
+
+The tape was honest and the reading was fair; the object was damaged.
+Width survived — 0.45in off the photograph agrees with his half inch —
+so what was lost was only the figure the cut had destroyed.
+
+Two things follow. **Ask what condition the reference is in**, not
+only what it measures; a spare part in a project like this is a spare
+because something happened to it. And **name the number that came from
+the weaker source**: `TELLTALE_RATIO` is a constant with a comment
+saying it came off a dark reflective lens photographed at an angle,
+while everything around it came off a tape. That is the one to change
+when an uncut housing turns up, and a reader can see which numbers are
+load-bearing.
+
 ### Know what the harness loses
 
 Components are previewed by dumping jsdom's `innerHTML` and loading it
@@ -925,6 +961,23 @@ Corollary: export the constants a test needs, even ones nothing
 else uses. The export is not clutter - it is the thing that makes
 the module's own evaluation a tested property.
 
+**A sixth blank page, and the first from a cycle** (#274). The '89's
+telltale row sizes itself in inches, so it needs the face's scale. The
+scale lived in `Neoclassical`, which imports the row in order to draw
+it. The two imported each other, the row read `PX_PER_IN_89` at module
+load while it was still in its temporal dead zone, and the screen went
+blank: *Cannot access 'Ny' before initialization*. Compiled clean,
+like all the others.
+
+Declaration order is a thing you can fix by moving a line. A cycle is
+not, and no amount of reordering inside either file would have helped.
+The fix was to move the three shared constants into `theme.js`,
+**which imports nothing** — a module with no imports cannot be a
+member of a cycle, and that property is the fix rather than the
+tidiness. A test now asserts the row never imports the layout it draws
+in, because the cycle can come back the next time someone needs one
+value from the other side.
+
 ## A test that restates a formula is not testing the formula
 
 Three break tests walked straight through the numeral-fit work on
@@ -940,8 +993,10 @@ right.
 | minor-tick loop bound set to never run | test matched the angle expression, which survives |
 
 This is the fourth appearance of the shape. The telltale clearance
-check had it earlier the same night, passing against a row pushed
-90px into the dials.
+check had it earlier the same night (#275), passing against a row
+pushed 90px into the dials — it computed the row's position in local
+variables, and nothing it looked at came from the file. It reads
+`ROW1_Y` and `ROW2_Y` out of the source now.
 
 The fix is always the same: **export the thing and import it.**
 `numeralSizeFor` and `MARKER_55` became exports for no reason other
