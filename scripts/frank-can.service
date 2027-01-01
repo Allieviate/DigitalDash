@@ -27,7 +27,20 @@ Before=frank-backend.service
 Type=oneshot
 RemainAfterExit=yes
 EnvironmentFile=-/etc/default/frank-can
-ExecStart=__PROJECT_DIR__/scripts/can_up.sh
+# From /usr/local/lib/frank, not from the checkout.
+#
+# Not a style choice: this unit runs as root, and the long-standing
+# audit finding against it is that it runs as UNBOUNDED root.
+# Bounding it needs CapabilityBoundingSet, which drops
+# CAP_DAC_READ_SEARCH, which stops root traversing a 0700 home - and
+# the checkout lives three levels inside one. That is what took the
+# CAN link down in #186 and again in #187.
+#
+# setup_pi.sh installs the script to /usr/local/lib/frank, 0755 and
+# root-owned the whole way, so bounded root can read it. This change
+# lands WITHOUT any hardening so it can be confirmed on the Pi first;
+# the capability set is a separate change needing hardware.
+ExecStart=/usr/local/lib/frank/can_up.sh
 
 # Ignore failure on stop: if the interface is already gone there is
 # nothing to bring down, and that should not mark the unit failed.

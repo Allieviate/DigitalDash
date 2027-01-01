@@ -233,3 +233,63 @@ class TestCorsOriginRegex:
         src = pathlib.Path(__file__).resolve().parents[1].joinpath('server.py').read_text()
         assert "_cors_env = os.environ.get('CORS_ORIGINS', '').strip()" in src
         assert 'if _cors_env:' in src
+
+
+class TestCanScriptIsReachableByBoundedRoot:
+    """The PREREQUISITE for hardening frank-can, landing on its own.
+
+    Bounding the unit to CAP_NET_ADMIN was tried in #186 and #187 and
+    took the car's only CAN link down both times, status 126. The
+    cause: CapabilityBoundingSet drops CAP_DAC_READ_SEARCH with
+    everything else, Raspberry Pi OS makes homes 0700, and can_up.sh
+    lived three levels inside one. Bounded root could not traverse it.
+
+    The script now installs to /usr/local/lib/frank, 0755 and
+    root-owned the whole way. THIS CHANGE CARRIES NO HARDENING, so it
+    can be confirmed on the Pi before anything is bounded.
+    """
+
+    def _unit(self):
+        import pathlib
+        return pathlib.Path(__file__).resolve().parents[2].joinpath(
+            'scripts', 'frank-can.service').read_text()
+
+    def _setup(self):
+        import pathlib
+        return pathlib.Path(__file__).resolve().parents[2].joinpath(
+            'scripts', 'setup_pi.sh').read_text()
+
+    def test_execstart_is_the_root_owned_copy(self):
+        assert 'ExecStart=/usr/local/lib/frank/can_up.sh' in self._unit()
+        assert 'ExecStart=__PROJECT_DIR__/scripts/can_up.sh' not in self._unit()
+
+    def test_setup_installs_it_there_root_owned_and_world_traversable(self):
+        s = self._setup()
+        assert 'FRANK_LIBDIR=/usr/local/lib/frank' in s
+        assert 'sudo install -d -m 0755 -o root -g root "$FRANK_LIBDIR"' in s
+        assert '"$PROJECT_DIR/scripts/can_up.sh" "$FRANK_LIBDIR/can_up.sh"' in s
+        # The FILE's mode and owner, not just its path. A first
+        # version checked only the paths, and a mutation to
+        # `install -m 0777` with no owner walked straight through -
+        # which would put a root-executed script somewhere any user
+        # could rewrite it. The point of moving it is that root owns
+        # it; a world-writable copy is worse than where it started.
+        assert 'sudo install -m 0755 -o root -g root' in s
+        assert '-m 0777' not in s
+
+    def test_it_is_installed_before_the_unit_that_runs_it(self):
+        s = self._setup()
+        assert s.index('FRANK_LIBDIR=/usr/local/lib/frank') < s.index(
+            'install_unit "$PROJECT_DIR/scripts/frank-can.service"')
+
+    def test_still_no_hardening_on_the_unit(self):
+        """The guard stays until this is confirmed on hardware. Every
+        assertion in #186 read this file as text, and a unit that
+        parses perfectly can still refuse to execute."""
+        u = _strip_comments(self._unit())
+        for directive in ("CapabilityBoundingSet=", "AmbientCapabilities=",
+                          "NoNewPrivileges=", "ProtectSystem=", "ProtectHome="):
+            assert directive not in u, (
+                f"{directive} is back, and the script move has not been "
+                "confirmed on the Pi yet. It took the CAN bus down twice."
+            )

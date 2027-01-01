@@ -330,6 +330,38 @@ install_unit() {
 # create it still have to be added to /boot/firmware/config.txt by
 # hand - see scripts/can_config.txt - because editing that file wrong
 # can leave the Pi unbootable.
+# THE PREREQUISITE FOR HARDENING frank-can, not the hardening itself.
+#
+# frank-can is the only unit that runs as root, and it has to:
+# raising a CAN interface needs CAP_NET_ADMIN. Bounding it to just
+# that capability was tried twice, in #186 and #187, and took the
+# car's only CAN link down both times with status 126 - "found but
+# could not be executed".
+#
+# The cause, identified after the second failure: CapabilityBoundingSet
+# drops CAP_DAC_OVERRIDE and CAP_DAC_READ_SEARCH along with everything
+# else, and those are what let root ignore permission bits. Raspberry
+# Pi OS creates home directories 0700, and can_up.sh lives three
+# levels inside one. Bounded root cannot traverse it at all.
+#
+# That also explains why removing the filesystem protections in #187
+# changed nothing - they were never the cause.
+#
+# So the script moves somewhere root can reach without that
+# capability. /usr/local/lib/frank is 0755 all the way down and owned
+# by root, which is where a thing root executes belongs anyway.
+#
+# This lands on its own, with NO hardening directives, so it can be
+# confirmed working on the Pi before anything is bounded. Re-landing
+# the capability set is a separate change that needs a real systemd
+# on real hardware - every assertion in #186 read the unit as text,
+# and a unit that parses perfectly can still refuse to execute.
+FRANK_LIBDIR=/usr/local/lib/frank
+sudo install -d -m 0755 -o root -g root "$FRANK_LIBDIR"
+sudo install -m 0755 -o root -g root \
+    "$PROJECT_DIR/scripts/can_up.sh" "$FRANK_LIBDIR/can_up.sh"
+echo "  installed can_up.sh to $FRANK_LIBDIR (reachable by root without CAP_DAC_OVERRIDE)"
+
 install_unit "$PROJECT_DIR/scripts/frank-can.service" frank-can.service
 
 # Kiosk display.
