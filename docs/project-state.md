@@ -3,7 +3,7 @@
 Running record for the digital cluster in FRAN (1989 Accord LX, K24A2,
 Hondata KPro, Raspberry Pi 5, 12.3" 1920×720 panel).
 
-Read this first in a new session. Last updated 2026-12-31 (small hours).
+Read this first in a new session. Last updated 2027-01-01.
 
 Method lives in `verification-lessons.md`. This doc is state.
 
@@ -12,12 +12,19 @@ Method lives in `verification-lessons.md`. This doc is state.
 ## Where it is now
 
 Repo `Allieviate/DigitalDash`, branch **`Version-3`**, all PRs merge
-there directly. Latest merged: **#261**; this record is #262.
-**#263 is open** — the '89's needles and the combined gauge, off the
-panel — raised while this entry was being written.
+there directly. Latest merged: **#278**; this record is #279.
+Nothing open.
 
-Suites: frontend **1594**. Backend **561**, plus 2 skipped. Both were
-run for this entry rather than read off a commit message.
+**Five commits on this branch have no PR behind them, and all five
+are from 2026-12-31.** `1515b1b` is the first change to the cluster
+itself ever to land that way; `0c75840`, `5eb3c48`, `17d634e` and
+`8b8e32e` are docs. Until this week every change reached this branch
+through a PR. Recorded because a change nobody reviewed cannot be told
+from one that was by reading the log.
+
+Suites: frontend **1665** across 93 suites. Backend **561**, plus 2
+skipped. Both were run for this entry rather than read off a commit
+message.
 
 **Three clusters are built.** The *ids* are `classic`, `hybrid` and
 `neoclassical`, deliberately unchanged since #164 renamed the labels.
@@ -26,7 +33,7 @@ run for this entry rather than read off a commit message.
 |---|---|
 | **Default Layout** (`classic`) | the Twin Ring — two large dials. First in the picker |
 | **Track** (`hybrid`) | S2000 crescent tach over an FL5-style valley. `DEFAULT_CLUSTER_ID` |
-| **Neoclassical '89** (`neoclassical`) | the three-dial '89. Built #240, measured off the parts in #247, needle redrawn through #254 |
+| **Neoclassical '89** (`neoclassical`) | the three-dial '89. Built #240, measured off the parts in #247, needle redrawn through #254, face rebuilt off the tape through #272, telltale row built #273–#277 |
 
 The Default Layout being first in the picker is display order only;
 both halves are pinned by tests, because deriving the default from
@@ -79,6 +86,15 @@ project's life.
 **The telltales are ISO 7000 symbols**, from a cleaned 174-symbol
 library. Thirteen are drawn as components; the rest are artwork with
 no component yet.
+
+**The '89's telltale row is built** (#273–#277) — twelve lenses in the
+band the dials were shrunk to make, sized off his tape at half an inch
+and given their proportion by a photograph. They are lenses rather
+than icons: the square carries the lamp colour and the symbol is
+masked out of it in near-black, which is how the part works. Every one
+of the twelve carries a lamp; seatbelt, door and cruise are faint
+rather than absent, because *not yet* and *can't ever* are different
+things. Seen in a container only.
 
 **A scan tool is half built.** The DTC decoder and the policy gate are
 merged; no transmit path exists yet, so TX on `can0` is still zero.
@@ -156,13 +172,373 @@ There is no `kiosk.service` — it is `frank-kiosk.service`.
 | CAN hardening, CORS origin list | the Pi, with the HAT |
 | door / hood / trunk notices | signals that do not exist on the car |
 | the car model in the centre | the Meshy download, about $12 — grab the full GLB/FBX |
-| the '89's telltale row | **ready to build** — the twelve squares are recorded in the '89 spec |
+| the '89's telltale row: text windows and corner placement | **his eyes** — the photograph shows BRAKE, DOOR and CRUISE as printed words in wider, uneven windows, and the row sitting in the corners with nothing above the speedometer. The built row is twelve uniform windows running continuously outward from 1¼in |
+| `TELLTALE_RATIO`, `LENS_GAP` | an uncut housing — the only two numbers on that row not off his tape. The ratio came off a photograph of a dark lens at an angle; the housing he measured had been cut through the telltale area |
+| `TICK_LEN` on the '89's arcs | a measurement — still `px(0.15)`, judged on screen, and the file says so |
+| the '89's remaining lettering | never specified — the dial ticks and numerals were measured in `1515b1b` and fitted per dial in #278, but the readout boxes, the MPH/KPH labels, the gear drum and the odometer are still literal `fontSize` values |
+| **hardware confirmation of the '89 from #263 on** | **his eyes** — the whole rebuilt face, the telltale row included, has only been seen in a container |
+| **a security pass** | **his call on timing** — asked for once the layouts settle: Bluetooth pairing closed by default, the CAN service's privileges, the open CORS origins, the Reboot button that does nothing. He named the real worry himself — a car's computer holds paired phone keys and saved Wi-Fi credentials, and sits in a car park all day |
 | New/Aged, lamp wording, night glow | five spec decisions that want his eyes before being drawn |
 | SIMULATED tag — keep or drop | his call |
 | ten dead gauge PNGs, 432 KB | his artwork; awaiting permission |
 | versioning | agreed; starts once the layouts are final |
 | layout import | parked at his request |
 | STM32 safety backup | parked until the dash goes in the car |
+
+---
+
+## 2026-12-31 → 2027-01-01: the '89's telltale row, and the scale at the size the parts are (#273–#278)
+
+### The row the dials were shrunk to make
+
+#272 left the '89's face finished except for one thing: the 76px band
+the dials had been shrunk by 0.954 to open, sitting empty. That factor
+was chosen as the smallest shrink that would leave room for the
+telltale row, so an empty band was a debt rather than a gap. #273
+filled it — twelve lenses, eight across the top and four below.
+
+Three of the twelve were drawn **empty** rather than faint. The faint
+unmonitored state is this project's way of saying *this exists and
+nothing is watching it yet*; the argument in #273 was that seatbelt,
+door and cruise have no catalogue entry and no sender on a 1989
+Accord, so faint would claim a watch that cannot happen — the same
+reasoning that took the SRS lamp off this row in #260.
+
+**#277 reversed it**, and the reasoning is worth more than the lamps.
+The argument had been carried over from the airbag case and it does
+not travel: a 1989 Accord never had airbags, so *no* '89 can ever feed
+that lamp. FRAN has doors, it has seatbelts, and the model line had
+cruise — those senders are simply not run yet. In the PR's own words,
+**"can't ever" and "not yet" are different things, and drawing them
+the same way loses the difference.** "Not yet" is exactly what faint
+means, and it resolves itself the day
+a sender appears, with no layout change; the empty square said the
+opposite and would have stayed wrong silently. The airbag lamp stays
+off the row — that case is unchanged. All twelve slots now carry a
+lamp.
+
+Two mistakes while writing #273 were both invisible. `maintenance`
+went into a slot because the Default Layout uses that name; it lives
+in `WarningPanel`'s own `WARNING_CONFIG` and has never been in the
+cluster catalogue. The turn signals were missed because they are in a
+*third* list, `TURN_SIGNAL_CATALOGUE`, not the two that were
+imported. Neither broke the build, neither threw, and both drew a
+square with nothing in it — **identical to the slots that were empty
+on purpose**. A deliberate absence and a typo render the same here,
+which is a hazard this file carries by design, so the tests assert the
+empty slots *by name* and that every named lamp *resolves*, rather
+than counting squares or trusting the picture.
+
+### The size of a lens, in four passes
+
+#273 drew 34px squares with a 16px gap, bunched into 384px over the
+speedometer. Nothing about it was measured. #274 took three numbers
+off the spare housing, over voice:
+
+> *"From the centre of the screen, the first line of where the first
+> telltale should start is an inch and a quarter away from centre. And
+> the width of each telltale is 3/4 of an inch."*
+>
+> *"They're a little weird. The second row starts an extra half an
+> inch after the start of the first row."*
+
+Four to a side, laid edge to edge outward from 1¼in, with the ends of
+row one out over the side dials. Row two is written as the base plus
+an offset rather than as a second measurement, so the relationship
+survives a re-measure of either — which it then had to, twice.
+
+#275 corrected the width to ½in — *"These are squares, so it needs to
+be half an inch, which is more accurate"* — which makes them 73px
+against the 110 × 34 they replaced. **Narrower than what was there,
+which is what had made the row look wrong.**
+
+#275 also settled what a telltale *is* on this part, from his own
+question: *"Since the old one had the telltale lights with the lens,
+do we basically want to replicate the same thing where the entire box
+glows?"* There is no icon printed on a dark face with a bulb behind
+it. There is a coloured lens with the symbol **masked out** of it and
+a bulb behind the whole thing. So the square carries the lamp colour
+and the symbol is drawn near-black, always — an inversion, and the
+difference between this and a modern dash. Flat fills and no glow
+filter, because the colour *is* the light; this project already paid
+for the filter lesson on the needles.
+
+And it dissolved a constraint that was never there. Two rows of 73px
+against a 76px band looked like it forced a 12% shrink of every dial,
+and the owner had already been asked to choose between that and a
+single row. It forces nothing. The dials are **circles**, the row sits
+outboard of 1¼in where their corners are empty, and row two hangs 75px
+below the band and clears all three with room to spare. **The band was
+the wrong thing to measure against** — each dial's half-width at the
+row's own depth is the right one, and the answer was a calculation
+rather than a compromise.
+
+Then #276 took the squares away again:
+
+> *"I thought they were squares, but when I looked at the image,
+> they're actually slightly more rectangular than I thought."*
+
+The housing he had measured **had been cut about to test-fit the
+panel, straight through the telltale area**. Squares was a fair
+reading of a damaged part, and a photograph of an intact cluster is
+what corrected it: about 0.45 × 0.29in, roughly 1.6:1. The width
+agrees with his half inch, so the tape stands; the ratio is new.
+
+`TELLTALE_RATIO` is named because it is **the weakest number on this
+face**. A dark reflective lens photographed at an angle is poor
+material for a measurement and everything else here came off a tape.
+With `LENS_GAP` it is one of only two numbers on this row that are not
+his tape, and both say so in the file.
+
+### What the photograph also showed
+
+#277 drew what it could from that photograph and recorded what it
+could not. The right-hand group is **text, not pictograms** — DOOR and
+CRUISE CONTROL are printed words in the real lens, which is why those
+windows are wider and uneven rather than a uniform row. They are drawn
+as lettering here, and the ISO glyphs that appeared to be missing
+turned out not to be needed; demanding an icon would have meant
+inventing symbols the car does not use.
+
+The turn-signal lenses are arrows: *"The box for them isn't a box —
+it's like a box mixed with a triangle."* The **aperture** is the
+arrow, not the symbol inside it. The window comes to a point in the
+direction of travel, so a lit indicator reads as a moving arrow at the
+edge of vision where a pictogram in a rectangle would not — which is
+why the part is made that way. The glyph is reduced inside it, because
+a symbol at full size in an aperture of its own shape merges with it
+and the lamp stops reading as a symbol in a window.
+
+The seatbelt glyph draws the belt as a **gap** through the torso
+rather than a band over it, because these icons paint in
+`currentColor` and a strap over the body would disappear into it. The
+gap reads as the lens colour showing through, which is what the real
+lens does.
+
+Two things the photograph showed are recorded and **not built**, both
+raised in #276 as layout questions rather than faults. The row here
+draws twelve uniform windows, which is right for the left group and
+wrong for the right. And on the real cluster the telltales sit **in
+the corners** — above the tach and above the combined gauge, with the
+speedometer's crown rising between them and nothing directly above it
+— where the row here runs continuously outward from 1¼in. That they do
+not collide was checked and is true; the car leaves that space empty
+on purpose. Both want his eyes before anyone builds further to a
+photograph taken at an angle.
+
+### The sixth blank page, and the first from a cycle
+
+#274 shipped the week's sixth blank page and the first caused by an
+**import cycle** rather than by declaration order. The row sizes
+itself in inches, so it needs the face's scale; the scale lived in
+`Neoclassical`, which imports the row in order to draw it. The two
+imported each other, and the row read `PX_PER_IN_89` at module load
+while it was still in its temporal dead zone — *"Cannot access 'Ny'
+before initialization"*. Compiled clean, blank screen.
+
+`PX_PER_IN_89`, `DIAL_SCALE_89` and `px89` now live in `theme.js`,
+**which imports nothing**, so nothing it holds can be caught in a
+cycle. That property is the fix rather than the tidiness, and a test
+asserts the row never imports the layout it draws in. Both hold in the
+tree as of this entry: `theme.js` carries no `import` statement, and
+`Retro89Telltales.jsx` takes `px89` from it.
+
+### The figures on the face were at half size
+
+`1515b1b` **landed directly on `Version-3` with no pull request** —
+the first change to the cluster itself ever to reach this branch
+without one, and authored as Claude rather than FRANK. Its company is
+four docs commits pushed the same way on the same day: `5eb3c48`,
+`17d634e` and `8b8e32e` from the previous debrief, and `0c75840`,
+which followed #278 ten minutes after this entry's range closed.
+Recorded here as what it is, because a change nobody reviewed is not
+told apart from one that was by reading the log.
+
+Scaled against the tachometer's known 3¾in face: major ticks measure
+0.17in against 14px drawn, barely half; minor ticks 0.11in against
+7px, well under half; numerals 0.23in cap height, about 48px, against
+a literal `fontSize="19"`. In the commit's own words, *"every figure
+on the face was at under half its real size, which is most of why the
+dial read as a drawing of a cluster rather than as one."*
+
+It also fixed a fault the owner reported — the setting said 160 and
+the face drew 130. `speedoScale(speedo_max, unit)` was already being
+called at the top of the component and **its result was never
+referenced once**, the face drawing from a hardcoded `MPH_MAX = 130`
+while the stored setting said something else, so the needle ran past
+the last numeral on the dial. Nothing failed and nothing warned; the
+only symptom was a number on a screen disagreeing with a number in a
+settings page. **A computed value that nothing uses is worse than no
+computation, because it reads as wired up.** That is instance 24 under
+*Staleness* below. Verified in the tree for this entry: `speedo.max`
+and `speedo.step` are now read.
+
+Both scales stay, because Honda printed both; the unit setting decides
+which is the outer one and the inner is derived as *whichever is not
+outside* rather than assumed to be km/h. `R_MAIN * 0.70` for the inner
+ring came out with it — a fraction of the radius cannot know how big
+the numerals above it are, and at 48px the two scales sat ten pixels
+apart and collided. The ring is computed from where the outer numerals
+actually end.
+
+### The speedometer counts in tens (#278)
+
+#278 merged an hour after the rest, while this entry was being
+written, which is why the range runs to it. The owner, reading his own
+cluster: *"this speedometer, unlike the other ones, goes in
+increments of 10 ... 10, smaller tick representing 15, then 20,
+smaller tick, 30."* Sixteen numerals to 160, a minor tick on every
+five.
+
+`speedoScale` was giving eight, because it **caps a dial at nine
+intervals** — a cap that is correct for what it was written for. The
+Default Layout draws its numerals in a 56px pod and they collide past
+nine. It was one layout's crowding limit quietly imposing itself on a
+dial 620px across. The ceiling is a parameter now, with the pod's nine
+as its default. Passing a ceiling rather than hardcoding step 10 keeps
+the snapping that stops a metric dial counting 0, 18.6, 37.1 — and the
+finer ceiling made km/h *more* accurate, landing on 20s to a top of
+260 against a true 257.5 where nine intervals had overshot to 270.
+
+**And the 0.23in cap height turned out to describe the wrong dial.**
+It was measured off the tachometer, scaled against its known 3¾in
+face, and then applied to both. At 48px in 60px of arc the speedo ran
+70-80-90 together at the crown. That is not a drawing error to nudge
+smaller: both dials sweep 240°, the speedo fits sixteen numerals where
+the tach fits eight, so each numeral gets half the room. **The real
+part cannot have equal numerals either.** Numeral size is fitted per
+dial now and capped by the measurement — the tach is under its ceiling
+and keeps 48, the speedo takes 30. This is the same lesson as the
+15/16in that described two gauges, one night later: a measurement
+carries the object it was taken from.
+
+The 55 gets its own brighter yellow and a size between the two scales,
+*"a bigger text than the smaller numbers"* — it is the old federal
+limit, marked so it can be found without reading the numerals around
+it.
+
+### Two ways a check could not fail
+
+Both are written up in `verification-lessons.md`, and both were found
+by breaking a test rather than by reading it.
+
+**A clearance test that held its own copy of the numbers.** #275's
+test computed the row's position in local variables and passed against
+a row pushed 90px down into the dials — nothing it looked at came from
+the file. It reads `ROW1_Y` and `ROW2_Y` out of the source now. The
+commit calls it *"the fourth guard in this project to prove only that
+its own copy of the numbers was consistent"*, and #278 found three
+more of it an hour later — its first break pass went 6 of 9 and all
+three misses were that one shape. The fix both times was to export the
+thing and import it. It has its own section in
+`verification-lessons.md` now.
+
+**A mutation that never ran reports MISSED.** Twice in this range —
+#274 and #275 — break tests reported MISSED against mutations that had
+failed to apply at all, because apostrophes in the mutations' own
+descriptions broke the shell quoting: two in #274, three in #275. A
+MISSED meaning *the mutation never happened* is indistinguishable from
+a weak assertion until the mutation itself is checked, and re-running
+#275's three turned up a real gap — the lens had had no test at all.
+#277's three misses were the genuine kind: mutations that ran, walked
+through untested geometry, and got guards written for them.
+
+### The PRs in this range
+
+| | PR |
+|---|---|
+| The '89's telltale row | #273 |
+| The row measured off the spare housing; the scale moved to `theme.js` | #274 |
+| **The telltales are half-inch lenses** — and the band was the wrong constraint | #275 |
+| The telltales are rectangles, from a photograph of an intact housing | #276 |
+| **Seatbelt, door and cruise return** — "can't ever" is not "not yet" | #277 |
+| The scale drawn at the size the parts are; the speedo follows its setting | *none — direct to `Version-3`* |
+| The speedometer counts in tens, and each dial sizes its own numerals | #278 |
+| docs: the tens scale and the per-dial numeral fit | *none — direct to `Version-3`* |
+
+**Nothing open at the end of the range.** `0c75840`, the docs for
+#278, landed ten minutes after it and is the fifth commit on this
+branch with no PR behind it.
+
+**Suites at the end of the range**, both run rather than quoted:
+frontend 1665 passing across 93 suites, backend 561 passing with 2
+skipped.
+
+---
+
+## 2026-12-31 (small hours): the '89 face, rebuilt off the tape (#262–#272)
+
+Supersedes the midnight automated debrief, which covered #247–#261
+and ran before the night's real work started. Eleven PRs merged
+after it: **#262 through #272**.
+
+Almost all of it is the '89 Neoclassical face, rebuilt from tape
+measurements taken off the real cluster between midnight and two in
+the morning, over voice, with the owner reading numbers off the part.
+
+### What the face gained
+
+| | |
+|---|---|
+| dials | shrunk by one named factor, 0.954, to open a 76px band for the telltale row |
+| combined gauge | arc radius, sweep, pivot and danger band all now measured or derived |
+| car slot | measured trapezoid, base riding parallel to the rim, filled as an aperture |
+| labels | F and H beside their symbols, E and C a quarter inch clear of the slot |
+| second ring | 3/16in inside the bezel on all three dials, and nothing crosses it |
+| ticks | radial marks, three on fuel, two on coolant, red standing proud |
+| needles | no tail on fuel and temp, and a shadow under all of them |
+
+### Three things worth remembering over the fixes
+
+**A measurement can describe two different objects.** "15/16 of an
+inch" was read as the spacing between the needle hubs, and a whole
+gauge was built on it - pivots near the centre, needles sweeping
+outward - before a photograph showed the pivots out on the rim. It
+was the gap between the two ARCS. Read correctly it derives the
+pivot, which was the last estimate on the face. The number was never
+wrong; not asking what it spanned was.
+
+**A drawing error can rewrite a correct measurement.** The labels
+were placed radially outward from each hub, which points at the
+middle of the dial when needles sweep inward. Every letter landed
+inboard, the car slot appeared to swallow the E and the C, and the
+slot's correct 2in base was blamed, held at 1in for two rounds, and
+nearly re-measured. The owner found it in one sentence from a
+render.
+
+**A guess can disappear by finding the rule behind it.** The car
+slot's bow depth was the one figure nobody could measure, the edge
+sitting at an angle no tape reaches squarely. It never needed
+measuring: the base is concentric with the dial, and the dial is
+measured.
+
+### The PRs in this range
+
+| | PR |
+|---|---|
+| Debrief: 2026-12-31 | #262 |
+| The '89's needles and the combined gauge, off the panel | #263 |
+| Debrief: the open-PR line, corrected | #264 |
+| The '89's combined gauge, measured off the car | #265 |
+| The '89's car slot, re-measured | #266 |
+| The '89's labels, the second ring, and a base that rides the rim | #267 |
+| The '89's labels, placed against the face instead of a photograph | #268 |
+| No red bands on the '89's arcs | #269 |
+| The '89's arc ticks, and a needle that stopped reaching for the rim | #270 |
+| The '89's tick counts, and a shadow under the needles | #271 |
+| Everything on the '89's face sits inside the second ring | #272 |
+
+**Numbers at the end of the range.** 1597 → 1630 tests passing. Every
+PR break-tested; 56 of 58 mutations caught on the first pass, and the
+two misses produced the two strongest guards of the night - the
+radial-placement rule, and the one that proved a test can catch a
+blank page.
+
+*Written as a trailing `# Debrief` block at the foot of this file and
+moved here unedited, with the PR table added, so the record keeps one
+format and one chronological chain. Its "Still open" list was folded
+into `Open, with what each is waiting on` above, which is the live
+one.*
 
 ---
 
@@ -961,6 +1337,15 @@ refreshes it, it is not correct — it is a fossil.**
     shift lights. Instance 18 one level down: `sharedBehaviour` asks
     which modules a cluster reaches, not which of its instruments a
     behaviour actually touches.
+24. **A computed value that nothing referenced** (`1515b1b`) —
+    `speedoScale(speedo_max, unit)` was called at the top of
+    `Neoclassical` and its result never read, while the face drew from
+    a hardcoded `MPH_MAX = 130`. The setting said 160, the dial said
+    130, and the needle ran past the last numeral. Instance 14 —
+    *a correct unit nobody calls* — with the call present: **a
+    computed value that nothing uses is worse than no computation,
+    because it reads as wired up.** Grep for the result of every
+    derivation, not only for the derivation.
 
 ---
 
@@ -1300,76 +1685,3 @@ boost, shift lights, lap timer. Two instruments, not two themes.
 An Eco *mode* is probably redundant — Honda's ECON changes throttle
 mapping and the A/C compressor. If FRANK can change neither, the
 button is a light that does nothing.
-
----
-
-# Debrief — 2026-12-31, 02:00
-
-Supersedes the midnight automated debrief, which covered #247–#261
-and ran before the night's real work started. Eleven PRs merged
-after it: **#262 through #272**.
-
-Almost all of it is the '89 Neoclassical face, rebuilt from tape
-measurements taken off the real cluster between midnight and two in
-the morning, over voice, with the owner reading numbers off the part.
-
-## What the face gained
-
-| | |
-|---|---|
-| dials | shrunk by one named factor, 0.954, to open a 76px band for the telltale row |
-| combined gauge | arc radius, sweep, pivot and danger band all now measured or derived |
-| car slot | measured trapezoid, base riding parallel to the rim, filled as an aperture |
-| labels | F and H beside their symbols, E and C a quarter inch clear of the slot |
-| second ring | 3/16in inside the bezel on all three dials, and nothing crosses it |
-| ticks | radial marks, three on fuel, two on coolant, red standing proud |
-| needles | no tail on fuel and temp, and a shadow under all of them |
-
-## Three things worth remembering over the fixes
-
-**A measurement can describe two different objects.** "15/16 of an
-inch" was read as the spacing between the needle hubs, and a whole
-gauge was built on it - pivots near the centre, needles sweeping
-outward - before a photograph showed the pivots out on the rim. It
-was the gap between the two ARCS. Read correctly it derives the
-pivot, which was the last estimate on the face. The number was never
-wrong; not asking what it spanned was.
-
-**A drawing error can rewrite a correct measurement.** The labels
-were placed radially outward from each hub, which points at the
-middle of the dial when needles sweep inward. Every letter landed
-inboard, the car slot appeared to swallow the E and the C, and the
-slot's correct 2in base was blamed, held at 1in for two rounds, and
-nearly re-measured. The owner found it in one sentence from a
-render.
-
-**A guess can disappear by finding the rule behind it.** The car
-slot's bow depth was the one figure nobody could measure, the edge
-sitting at an angle no tape reaches squarely. It never needed
-measuring: the base is concentric with the dial, and the dial is
-measured.
-
-## Still open
-
-- **The telltale row.** Its 76px band exists and is empty. Twelve
-  squares, layout recorded in `default-layout-89.md`. Fill only
-  slots with a real signal behind them.
-- **Tick length.** `TICK_LEN` on the arcs is judged on screen, not
-  measured. The only unmeasured figure left on that face.
-- **Text sizes.** Raised as wrong early in the night, never
-  specified.
-- **The car model.** The slot is held open and empty for it.
-- **Hardware confirmation** of everything from #263 onward.
-- **A security pass**, which the owner asked for once the layouts
-  settle: Bluetooth pairing closed by default, the CAN service's
-  privileges, the open CORS origins, the Reboot button that does
-  nothing. He named the real worry himself - a car's computer holds
-  paired phone keys and saved Wi-Fi credentials, and sits in a car
-  park all day.
-
-## Numbers
-
-1597 → 1630 tests passing. Every PR break-tested; 56 of 58
-mutations caught on the first pass, and the two misses produced the
-two strongest guards of the night - the radial-placement rule, and
-the one that proved a test can catch a blank page.
