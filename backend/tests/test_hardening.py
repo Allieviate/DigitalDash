@@ -124,3 +124,112 @@ class TestCanUnitPrivilege:
         assert len(setters) == 1, (
             f"expected one privileged ip-link call, found {len(setters)}"
         )
+
+
+class TestCorsOriginRegex:
+    """CORS was '*' with a comment saying the fix was an origin regex
+    for loopback plus the private ranges. This is that regex under
+    test.
+
+    The exposure '*' carried was not theoretical. The dash answers
+    /system POST endpoints, reads settings, and sits on a car's
+    network. With '*' any page the kiosk browser visited could call
+    it and read the replies.
+    """
+
+    def _rx(self):
+        import re
+        import server
+        return re.compile(server.LOCAL_ORIGIN_REGEX)
+
+    def test_allows_every_address_dhcp_can_hand_out(self):
+        """The reason a fixed LIST was rejected: apiUrl.js derives the
+        backend from window.location.hostname so one build serves the
+        kiosk on localhost and a workbench browser on the Pi's
+        address. A list goes stale on the next lease - #161, every
+        call refused and the dash static. A range does not."""
+        rx = self._rx()
+        for origin in [
+            'http://localhost', 'http://localhost:3000',
+            'http://127.0.0.1:8001', 'http://[::1]:3000',
+            'http://10.0.0.5', 'http://10.255.255.254:3000',
+            'http://172.16.3.9', 'http://172.31.255.254:80',
+            'http://192.168.1.42', 'http://192.168.4.7:3000',
+            'http://169.254.10.1',          # laptop plugged straight in
+            'http://frank.local', 'http://frank.local:3000',
+        ]:
+            assert rx.match(origin), origin
+
+    def test_refuses_every_public_origin(self):
+        """Which is the entire exposure."""
+        rx = self._rx()
+        for origin in [
+            'http://evil.com', 'https://evil.com',
+            'http://1.2.3.4', 'http://11.0.0.1',
+            'http://emergent.sh',
+        ]:
+            assert not rx.match(origin), origin
+
+    SUFFIX_ATTACKS = [
+        'http://192.168.1.1.evil.com',
+        'http://localhost.evil.com',
+        'http://127.0.0.1.evil.com',
+        'http://frank.local.evil.com',
+        'http://[::1].evil.com',
+    ]
+
+    def test_suffix_attacks_under_starlettes_own_matcher(self):
+        """Starlette calls fullmatch, which is what actually stops
+        these - not the ^ and $. Checked the way the middleware
+        really evaluates it, so the test cannot pass for a reason
+        the production path does not share."""
+        rx = self._rx()
+        for origin in self.SUFFIX_ATTACKS:
+            assert not rx.fullmatch(origin), origin
+
+    def test_the_anchors_hold_under_search_too(self):
+        """The anchors are redundant for Starlette and kept anyway,
+        because a pattern this shape gets reused: drop them and a
+        caller using search hands every private-looking suffix to
+        anyone.
+
+        A first version of this test used re.match, which anchors
+        the start by itself - so deleting the leading ^ changed
+        nothing it could see, and a break test walked straight
+        through. search is what makes both anchors load-bearing."""
+        rx = self._rx()
+        for origin in self.SUFFIX_ATTACKS:
+            assert not rx.search(origin), origin
+        for origin in ['http://evil.com/http://localhost',
+                       'https://evil.com#http://192.168.1.1']:
+            assert not rx.search(origin), origin
+
+    def test_private_range_boundaries(self):
+        """172.16-31 is the private block. 172.15 and 172.32 are
+        public, and a lazy 172\\. would hand both to anyone."""
+        rx = self._rx()
+        assert rx.match('http://172.16.0.1')
+        assert rx.match('http://172.31.0.1')
+        assert not rx.match('http://172.15.0.1')
+        assert not rx.match('http://172.32.0.1')
+
+    def test_https_is_absent_deliberately(self):
+        """Nothing here serves TLS, so an https origin reaching this
+        API means something unexpected is in front of it."""
+        rx = self._rx()
+        assert not rx.match('https://localhost:3000')
+        assert not rx.match('https://192.168.1.42')
+
+    def test_star_is_gone_from_the_source(self):
+        import pathlib
+        src = pathlib.Path(__file__).resolve().parents[1].joinpath('server.py').read_text()
+        assert "os.environ.get('CORS_ORIGINS', '*')" not in src
+        assert 'allow_origin_regex=LOCAL_ORIGIN_REGEX' in src
+
+    def test_an_explicit_list_still_wins(self):
+        """CORS_ORIGINS is a deliberate act and should override the
+        regex rather than being intersected with it."""
+        import pathlib
+        src = pathlib.Path(__file__).resolve().parents[1].joinpath('server.py').read_text()
+        assert "_cors_env = os.environ.get('CORS_ORIGINS', '').strip()" in src
+        assert 'if _cors_env:' in src

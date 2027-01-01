@@ -1023,22 +1023,72 @@ app.include_router(api_router)
 # turning it off costs nothing and removes the only reason '*' was
 # dangerous.
 #
-# The origin list is deliberately left permissive, because pinning it
-# would break something that was built on purpose: apiUrl.js derives
-# the backend from window.location.hostname so that ONE build serves
-# the Pi's own kiosk on localhost AND a browser on the workbench
-# pointed at the Pi's address, and keeps working when DHCP moves it.
-# A fixed origin list has to guess all three and goes stale on the
-# next lease - which is the #161 failure mode, every API call refused
-# and the dash sitting there static.
+# The origin list WAS '*', with a comment saying the proper fix was
+# an origin regex for loopback plus the private ranges. This is that
+# regex.
 #
-# Narrowing it properly means an origin regex for loopback plus the
-# private ranges, which is a real change wanting a real test on the
-# bench. CORS_ORIGINS still overrides for anyone who wants it now.
-app.add_middleware(
-    CORSMiddleware,
-    allow_credentials=False,
-    allow_origins=os.environ.get('CORS_ORIGINS', '*').split(','),
-    allow_methods=["*"],
-    allow_headers=["*"],
+# Pinning a fixed LIST would break something built on purpose:
+# apiUrl.js derives the backend from window.location.hostname so that
+# ONE build serves the Pi's own kiosk on localhost AND a browser on
+# the workbench pointed at the Pi's address, and keeps working when
+# DHCP moves it. A list has to guess all three and goes stale on the
+# next lease - the #161 failure mode, every call refused and the dash
+# sitting there static.
+#
+# A regex over the ranges a car's dash can legitimately be reached
+# from has no such problem: every address DHCP can hand out on a home
+# or workshop network already matches, so the lease can move freely.
+#
+#   loopback      localhost, 127/8, [::1]
+#   private       10/8, 172.16-31/12, 192.168/16
+#   link-local    169.254/16, for a laptop plugged straight in
+#   mDNS          <host>.local
+#
+# What it refuses is every PUBLIC origin - which is the entire
+# exposure.
+#
+# Starlette evaluates this with fullmatch, so "192.168.1.1.evil.com"
+# cannot match the 192.168 branch however the pattern is anchored -
+# fullmatch is what stops it, not the ^ and $. They are kept anyway,
+# and belt-and-braces is the wrong reason to keep them: a pattern
+# this shape WILL eventually be reused somewhere that calls search,
+# and unanchored it hands every private-looking suffix to anyone. The
+# tests check it under search as well as under fullmatch, so the
+# anchors are not decoration that can be tidied away.
+#
+# https is absent deliberately: nothing here serves TLS, so an https
+# origin reaching this API would mean something unexpected is in
+# front of it, and that is worth refusing rather than accommodating.
+#
+# CORS_ORIGINS still overrides, and when it is set the regex is not
+# used - an explicit list is a deliberate act and should win.
+LOCAL_ORIGIN_REGEX = (
+    r'^http://('
+    r'localhost'
+    r'|127\.\d{1,3}\.\d{1,3}\.\d{1,3}'
+    r'|\[::1\]'
+    r'|10\.\d{1,3}\.\d{1,3}\.\d{1,3}'
+    r'|172\.(?:1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}'
+    r'|192\.168\.\d{1,3}\.\d{1,3}'
+    r'|169\.254\.\d{1,3}\.\d{1,3}'
+    r'|[A-Za-z0-9][A-Za-z0-9-]*\.local'
+    r')(:\d{1,5})?$'
 )
+
+_cors_env = os.environ.get('CORS_ORIGINS', '').strip()
+if _cors_env:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_credentials=False,
+        allow_origins=[o.strip() for o in _cors_env.split(',') if o.strip()],
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+else:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_credentials=False,
+        allow_origin_regex=LOCAL_ORIGIN_REGEX,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
