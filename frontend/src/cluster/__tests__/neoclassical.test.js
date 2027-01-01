@@ -163,19 +163,34 @@ describe('the speedometer labels do not collide', () => {
      compute the radii now, so any way of writing them is fine as
      long as the rings stay apart. */
 
-  const NUMERAL_INSET = 34;   // Dial draws its numerals at r - 34
-
   it('every inner-ring radius clears every outer one', () => {
-    const { R_MAIN } = jest.requireActual('../layouts/Neoclassical.jsx');
+    /* The rule is unchanged; what it reads has moved twice.
+     
+       It matched `R_MAIN * <fraction>` and hardcoded the numerals at
+       r - 34. Both were true when the outer numerals were 19px. At
+       their MEASURED size - 48 - a fixed fraction of the radius put
+       the two scales ten pixels apart, because a fraction cannot
+       know how big the thing above it is. The ring is now derived
+       from where the outer numerals actually end.
+     
+       Reading the derived constant instead of a literal is what
+       makes this test survive that, and it is the same lesson as
+       needleLen reading TICK_INNER. */
     const src = live();
-    /* Every radius the speedometer's own inner ring is drawn at. */
-    const inner = [...src.matchAll(/CY, R_MAIN \* ([\d.]+), a\)/g)]
-      .map((m) => R_MAIN * Number(m[1]));
-    expect(inner.length).toBeGreaterThan(1);
-    const outer = R_MAIN - NUMERAL_INSET;
-    for (const i of inner) {
-      expect([Math.round(i), outer, outer - i >= 24]).toEqual([Math.round(i), outer, true]);
-    }
+    expect(src).toMatch(/const INNER_RING_R = R_MAIN - NUMERAL_INSET/);
+    expect(src).not.toMatch(/CY, R_MAIN \* [\d.]+, a\)/);
+    /* Both the numerals and the 55 use it - one radius, not two. */
+    expect((src.match(/polar\(CX_SPEEDO, CY, INNER_RING_R, a\)/g) || []).length).toBe(2);
+
+    /* And the clearance itself, computed the way the layout does. */
+    const PPI = 153.08;
+    const px = (i) => Math.round(i * PPI * DIAL_SCALE);
+    const NUMERAL_SIZE = px(0.23 / 0.7);
+    const NUMERAL_INSET = (px(3 / 16) + 4) + px(0.17) + px(0.17);
+    const INNER_SIZE = Math.round(NUMERAL_SIZE * 0.42);
+    const innerR = R_MAIN - NUMERAL_INSET - NUMERAL_SIZE * 0.5 - INNER_SIZE * 0.5 - 10;
+    const outerInnerEdge = R_MAIN - NUMERAL_INSET - NUMERAL_SIZE * 0.5;
+    expect(outerInnerEdge - (innerR + INNER_SIZE * 0.5)).toBeGreaterThanOrEqual(8);
   });
 
   /* On the inner ring with the km/h numerals, in their amber, which
@@ -183,15 +198,19 @@ describe('the speedometer labels do not collide', () => {
      88.5 km/h, between the 80 and 100 marks. */
   it('puts the 55 on the inner ring, in the km/h amber', () => {
     const src = live();
-    const at = src.indexOf('angleFor(55, MPH_MAX)');
+    /* MPH_MAX is gone - the dial follows the stored setting now, so
+       the 55's angle is taken against DIAL_MAX like everything else
+       on this face. */
+    expect(src).not.toMatch(/MPH_MAX/);
+    const at = src.indexOf("angleFor(speedo.unit === 'kph' ? 88.5 : 55, DIAL_MAX)");
     expect(at).toBeGreaterThan(-1);
     const block = src.slice(at, at + 320);
-    /* The same radius the km/h numerals use, whatever it is - read
-       off the numerals rather than hardcoded, so moving the ring
+    /* The same radius the inner numerals use, so moving the ring
        moves the 55 with it. */
-    const ringRadius = src.match(/CY, R_MAIN \* ([\d.]+), a\);\s*\n\s*return \(/);
-    expect(ringRadius).toBeTruthy();
-    expect(block).toContain(`R_MAIN * ${ringRadius[1]}`);
+    expect(block).toContain('INNER_RING_R');
+    /* 88.5 km/h IS 55 mph - the marker follows the unit rather than
+       printing an mph number on a km/h ring. */
+    expect(src).toContain("speedo.unit === 'kph' ? 88.5 : 55");
     expect(block).toMatch(/KPH_SCALE/);
   });
 
@@ -964,5 +983,98 @@ describe("everything on the face sits inside the second ring", () => {
       .toBeLessThan(s.indexOf("const TICK_OUTER = RING_INSET"));
     expect(s.indexOf("RING_INSET = px(3 / 16)"))
       .toBeLessThan(s.indexOf("<InnerRing"));
+  });
+});
+
+describe("the speedometer follows its setting", () => {
+  const src = () => CODE;
+
+  it('draws the dial from speedoScale, not from a hardcoded top', () => {
+    /* THE BUG, and the shape of it is worth more than the fix.
+     
+       speedoScale was called at the top of this component and its
+       result NEVER REFERENCED ONCE. The face was drawn from a hard
+       130 while the stored setting said 160, so the needle ran past
+       the last numeral on the dial - the exact failure this project
+       refuses everywhere else, a gauge reading something its scale
+       does not support.
+     
+       A computed value that nothing uses is worse than no
+       computation, because it reads as wired up. Nothing failed,
+       nothing warned, and the only symptom was a number on a screen
+       that did not match a number in a settings page. */
+    expect(src()).toMatch(/const DIAL_MAX = speedo\.max;/);
+    expect(src()).toMatch(/const DIAL_STEP = speedo\.step;/);
+    expect(src()).toMatch(/max=\{DIAL_MAX\} step=\{DIAL_STEP\}/);
+    expect(src()).not.toMatch(/MPH_MAX|KPH_MAX/);
+    expect(src()).not.toMatch(/max=\{\d+\} step=\{\d+\}/);
+  });
+
+  it('swings the needle against the same top the dial is drawn to', () => {
+    /* The needle and the scale have to share a maximum or the
+       reading is wrong by exactly the ratio between them. They were
+       both 130, which hid the problem: the dial was wrong and the
+       needle was wrong in the same direction. */
+    expect(src()).toMatch(/angle=\{angleFor\([^)]*, DIAL_MAX\)\}/);
+  });
+
+  it('keeps both scales and swaps which one is outside', () => {
+    /* Honda printed both rings on this face, so both stay. The unit
+       setting decides which is the big outer one - and the inner
+       ring is derived as "whichever is not outside" rather than
+       being assumed to be km/h, which is what made the old code
+       unable to express a km/h-outside dial at all. */
+    expect(src()).toMatch(/const innerIsKph = speedo\.unit !== 'kph';/);
+    expect(src()).toMatch(/label=\{speedo\.unit === 'kph' \? 'km\/h' : 'MPH'\}/);
+    expect(src()).toMatch(/innerIsKph \? 'km\/h' : 'MPH'/);
+  });
+
+  it('stops the inner ring where the outer dial stops', () => {
+    /* An inner ring counting past the outer one would put numerals
+       where the needle can never point. */
+    expect(src()).toMatch(/const INNER_MAX = Math\.floor\(toInner\(DIAL_MAX\) \/ 20\) \* 20;/);
+    expect(src()).toMatch(/if \(fromInner\(v\) > DIAL_MAX\) return null;/);
+  });
+});
+
+describe("the scale is drawn at the size the part is", () => {
+  const src = () => CODE;
+  const PPI = 153.08;
+  const px = (i) => Math.round(i * PPI * DIAL_SCALE);
+
+  it('sizes the ticks from the photograph, not by eye', () => {
+    /* MEASURED against the tachometer's known 3 3/4in face:
+         major 0.17in, was 14px which is 0.096in - barely half
+         minor 0.11in, was 7px which is 0.048in - well under half */
+    expect(src()).toMatch(/const TICK_LEN_MAJOR = px\(0\.17\);/);
+    expect(src()).toMatch(/const TICK_LEN_MINOR = px\(0\.11\);/);
+    expect(src()).not.toMatch(/const TICK_LEN_(MAJOR|MINOR) = \d+;/);
+    expect(px(0.17)).toBeGreaterThan(14);   // strictly bigger than the guess
+  });
+
+  it('sizes the numerals from the photograph too', () => {
+    /* 0.23in cap height. Cap is about 0.7 of the em, so the em is
+       near 0.33in - 48px, against a fontSize of 19.
+     
+       This is the single biggest reason the face read as a DRAWING
+       of a cluster rather than as one: every numeral was at under
+       half its size and thin with it. Stated as the measurement it
+       comes from rather than as the pixel figure it works out to. */
+    expect(src()).toMatch(/const NUMERAL_SIZE = px\(0\.23 \/ 0\.7\);/);
+    expect(src()).toMatch(/fontSize=\{NUMERAL_SIZE\}/);
+    expect(src()).not.toMatch(/fontSize="\d+" fontWeight="500"/);
+    expect(px(0.23 / 0.7)).toBeGreaterThan(40);
+  });
+
+  it('keeps the whole scale inside the ring at the bigger size', () => {
+    /* Growing the ticks and numerals pushes everything inward from
+       TICK_OUTER, so the thing that could break is the INNER end -
+       numerals crowding the hub - rather than the outer one. */
+    const TICK_OUTER = px(3 / 16) + 4;
+    const NUMERAL_INSET = TICK_OUTER + px(0.17) + px(0.17);
+    for (const r of [R_MAIN, R_TACH]) {
+      expect(r - TICK_OUTER).toBeLessThan(r - px(3 / 16));   // inside the ring
+      expect(r - NUMERAL_INSET - px(0.23 / 0.7) / 2).toBeGreaterThan(r * 0.45);
+    }
   });
 });

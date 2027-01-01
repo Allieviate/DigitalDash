@@ -164,8 +164,23 @@ export const RING_INSET = px(3 / 16);
 
 const TICK_GAP = 4;                               // air inside the ring
 const TICK_OUTER = RING_INSET + TICK_GAP;
-const TICK_LEN_MAJOR = 14;
-const TICK_LEN_MINOR = 7;
+/* MEASURED off the owner's photograph of an intact cluster, scaled
+   against the tachometer's known 3 3/4in face.
+ 
+     major tick   0.17in   was 14px, which is 0.096in - barely half
+     minor tick   0.11in   was 7px, 0.048in - well under half
+     numerals     0.23in cap height, against a fontSize of 19
+ 
+   The whole scale was drawn small and thin. On the real face the
+   numerals are chunky and fill the dial; the first build had them
+   at under half their size, which is the single biggest reason the
+   '89 read as a drawing of a cluster rather than as one. */
+const TICK_LEN_MAJOR = px(0.17);
+const TICK_LEN_MINOR = px(0.11);
+/* Cap height is about 0.7 of the em, so a 0.23in cap wants an em
+   near 0.33in. Stated as the measurement it comes from rather than
+   as the pixel figure it works out to. */
+const NUMERAL_SIZE = px(0.23 / 0.7);
 const TICK_INNER = TICK_OUTER + TICK_LEN_MAJOR;
 const NUMERAL_INSET = TICK_INNER + TICK_LEN_MAJOR;
 const needleLen = (r) => r - TICK_INNER;
@@ -424,8 +439,8 @@ const Dial = ({ cx, cy, r, max, step, label, sub, band = null, testId }) => {
     );
     const n = polar(cx, cy, r - NUMERAL_INSET, a);
     ticks.push(
-      <text key={`n${i}`} x={n.x} y={n.y + 8} fill={NUMERAL}
-        fontSize="19" fontWeight="500" textAnchor="middle"
+      <text key={`n${i}`} x={n.x} y={n.y + NUMERAL_SIZE * 0.35} fill={NUMERAL}
+        fontSize={NUMERAL_SIZE} fontWeight="500" textAnchor="middle"
         fontFamily="Helvetica, Arial, sans-serif">{i * step}</text>,
     );
     /* Minor ticks between the majors, which the stock face has. */
@@ -498,8 +513,35 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
      so a km/h driver never sees mph again; the stock face just
      printed both rings. The spec calls this "better than what we do
      now" and it is. */
-  const MPH_MAX = 130;
-  const KPH_MAX = 200;
+  /* THE DIAL FOLLOWS THE SETTING. It did not: speedoScale was called
+     at the top of this component, its result never referenced once,
+     and the face drawn from a hard 130 while the stored setting said
+     160. The needle ran past the last numeral on the dial, which is
+     the exact failure this project refuses everywhere else - a gauge
+     reading something the scale does not support.
+   
+     A computed value that nothing uses is worse than no computation:
+     it reads as wired up. */
+  const DIAL_MAX = speedo.max;
+  const DIAL_STEP = speedo.step;
+  /* The inner ring is whichever unit is NOT on the outer one, so the
+     two never show the same scale twice and never lose one. */
+  const innerIsKph = speedo.unit !== 'kph';
+  const toInner = (outer) => (innerIsKph ? outer * 1.609344 : outer / 1.609344);
+  const fromInner = (inner) => (innerIsKph ? inner / 1.609344 : inner * 1.609344);
+  const INNER_MAX = Math.floor(toInner(DIAL_MAX) / 20) * 20;
+  /* DERIVED from where the outer numerals actually end, not a
+     fraction of the radius.
+   
+     It was R_MAIN * 0.70, chosen when the outer numerals were 19px.
+     At their measured size - 48 - the two scales sat ten pixels
+     apart and ran into each other. A fraction of the radius cannot
+     know that: it has no idea how big the thing above it is.
+   
+     Half the outer numeral, half the inner one, and a gap. */
+  const INNER_SIZE = Math.round(NUMERAL_SIZE * 0.42);
+  const INNER_RING_R = R_MAIN - NUMERAL_INSET
+    - NUMERAL_SIZE * 0.5 - INNER_SIZE * 0.5 - 10;
 
   return (
    <SelfTestContext.Provider value={selfTest.active}>
@@ -525,21 +567,17 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
         angle={angleFor(rpm / 1000, tach.maxRpm / 1000)} />
 
       {/* Speedometer, centre and largest. */}
-      <Dial cx={CX_SPEEDO} cy={CY} r={R_MAIN} max={MPH_MAX} step={10}
-        label="MPH" testId="neo-speedo" />
+      <Dial cx={CX_SPEEDO} cy={CY} r={R_MAIN} max={DIAL_MAX} step={DIAL_STEP}
+        label={speedo.unit === 'kph' ? 'km/h' : 'MPH'} testId="neo-speedo" />
       {/* The inner km/h ring, in amber. */}
       <g data-testid="neo-speedo-kph">
-        {Array.from({ length: KPH_MAX / 20 + 1 }, (_, i) => {
+        {Array.from({ length: INNER_MAX / 20 + 1 }, (_, i) => {
           const v = i * 20;
-          const a = angleFor(v / 1.609344, MPH_MAX);
-          if (v / 1.609344 > MPH_MAX) return null;
-          /* The inner ring sits 28px inside the mph numerals, not 16.
-             At 16 the two scales collided - "140" ran into "90" and
-             "160" into "100" - which is the sort of thing that looks
-             like a font problem and is really a radius one. */
-          const p = polar(CX_SPEEDO, CY, R_MAIN * 0.70, a);
+          const a = angleFor(fromInner(v), DIAL_MAX);
+          if (fromInner(v) > DIAL_MAX) return null;
+          const p = polar(CX_SPEEDO, CY, INNER_RING_R, a);
           return (
-            <text key={v} x={p.x} y={p.y + 6} fill={KPH_SCALE} fontSize="15"
+            <text key={v} x={p.x} y={p.y + 6} fill={KPH_SCALE} fontSize={INNER_SIZE}
               textAnchor="middle" fontFamily="Helvetica, Arial, sans-serif">{v}</text>
           );
         })}
@@ -549,7 +587,7 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
             superimposed. */}
         <text x={CX_SPEEDO} y={KPH_LABEL_Y} fill={KPH_SCALE} fontSize="13"
           letterSpacing="1" textAnchor="middle"
-          fontFamily="Helvetica, Arial, sans-serif">km/h</text>
+          fontFamily="Helvetica, Arial, sans-serif">{innerIsKph ? 'km/h' : 'MPH'}</text>
       </g>
       {/* The amber 55, the old US national limit, printed on the face
           between 50 and 60. A detail with no function whatsoever,
@@ -565,9 +603,9 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
            neighbour, which at this radius is less than the numerals
            are wide. 55 mph is 88.5 km/h, between the 80 and 100
            marks, so there is clear space for it there. */
-        const a = angleFor(55, MPH_MAX);
-        const p = polar(CX_SPEEDO, CY, R_MAIN * 0.70, a);
-        return <text x={p.x} y={p.y + 6} fill={KPH_SCALE} fontSize="16"
+        const a = angleFor(speedo.unit === 'kph' ? 88.5 : 55, DIAL_MAX);
+        const p = polar(CX_SPEEDO, CY, INNER_RING_R, a);
+        return <text x={p.x} y={p.y + 6} fill={KPH_SCALE} fontSize={INNER_SIZE + 2}
           fontWeight="700" textAnchor="middle"
           fontFamily="Helvetica, Arial, sans-serif"
           data-testid="neo-speedo-55">55</text>;
@@ -596,7 +634,7 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
           fontFamily="Menlo, Consolas, monospace"
           data-testid="neo-trip">{tripText}</text>
       </g>
-      <Needle cx={CX_SPEEDO} cy={CY} len={needleLen(R_MAIN)} angle={angleFor(mph, MPH_MAX)} />
+      <Needle cx={CX_SPEEDO} cy={CY} len={needleLen(R_MAIN)} angle={angleFor(speedo.unit === 'kph' ? mph * 1.609344 : mph, DIAL_MAX)} />
 
       {/* Fuel and temperature: ONE unit, not two gauges, with the
           needles pivoting at the outer edges and sweeping inward.
