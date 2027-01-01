@@ -85,7 +85,23 @@ import { useSelfTest } from '../selfTest';
    A constraint that dissolves when you measure the right thing. */
 const SQ = px89(0.5);
 const SQ_W = SQ;
-const SQ_H = SQ;
+/* RECTANGLES, not squares, and that came from a photograph rather
+   than the tape.
+ 
+   The housing he measured had been cut about to test-fit the panel,
+   right through the telltale area, so the squares were a reasonable
+   reading of a damaged part: "I thought they were squares, but when
+   I looked at the image, they're actually slightly more rectangular
+   than I thought."
+ 
+   Measured off the photograph at 61.6 px/in, a box is about 0.45in
+   wide and 0.29in tall - call it 1.6:1. The width agrees with his
+   half inch; the height is the new part, and it is the number least
+   worth trusting here, a dark reflective lens shot at an angle
+   being poor material for a tape. TELLTALE_RATIO is where to change
+   it when he measures an uncut one. */
+const TELLTALE_RATIO = 0.62;            // height as a fraction of width
+const SQ_H = Math.round(SQ * TELLTALE_RATIO);
 const SQ_R = 4;
 /* The symbol fills the lens rather than floating in it - "the
    telltale light needs to fit that box". 0.62 of the box leaves a

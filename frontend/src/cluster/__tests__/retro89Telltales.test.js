@@ -191,7 +191,19 @@ describe("the '89's telltale row", () => {
        had made the row look wrong on the panel. */
     expect(SRC).toMatch(/const SQ = px89\(0\.5\);/);
     expect(SRC).toMatch(/const SQ_W = SQ;/);
-    expect(SRC).toMatch(/const SQ_H = SQ;/);
+    /* RECTANGLES, not squares. The housing he measured had been cut
+       about to test-fit the panel, straight through the telltale
+       area, so "squares" was a fair reading of a damaged part. A
+       photograph of an intact cluster put them at roughly 1.6:1.
+     
+       The width is his tape and is trusted; the ratio came off a
+       dark reflective lens shot at an angle and is the number least
+       worth trusting on this face, which is why it is named. */
+    expect(SRC).toMatch(/const TELLTALE_RATIO = 0\.\d+;/);
+    expect(SRC).toMatch(/const SQ_H = Math\.round\(SQ \* TELLTALE_RATIO\);/);
+    const ratio = Number(SRC.match(/const TELLTALE_RATIO = ([\d.]+);/)[1]);
+    expect(ratio).toBeLessThan(1);          // wider than tall
+    expect(ratio).toBeGreaterThan(0.4);     // but not the 3:1 slab it replaced
     expect(SRC).toMatch(/const ROW_START = px89\(1\.25\)/);
     expect(SRC).not.toMatch(/const GAP =/);
     expect(SRC).not.toMatch(/px89\(0\.75\)/);
