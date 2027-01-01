@@ -66,10 +66,31 @@ import { useSelfTest } from '../selfTest';
  * room above the dials here than on the car. The width is his tape;
  * the height is what is left.
  */
-const SQ_W = px89(0.75);       // 3/4in, measured
-const SQ_H = 34;               // what the band allows, two rows deep
+/* SQUARES, half an inch. The 3/4in was a re-measure away from being
+   right: "these are squares, so it needs to be half an inch, which
+   is more accurate."
+ 
+   A 1/2in square is 73px, against the 110 x 34 rectangle it
+   replaces - NARROWER than what was there, not wider, which is the
+   thing that made the first version look wrong on the panel.
+ 
+   AND NOTHING HAD TO GIVE FOR IT. Two rows of 73 need 150px against
+   a 76px band, which looked like it forced a 12% shrink of every
+   dial. It does not: the dials are CIRCLES, and the row sits
+   outboard of 1 1/4in where their corners are empty. Row two hangs
+   75px below the band and still clears all three - checked against
+   each dial's half-width at the row's own depth rather than against
+   the band, which is the measurement that was being made wrongly.
+ 
+   A constraint that dissolves when you measure the right thing. */
+const SQ = px89(0.5);
+const SQ_W = SQ;
+const SQ_H = SQ;
 const SQ_R = 4;
-const GLYPH = 22;
+/* The symbol fills the lens rather than floating in it - "the
+   telltale light needs to fit that box". 0.62 of the box leaves a
+   margin the lens reads through at arm's length. */
+const GLYPH = Math.round(SQ_H * 0.62);
 /* THE TWO ROWS DO NOT LINE UP, and that is the part, not a slip.
  *
  *   "They're a little weird. The second row starts an extra half an
@@ -82,11 +103,36 @@ const GLYPH = 22;
 const ROW_START = px89(1.25);       // row one, inner edge from centre
 const ROW2_OFFSET = px89(0.5);      // row two starts this much further out
 const ROW2_START = ROW_START + ROW2_OFFSET;
-const ROW1_Y = 20;             // centres, inside the 76px band
-const ROW2_Y = 58;
+const ROW1_Y = Math.round(SQ / 2) + 2;        // row one sits in the band
+const ROW2_Y = ROW1_Y + SQ + 4;               // row two below it, clear of the dials
 
 const FRAME = '#3b3733';
 const EMPTY_FRAME = '#2f2c28';
+
+/* THE WHOLE BOX IS A LENS, which is how the part works.
+ *
+ *   "Since the old one had the telltale lights with the lens, do we
+ *    basically want to replicate the same thing where the entire box
+ *    glows?"
+ *
+ * On the original there is no icon printed on a dark face with a
+ * bulb behind it - there is a coloured lens with the symbol MASKED
+ * OUT of it, and a bulb behind the whole thing. Lit, the square
+ * glows in the lens colour and the symbol reads as the dark shape
+ * inside it. Unlit, it is a dark tinted square and the symbol is
+ * barely there.
+ *
+ * So the symbol is drawn in the FACE colour over a filled square,
+ * not in the lamp colour over nothing. That inversion is the whole
+ * difference between this and a modern dash, and it is why an '89
+ * cluster looks the way it does at night.
+ *
+ * Flat fills, no glow filter. A filter would re-rasterise every
+ * frame a lamp changed and this project has already paid for that
+ * lesson on the needles; the lens reads correctly without one
+ * because the colour IS the light. */
+const LENS_UNLIT = 0.16;       // how much of its colour a dark lens keeps
+const LENS_SYMBOL = '#17150f'; // the masked-out symbol, near-black
 
 /* WHAT GOES WHERE.
  *
@@ -167,19 +213,23 @@ const rowX = (count, i, cx, start) => {
   return cx + side * (start + outward * SQ_W + SQ_W / 2);
 };
 
-const Slot = ({ x, y, slot, lit, monitored }) => {
+const Slot = ({ x, y, slot, lit }) => {
   const entry = slot.lamp ? entryFor(slot.lamp) : null;
   const empty = !entry;
+  const lens = entry ? SEVERITY[entry.severity] : null;
   return (
     <g data-testid={`neo-telltale-${slot.lamp || `empty-${slot.was}`}`}>
       <rect
         x={x - SQ_W / 2} y={y - SQ_H / 2} width={SQ_W} height={SQ_H} rx={SQ_R}
-        fill="none" stroke={empty ? EMPTY_FRAME : FRAME} strokeWidth="1.4"
+        fill={empty ? 'none' : lens}
+        fillOpacity={empty ? 0 : (lit ? 1 : LENS_UNLIT)}
+        stroke={empty ? EMPTY_FRAME : FRAME} strokeWidth="1.4"
+        data-lit={lit ? '1' : '0'}
       />
       {entry && (
         <IsoSymbol
           x={x} y={y} icon={entry.icon} size={GLYPH}
-          color={lit ? SEVERITY[entry.severity] : '#4a463f'}
+          color={LENS_SYMBOL}
           testId={`neo-telltale-glyph-${slot.lamp}`}
         />
       )}

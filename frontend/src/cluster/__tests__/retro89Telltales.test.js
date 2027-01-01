@@ -6,7 +6,9 @@ import {
 import {
   LAMP_CATALOGUE, LAMP_OVERFLOW_CATALOGUE, TURN_SIGNAL_CATALOGUE,
 } from '../chrome';
-import { TELLTALE_BAND_H } from '../layouts/Neoclassical';
+import { TELLTALE_BAND_H, DIAL_SCALE } from '../layouts/Neoclassical';
+
+const PPI = 153.08;
 
 const SRC = fs.readFileSync(
   path.join(__dirname, '..', 'layouts', 'Retro89Telltales.jsx'), 'utf8');
@@ -114,17 +116,54 @@ describe("the '89's telltale row", () => {
     expect(at(RETRO89_ROW_2, 2)).toMatchObject({ lamp: 'turn_right', was: 'turn right' });
   });
 
-  it('fits inside the band the dials were shrunk to make', () => {
-    /* 0.954 was chosen as the smallest shrink that would leave room
-       for this row, so the row overflowing the band would mean the
-       dials were shrunk for nothing. */
-    const h = Number(SRC.match(/const SQ_H = (\d+);/)[1]);
-    const r1 = Number(SRC.match(/const ROW1_Y = (\d+);/)[1]);
-    const r2 = Number(SRC.match(/const ROW2_Y = (\d+);/)[1]);
-    expect(r1 - h / 2).toBeGreaterThanOrEqual(0);
-    expect(r2 + h / 2).toBeLessThanOrEqual(TELLTALE_BAND_H);
-    /* And the two rows must not overlap each other. */
-    expect(r2 - r1).toBeGreaterThanOrEqual(h);
+  it('clears all three dials, which is the constraint that matters', () => {
+    /* NOT "fits inside the band", which is what this asserted and
+       which the row no longer does - row two hangs 75px below it.
+     
+       That looked for an hour like a 1/2in square forcing a 12%
+       shrink of every dial: two rows of 73px against a 76px band.
+       It forces nothing. The dials are CIRCLES and the row sits
+       outboard of 1 1/4in, where their corners are empty. The band
+       was the wrong thing to measure against; each dial's
+       half-width at the row's own depth is the right one.
+     
+       A constraint that dissolves when you measure the right thing,
+       so this asserts the thing that actually has to hold. */
+    const sq = Number(SRC.match(/const SQ = px89\(0\.5\);/) ? 73 : 0);
+    expect(sq).toBe(73);
+    const CY = 386;
+    const R_MAIN = Math.round((4.25 / 2) * PPI * DIAL_SCALE);
+    const R_SIDE = Math.round((3.75 / 2) * PPI * DIAL_SCALE);
+    const start = Math.round(1.25 * PPI * DIAL_SCALE);
+    const start2 = start + Math.round(0.5 * PPI * DIAL_SCALE);
+    /* READ OFF THE SOURCE, not recomputed here. Written as local
+       arithmetic this test passed against a row pushed 90px down
+       into the dials, because nothing it looked at came from the
+       file. Same shape as every other guard in this project that
+       proved only that its own copy of the numbers was consistent. */
+    const r1y = eval(SRC.match(/const ROW1_Y = ([^;]+);/)[1]
+      .replace(/SQ/g, String(sq)));
+    const r2y = eval(SRC.match(/const ROW2_Y = ([^;]+);/)[1]
+      .replace(/ROW1_Y/g, String(r1y)).replace(/SQ/g, String(sq)));
+    const halfWidth = (r, y) => {
+      const dy = Math.abs(y - CY);
+      return Math.sqrt(Math.max(0, r * r - dy * dy));
+    };
+    const dials = [[339, R_SIDE], [960, R_MAIN], [1581, R_SIDE]];
+    for (const [rowY, rowStart, n] of [[r1y, start, 4], [r2y, start2, 2]]) {
+      const bottom = rowY + sq / 2;
+      for (let k = 0; k < n; k += 1) {
+        const inner = rowStart + k * sq;
+        const slots = [[960 - inner - sq, 960 - inner], [960 + inner, 960 + inner + sq]];
+        for (const [cx, r] of dials) {
+          const hw = halfWidth(r, bottom);
+          for (const [a, b] of slots) {
+            const overlaps = b > cx - hw && a < cx + hw;
+            expect(overlaps).toBe(false);
+          }
+        }
+      }
+    }
   });
 
   it('reads all its sources in one call, not a hook per square', () => {
@@ -145,9 +184,17 @@ describe("the '89's telltale row", () => {
        squares with a 16px gap, bunched into 384px over the
        speedometer; these put row one across 1246px of the 1920, ends
        over the side dials, which is what the part does. */
-    expect(SRC).toMatch(/const SQ_W = px89\(0\.75\)/);
+    /* SQUARES, half an inch. The 3/4in reading was one re-measure
+       away from right: "these are squares, so it needs to be half an
+       inch, which is more accurate." A 1/2in square is 73px against
+       the 110 x 34 it replaced - narrower, not wider, which is what
+       had made the row look wrong on the panel. */
+    expect(SRC).toMatch(/const SQ = px89\(0\.5\);/);
+    expect(SRC).toMatch(/const SQ_W = SQ;/);
+    expect(SRC).toMatch(/const SQ_H = SQ;/);
     expect(SRC).toMatch(/const ROW_START = px89\(1\.25\)/);
     expect(SRC).not.toMatch(/const GAP =/);
+    expect(SRC).not.toMatch(/px89\(0\.75\)/);
   });
 
   it('steps row two half an inch further out than row one', () => {
@@ -176,5 +223,54 @@ describe("the '89's telltale row", () => {
        a cycle. That property is the fix, not tidiness. */
     expect(SRC).toMatch(/import \{[^}]*px89[^}]*\} from '\.\.\/theme'/);
     expect(SRC).not.toMatch(/from '\.\/Neoclassical'/);
+  });
+
+  it('makes the whole box the lens, with the symbol masked out of it', () => {
+    /* How the part works, and the inversion is the whole point.
+     
+       "Since the old one had the telltale lights with the lens, do
+        we basically want to replicate the same thing where the
+        entire box glows?"
+     
+       On the original there is no icon printed on a dark face with a
+       bulb behind it - there is a coloured lens with the symbol
+       MASKED OUT, and a bulb behind the whole thing. Lit, the square
+       glows and the symbol reads as the dark shape inside it.
+     
+       So the square carries the lamp colour and the symbol is drawn
+       in near-black ALWAYS. A symbol drawn in the lamp colour over
+       an unfilled box is a modern dash, and is what this replaced. */
+    expect(SRC).toMatch(/fill=\{empty \? 'none' : lens\}/);
+    expect(SRC).toMatch(/color=\{LENS_SYMBOL\}/);
+    expect(SRC).not.toMatch(/color=\{lit \?/);
+  });
+
+  it('keeps a tint in the lens when it is dark', () => {
+    /* An unlit lens is not black - it is its own colour, dimmed, the
+       way a red lens looks red in daylight with no bulb behind it.
+       At zero the row reads as empty boxes and the cluster loses the
+       thing that makes it look like a lens at all. */
+    const unlit = Number(SRC.match(/const LENS_UNLIT = ([\d.]+);/)[1]);
+    expect(unlit).toBeGreaterThan(0.05);
+    expect(unlit).toBeLessThan(0.4);
+    expect(SRC).toMatch(/fillOpacity=\{empty \? 0 : \(lit \? 1 : LENS_UNLIT\)\}/);
+  });
+
+  it('lights the lens with flat colour, never a filter', () => {
+    /* A glow filter re-rasterises its subject every frame the lamp
+       changes. This project already paid for that lesson on the
+       needles, where a drop shadow became an offset polygon for the
+       same reason. The lens needs no filter because the colour IS
+       the light. */
+    expect(SRC).not.toMatch(/feGaussianBlur|feDropShadow|filter=/);
+  });
+
+  it('sizes the symbol to the box it sits in', () => {
+    /* "The telltale light needs to fit that box." Derived from SQ_H
+       rather than fixed, so the symbol follows the square if the
+       square is ever re-measured - which it has been once already,
+       from a 110 x 34 rectangle to a 73px square. */
+    expect(SRC).toMatch(/const GLYPH = Math\.round\(SQ_H \* 0\.\d+\)/);
+    expect(SRC).not.toMatch(/const GLYPH = \d+;/);
   });
 });
