@@ -112,7 +112,9 @@ const SQ_R = 4;
    in a window rather than a lens with a shape cut out of it. 0.82
    of the height is as large as it goes before the rounded corners
    start clipping it. */
-const GLYPH = Math.round(SQ_H * 0.82);
+const GLYPH = Math.round(SQ_H * 0.88);
+/* The turn arrows against their pointed apertures. */
+const TURN_GLYPH_RATIO = 0.86;
 /* Smaller than it was: CRUISE CONTROL over two lines was touching
    the lens edges even after being squeezed to fit. */
 const TEXT_SIZE = Math.round(SQ_H * 0.24);
@@ -166,7 +168,20 @@ const EMPTY_FRAME = '#2f2c28';
  * frame a lamp changed and this project has already paid for that
  * lesson on the needles; the lens reads correctly without one
  * because the colour IS the light. */
-const LENS_UNLIT = 0.16;       // how much of its colour a dark lens keeps
+/* How much of its colour an UNLIT lens keeps.
+ 
+   Was 0.16, and on the panel: "the telltale lights, their tints
+   that are covering them need to be a lot darker ... they're pretty
+   bright right now. But when they do activate, the light that they
+   have is fine."
+ 
+   That last clause is the useful half. Lit is right, unlit is
+   wrong, so this is the only number to move - dimming the lamp
+   itself would have fixed the complaint and broken what works. An
+   unlit telltale is a coloured filter over a dead bulb on a dark
+   face, which is nearly black; the colour should be a hint of what
+   is about to light up, not a preview of it. */
+const LENS_UNLIT = 0.07;
 const LENS_SYMBOL = '#17150f'; // the masked-out symbol, near-black
 
 /* WHAT GOES WHERE.
@@ -340,15 +355,21 @@ const Slot = ({ x, y, slot, lit }) => {
         </text>
       )}
       {entry && !entry.text && (
-        /* The arrow sits SMALLER inside its pointed lens. "The
-           arrows are not touching the box that it's in." A glyph at
-           the full size merges with an aperture the same shape as
-           itself, and the lamp stops reading as a symbol in a window
-           and becomes one solid arrow. The rectangular lenses have
-           no such problem, so only these two are reduced. */
+        /* The arrow sits smaller inside its pointed lens, because
+           a glyph at full size merges with an aperture of its own
+           shape and the lamp stops reading as a symbol in a window.
+           The rectangular lenses have no such problem, so only
+           these two are reduced.
+         
+           RAISED from 0.72: "those arrows for the turn signals need
+           to be bigger ... see how close you can get without
+           touching the border." 0.72 left a gap wide enough to read
+           as a mistake rather than a margin. The brief is the
+           narrowest gap that still reads as one, which is not the
+           same as the largest arrow that fits. */
         <IsoSymbol
           x={x - (arrow * SQ_W * 0.06)} y={y} icon={entry.icon}
-          size={arrow !== 0 ? Math.round(GLYPH * 0.72) : GLYPH}
+          size={arrow !== 0 ? Math.round(GLYPH * TURN_GLYPH_RATIO) : GLYPH}
           color={LENS_SYMBOL}
           testId={`neo-telltale-glyph-${slot.lamp}`}
         />

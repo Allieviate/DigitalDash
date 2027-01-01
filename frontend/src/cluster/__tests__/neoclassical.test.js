@@ -164,53 +164,68 @@ describe('the speedometer labels do not collide', () => {
      compute the radii now, so any way of writing them is fine as
      long as the rings stay apart. */
 
-  it('every inner-ring radius clears every outer one', () => {
-    /* The rule is unchanged; what it reads has moved twice.
+  it('clears the metric DOTS, not just the metric numerals, at every setting', () => {
+    /* THE BUG. The ring was derived from where the km/h numerals
+       end. The dots sit a numeral's full reach OUTBOARD of that, so
+       the outermost thing on the inner ring was never in the sum -
+       and the dots landed 3px inside the mph ink.
      
-       It matched `R_MAIN * <fraction>` and hardcoded the numerals at
-       r - 34. Both were true when the outer numerals were 19px. At
-       their MEASURED size - 48 - a fixed fraction of the radius put
-       the two scales ten pixels apart, because a fraction cannot
-       know how big the thing above it is. The ring is now derived
-       from where the outer numerals actually end.
-     
-       Reading the derived constant instead of a literal is what
-       makes this test survive that, and it is the same lesson as
-       needleLen reading TICK_INNER. */
+       At every setting equally: -3 at 160, 140 and 120. It only
+       became visible at the lower ones, where the mph numerals are
+       bigger, which is why it read as "the text size is too big"
+       rather than as a ring in the wrong place. The symptom pointed
+       at the wrong part. */
     const src = live();
-    /* Derived twice over now. It was a fraction of the radius,
-       then "where the shared numeral radius ends" - and each
-       numeral has its own radius since they were placed against
-       their own ticks, so it reads the innermost ink instead. */
-    expect(src).toMatch(/const INNER_RING_R = SPEEDO_INK/);
-    expect(src).toMatch(/const SPEEDO_INK = \(\(\) => \{/);
-    expect(src).not.toMatch(/CY, R_MAIN \* [\d.]+, a\)/);
-    /* Both the numerals and the 55 use it - one radius, not two. */
-    /* ONE use now, not two: the 55 left the inner ring for the
-       mph one, so only the metric numerals are drawn at this
-       radius. */
-    expect((src.match(/polar\(CX_SPEEDO, CY, INNER_RING_R, a\)/g) || []).length).toBe(1);
-    expect(src).toMatch(/const INNER_RING_R = SPEEDO_INK - INNER_SIZE \* 0\.5 - 10;/);
+    expect(src).toMatch(/const KPH_OUT = \(\(\) => \{/);
+    expect(src).toMatch(/const INNER_RING_R = SPEEDO_INK - KPH_OUT - 6;/);
+    expect(src).not.toMatch(/INNER_RING_R = SPEEDO_INK - INNER_SIZE/);
 
-    /* The clearance itself. The mph numerals no longer share one
-       radius - each sits against its own tick - so the check is
-       against the INNERMOST of them, which is the widest numeral at
-       the dial's side. */
     const { radialReach, numeralSizeFor } = jest.requireActual('../layouts/Neoclassical.jsx');
     const PPI = 153.08;
     const px = (i) => Math.round(i * PPI * DIAL_SCALE);
     const NUMERAL_SIZE = px(0.23 / 0.7);
     const TICK_INNER = (px(3 / 16) + 4) + px(0.17);
-    const size = numeralSizeFor(R_MAIN, 16, NUMERAL_SIZE);
     const INNER_SIZE = Math.round(NUMERAL_SIZE * 0.42);
-    let innermost = Infinity;
-    for (let v = 0; v <= 160; v += 10) {
-      const deg = 150 + 240 * (v / 160);
-      const reach = radialReach(v, size, deg);
-      innermost = Math.min(innermost, R_MAIN - TICK_INNER - 5 - reach - reach);
+    const size = numeralSizeFor(R_MAIN, 16, NUMERAL_SIZE);
+    const start = 90 + (360 - 268) / 2 + 5.7;
+    const ang = (v, max) => start + 268 * (v / max);
+
+    for (const max of [120, 140, 160, 180, 200]) {
+      let ink = Infinity;
+      for (let v = 0; v <= max; v += 10) {
+        const r = radialReach(v, size, ang(v, max));
+        ink = Math.min(ink, R_MAIN - TICK_INNER - 5 - 2 * r);
+      }
+      const innerMax = Math.floor((max * 1.609344) / 20) * 20;
+      let out = 0;
+      for (let v = 0; v <= innerMax; v += 20) {
+        if (v / 1.609344 > max) continue;
+        out = Math.max(out, radialReach(v, INNER_SIZE, ang(v / 1.609344, max)));
+      }
+      out += 3 + 4 / 2;                      // KPH_DOT_GAP + KPH_DOT / 2
+      const ring = ink - out - 6;
+      /* The DOT's outer edge, which is the thing that was colliding. */
+      expect([max, Math.round(ink - (ring + out))]).toEqual([max, 6]);
     }
-    const innerR = innermost - INNER_SIZE * 0.5 - 10;
-    expect(innermost - (innerR + INNER_SIZE * 0.5)).toBe(10);
+  });
+
+  it('keeps one type size whatever the dial counts to', () => {
+    /* A settings screen was changing the size of the LETTERING:
+       numeralSizeFor takes the interval count, so a 120 dial got
+       more room per numeral and grew its type from 33px to 45. No
+       instrument does that - a cluster is printed once, at one
+       size, and the scale is what varies. */
+    const src = live();
+    expect(src).toMatch(/fixedNumSize=\{SPEEDO_NUM_SIZE\}/);
+    expect(src).toMatch(/const numSize = fixedNumSize \?\? numeralSizeFor\(r, count, NUMERAL_SIZE\);/);
+    expect(src).toMatch(/numeralSizeFor\(R_MAIN, NEO_DIAL_INTERVALS, NUMERAL_SIZE\)/);
+    /* Declared above SPEEDO_INK, which reads it. It was 27 lines
+       below - the eighth dead-zone blank page this week, and the
+       build compiled clean for it. */
+    const { numeralSizeFor } = jest.requireActual('../layouts/Neoclassical.jsx');
+    expect(src.indexOf('const SPEEDO_NUM_SIZE'))
+      .toBeLessThan(src.indexOf('const SPEEDO_INK'));
+    expect(typeof numeralSizeFor(R_MAIN, 16, 48)).toBe('number');
   });
 
   /* On the inner ring with the km/h numerals, in their amber, which
@@ -1404,7 +1419,7 @@ describe("the sweep, measured off the real dial", () => {
   });
 });
 
-describe("the dial ticks are an eighth thick", () => {
+describe("the dial ticks are a sixteenth thick", () => {
   const src = () => CODE;
   const PPI = 153.08;
   const px = (i) => Math.round(i * PPI * DIAL_SCALE);
@@ -1414,16 +1429,25 @@ describe("the dial ticks are an eighth thick", () => {
        photograph shows chunky white bars. Like the sweep, nothing
        tested this, so a figure nobody had ever measured sat in the
        file as a literal. */
-    expect(src()).toMatch(/const DIAL_TICK_THICK = px\(1 \/ 8\);/);
+    /* A SIXTEENTH, corrected from an eighth on sight: "the ticks
+       are way too big ... I meant an eighth. Sorry, not an eighth -
+       a sixteenth." Which is also what the combined gauge's arcs
+       were measured at, so the cluster marks at one weight.
+     
+       The reasoning that talked me into an eighth - bigger dial,
+       heavier mark - was a story invented to explain a number, and
+       it then read back as corroboration for it. */
+    expect(src()).toMatch(/const DIAL_TICK_THICK = px\(1 \/ 16\);/);
+    expect(src()).not.toMatch(/px\(1 \/ 8\)/);
     expect(src()).toMatch(/strokeWidth=\{major \? DIAL_TICK_THICK : DIAL_TICK_THIN\}/);
     expect(src()).not.toMatch(/strokeWidth=\{major \? 2\.6 : 1\.4\}/);
     expect(src()).not.toMatch(/strokeWidth="1\.3"/);
-    expect(px(1 / 8)).toBeGreaterThan(10);
+    expect(px(1 / 16)).toBeGreaterThan(6);
   });
 
   it('keeps the minors at the ratio the arc ticks use', () => {
     expect(src()).toMatch(/const DIAL_TICK_THIN = Math\.max\(2, Math\.round\(DIAL_TICK_THICK \* 0\.45\)\)/);
-    expect(Math.round(px(1 / 8) * 0.45)).toBeLessThan(px(1 / 8));
+    expect(Math.round(px(1 / 16) * 0.45)).toBeLessThan(px(1 / 16));
   });
 
   it('draws them butt-ended, so an eighth is an eighth', () => {
@@ -1582,8 +1606,19 @@ describe("the odometer drums turn like wheels", () => {
     expect(src()).not.toMatch(/setInterval|requestAnimationFrame/);
   });
 
-  it('prints the tenth on its own orange drum', () => {
-    expect(src()).toMatch(/const ODO_TENTH = '#C8762A';/);
+  it('prints the tenth on an aged white drum, not an orange one', () => {
+    /* "that orange box ... is actually an old white colour ... a
+       little bit darker than what we have on the gauge currently."
+     
+       Sampling the photograph agrees: about #ABA291, a warm cream
+       rather than a colour. The orange was a guess carrying a
+       comment that asserted the factory used one - the kind of
+       sentence that stops anyone checking. */
+    expect(src()).toMatch(/const ODO_TENTH = '#d2c9b4';/);
+    expect(src()).not.toMatch(/#C8762A/);
+    /* Below the face's own white: older plastic behind a window. */
+    expect(parseInt('d2c9b4'.slice(0, 2), 16))
+      .toBeLessThan(parseInt('e8e4da'.slice(0, 2), 16));
     expect(src()).toMatch(/fill=\{ODO_TENTH\}/);
   });
 });
@@ -1611,5 +1646,38 @@ describe("the readout windows are cut into the face", () => {
 
   it('does not eat clicks', () => {
     expect(src()).toMatch(/<g pointerEvents="none">/);
+  });
+});
+
+describe("what the owner corrected on the panel", () => {
+  const src = () => CODE;
+  const PPI = 153.08;
+  const px = (i) => Math.round(i * PPI * DIAL_SCALE);
+
+  it('keeps the window recess to a hint', () => {
+    /* "the drop shadow for the odometer and trip are not that
+       subtle." A recess is read from a suggestion of one; once it
+       is legible AS a shadow it has stopped being depth and become
+       a graphic. Turned down by better than half, and the left
+       edge dropped entirely - three lines were describing a hole
+       that needs two. */
+    const s = src();
+    const at = s.indexOf('export const WindowDepth');
+    const body = s.slice(at, at + 700);
+    const ops = [...body.matchAll(/opacity="([\d.]+)"/g)].map((m) => Number(m[1]));
+    expect(ops.length).toBe(3);
+    for (const o of ops) expect(o).toBeLessThanOrEqual(0.34);
+    /* and it is still there - subtle is not absent */
+    for (const o of ops) expect(o).toBeGreaterThan(0.1);
+  });
+
+  it('ties the redline band to the tick weight', () => {
+    /* The bar "shrank for some odd reason": it did not, the ticks
+       grew to an eighth around it and dwarfed it at a fixed 9px.
+       Tying it to the tick thickness means the two cannot drift
+       apart again when either is re-measured. */
+    expect(src()).toMatch(/strokeWidth=\{DIAL_TICK_THICK \* 1\.4\}/);
+    expect(src()).not.toMatch(/stroke=\{TACH_BAND\} strokeWidth="9"/);
+    expect(px(1 / 16) * 1.4).toBeGreaterThan(px(1 / 16));
   });
 });
