@@ -57,7 +57,7 @@ echo -e "${YELLOW}[3/5] Creating Plymouth theme files...${NC}"
 
 # Simple logo-only splash (clean black background)
 cat > "$SPLASH_DIR/frank-hmi.script" << 'PLYSCRIPT'
-# FRANK HMI Splash Script - Honda logo centered on 1920x1200
+# FRANK HMI Splash Script - Honda logo centered on 1920x720
 
 Window.SetBackgroundTopColor(0.0, 0.0, 0.0);
 Window.SetBackgroundBottomColor(0.0, 0.0, 0.0);
@@ -116,6 +116,32 @@ EOF2
 
 echo -e "${YELLOW}[4/5] Configuring Plymouth...${NC}"
 plymouth-set-default-theme -R frank-hmi
+
+# THE SHUTDOWN HALF, which is what the owner actually asked about:
+# "I can see the terminal of stop session 4 scope, user service ...
+# a normal dash doesn't show all that."
+#
+# Plymouth ships units that put the splash back up while the machine
+# goes down, so the systemd stop log never reaches the panel. They
+# are usually enabled with the package, but not always on a minimal
+# install - and this Pi runs Raspberry Pi OS Lite, which is exactly
+# where "usually" stops being true.
+#
+# Enabled explicitly rather than assumed. Failing to enable one is
+# not fatal, so this does not abort the rest of the splash setup:
+# a dash that boots silently and chatters on the way down is still
+# better than no splash at all.
+for unit in plymouth-reboot.service plymouth-poweroff.service plymouth-halt.service; do
+    if systemctl list-unit-files "$unit" >/dev/null 2>&1; then
+        sudo systemctl enable "$unit" >/dev/null 2>&1 \
+            && echo -e "${GREEN}Enabled $unit${NC}" \
+            || echo -e "${YELLOW}Could not enable $unit - shutdown text may still show${NC}"
+    fi
+done
+
+# console=tty3 on the kernel command line is the belt to this
+# braces: even if a message escapes Plymouth, it goes to a virtual
+# terminal nobody is looking at rather than to the panel.
 update-initramfs -u
 
 echo -e "${YELLOW}[5/5] Configuring boot parameters...${NC}"
@@ -130,10 +156,38 @@ if [ ! -f "$CMDLINE_FILE" ]; then
 fi
 
 if [ -f "$CMDLINE_FILE" ]; then
-    sed -i 's/splash//g; s/quiet//g; s/plymouth.ignore-serial-consoles//g; s/video=HDMI-A-1:[^ ]*//g' "$CMDLINE_FILE"
-    sed -i 's/$/ quiet splash plymouth.ignore-serial-consoles video=HDMI-A-1:1920x1200@60D/' "$CMDLINE_FILE"
+    # 1920x720, NOT 1920x1200.
+    #
+    # This said 1200 in three places - here, framebuffer_height, and
+    # hdmi_mode=69 - on a panel that is 1920x720. The script had never
+    # been run on this Pi (setup_pi.sh lists it as a by-hand step), so
+    # nothing was broken; running it as it stood would have set the
+    # output mode wrong on a panel that cannot display it.
+    #
+    # The layouts have known the real number all along: Neoclassical
+    # draws into viewBox="0 0 1920 720" and calls it "the panel's
+    # visible glass". The splash script was the one place that
+    # disagreed.
+    #
+    # The extra parameters hide what the first script could not:
+    #   logo.nologo                hides the raspberry logos the kernel
+    #                              draws before Plymouth starts
+    #   loglevel=0                 `quiet` still lets level<4 through,
+    #                              which is where the remaining boot
+    #                              text comes from
+    #   vt.global_cursor_default=0 no blinking cursor behind the splash
+    #   console=tty3               console text goes to a VT nobody
+    #                              looks at, so neither boot NOR
+    #                              SHUTDOWN messages reach the panel
+    #
+    # console=tty3 is the one with a cost: if the dash ever fails to
+    # start, the screen shows nothing rather than an error. That is
+    # the right trade for a car - a driver cannot read a kernel
+    # message anyway - and ssh still reaches everything.
+    sed -i 's/splash//g; s/quiet//g; s/plymouth.ignore-serial-consoles//g; s/video=HDMI-A-1:[^ ]*//g; s/logo.nologo//g; s/loglevel=[0-9]//g; s/vt.global_cursor_default=[0-9]//g; s/console=tty[0-9]//g' "$CMDLINE_FILE"
+    sed -i 's/$/ quiet splash plymouth.ignore-serial-consoles logo.nologo loglevel=0 vt.global_cursor_default=0 console=tty3 video=HDMI-A-1:1920x720@60D/' "$CMDLINE_FILE"
     sed -i 's/  */ /g' "$CMDLINE_FILE"
-    echo -e "${GREEN}Updated boot cmdline for splash + 1920x1200@60${NC}"
+    echo -e "${GREEN}Updated boot cmdline: silent boot and shutdown, 1920x720@60${NC}"
 fi
 
 CONFIG_FILE="/boot/firmware/config.txt"
@@ -142,12 +196,20 @@ if [ ! -f "$CONFIG_FILE" ]; then
 fi
 
 if [ -f "$CONFIG_FILE" ]; then
+    # disable_splash kills the firmware's rainbow square, which is
+    # the earliest thing on the screen and the only one of these the
+    # Pi 5 still honours.
     set_config_key "$CONFIG_FILE" "disable_splash" "1"
-    set_config_key "$CONFIG_FILE" "disable_overscan" "1"
-    set_config_key "$CONFIG_FILE" "framebuffer_width" "1920"
-    set_config_key "$CONFIG_FILE" "framebuffer_height" "1200"
-    set_config_key "$CONFIG_FILE" "hdmi_group" "2"
-    set_config_key "$CONFIG_FILE" "hdmi_mode" "69"
+
+    # framebuffer_width/height, hdmi_group and hdmi_mode are LEGACY.
+    # The Pi 5 runs the KMS driver (vc4-kms-v3d), which ignores all of
+    # them - they were setting 1920x1200 on a 1920x720 panel and doing
+    # nothing at the same time, which is the worst of both: wrong, and
+    # inert, so the wrongness never showed up as a symptom.
+    #
+    # The mode now comes from video=HDMI-A-1: on the kernel command
+    # line, which KMS does read. Not set here, deliberately: two
+    # places naming a resolution is how they came to disagree.
 fi
 
 echo ""
