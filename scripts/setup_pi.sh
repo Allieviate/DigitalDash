@@ -379,6 +379,55 @@ sudo install -m 0755 -o root -g root \
 #
 # If it is not there, the old unit is left exactly as it is and the
 # link keeps working off the checkout copy.
+# Bluetooth lockdown: the dash is not pairable until somebody asks.
+#
+# BlueZ leaves the adapter Pairable at boot and PairableTimeout at 0,
+# which the upstream config documents as "stay pairable forever". A
+# car's computer that is willing to pair, indefinitely, with nobody
+# present, is the standing invitation the owner asked about.
+#
+# Two halves, because they live in different places:
+#
+#   PairableTimeout is a main.conf key, set below. It bounds any
+#   window that does get opened, so one opened once does not stay
+#   open until the next reboot.
+#
+#   Pairable itself is NOT a config key - it is a runtime property on
+#   org.bluez.Adapter1. A first attempt at this shipped a drop-in at
+#   /etc/bluetooth/main.conf.d/ setting `Pairable = false`, and both
+#   halves were wrong: that directory is not supported by BlueZ (the
+#   proposal was explicitly rejected upstream) and there is no such
+#   key. It would have been ignored twice over while looking like a
+#   fix. Hence a boot-time unit instead.
+sudo install -m 0755 -o root -g root \
+    "$PROJECT_DIR/scripts/frank-bt-lockdown.sh" "$FRANK_LIBDIR/frank-bt-lockdown.sh"
+install_unit "$PROJECT_DIR/scripts/frank-bt-lockdown.service" frank-bt-lockdown.service
+sudo systemctl enable frank-bt-lockdown.service >/dev/null 2>&1 || true
+
+# PairableTimeout, idempotently. Matches the DiscoverableTimeout this
+# project already relies on, for the reason written beside it: "an
+# expiry nobody has to remember to switch off is worth more than one
+# that depends on a driver tapping a switch back."
+#
+# AlwaysPairable is deliberately NOT set. Its default is already
+# false - "always allow pairing even if there are no agent
+# registered" - so the job is leaving it alone, not turning it on.
+BT_CONF=/etc/bluetooth/main.conf
+if [ -f "$BT_CONF" ]; then
+    if sudo grep -qE '^[[:space:]]*PairableTimeout[[:space:]]*=' "$BT_CONF"; then
+        sudo sed -i -E 's/^[[:space:]]*PairableTimeout[[:space:]]*=.*/PairableTimeout = 180/' "$BT_CONF"
+        echo "  set PairableTimeout = 180 in $BT_CONF"
+    elif sudo grep -qE '^[[:space:]]*#[[:space:]]*PairableTimeout' "$BT_CONF"; then
+        sudo sed -i -E 's/^[[:space:]]*#[[:space:]]*PairableTimeout[[:space:]]*=.*/PairableTimeout = 180/' "$BT_CONF"
+        echo "  set PairableTimeout = 180 in $BT_CONF (was commented out)"
+    else
+        echo "  WARNING: no PairableTimeout line in $BT_CONF; left it alone."
+        echo "  Add 'PairableTimeout = 180' under [General] by hand."
+    fi
+else
+    echo "  $BT_CONF not present; skipping PairableTimeout"
+fi
+
 if sudo test -x "$FRANK_LIBDIR/can_up.sh"; then
     echo "  installed can_up.sh to $FRANK_LIBDIR (root-reachable without CAP_DAC_OVERRIDE)"
     install_unit "$PROJECT_DIR/scripts/frank-can.service" frank-can.service

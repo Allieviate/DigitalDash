@@ -378,3 +378,150 @@ class TestCanScriptIsReachableByBoundedRoot:
         # The filesystem half is still waiting its own turn.
         for directive in ("ProtectSystem=", "ProtectHome=", "PrivateTmp="):
             assert directive not in u
+
+
+class TestBluetoothIsNotPairableUntilAsked:
+    """BlueZ leaves the adapter Pairable at boot and PairableTimeout
+    at 0 - which the upstream config documents as "0 = disable timer,
+    i.e. stay pairable forever". A car's computer willing to pair,
+    indefinitely, with nobody present.
+
+    The owner's concern, in his words: "you can still pick up quite a
+    bit of information through just basically connecting to the Pi ...
+    someone's able to get that information by connecting via Bluetooth
+    spoofing."
+    """
+
+    def _script(self):
+        import pathlib
+        return pathlib.Path(__file__).resolve().parents[2].joinpath(
+            'scripts', 'frank-bt-lockdown.sh').read_text()
+
+    def _unit(self):
+        import pathlib
+        return pathlib.Path(__file__).resolve().parents[2].joinpath(
+            'scripts', 'frank-bt-lockdown.service').read_text()
+
+    def _setup(self):
+        import pathlib
+        return pathlib.Path(__file__).resolve().parents[2].joinpath(
+            'scripts', 'setup_pi.sh').read_text()
+
+    def test_it_turns_both_off_at_boot(self):
+        """Asserted on the COMMAND, not the phrase.
+
+        A first version checked for 'pairable off' anywhere in the
+        file. The script explains itself at length and echoes a
+        summary line, so both phrases appear three times over - and
+        flipping the real command to `pairable on` passed. The same
+        happened to 'discoverable off' and to PairableTimeout below:
+        three mutations through three assertions in one run, all the
+        same cause.
+
+        _strip_comments exists in this file for exactly this, with a
+        docstring describing this failure. I did not use it."""
+        code = _strip_comments(self._script())
+        assert '"$BTCTL" pairable off' in code
+        assert '"$BTCTL" discoverable off' in code
+        assert 'pairable on' not in code
+        assert 'discoverable on' not in code
+
+    def test_it_is_a_script_because_pairable_is_not_a_config_key(self):
+        """THE THING THAT WAS ALMOST SHIPPED.
+
+        This was first written as a drop-in at
+        /etc/bluetooth/main.conf.d/ setting `Pairable = false`. Both
+        halves were wrong:
+
+          1. main.conf.d is not supported by BlueZ. It was proposed
+             and explicitly rejected - upstream's position is that
+             /etc belongs to the admin and a package upgrade
+             overwriting main.conf is the packager's bug. A file
+             there is ignored.
+
+          2. There is no `Pairable` key in main.conf. Pairable and
+             Discoverable are runtime properties on
+             org.bluez.Adapter1, set over D-Bus. Only the TIMEOUTS
+             are configuration.
+
+        Ignored twice over, while looking exactly like a fix. The
+        reasoning is kept in the file so nobody re-derives the same
+        wrong answer."""
+        s = self._script()
+        assert 'main.conf.d' in s, 'the rejected approach must stay documented'
+        assert 'org.bluez.Adapter1' in s
+        setup = self._setup()
+        # Assert on what setup DOES, not on which words it contains.
+        # A first version forbade the string 'main.conf.d' anywhere in
+        # setup_pi.sh - but the comment explaining why that directory
+        # is wrong has to name it, so the test failed on the very
+        # documentation it was meant to protect. Ninth time tonight
+        # that an assertion has matched its own explanatory prose.
+        import re
+        writes = re.findall(r'^(?!\s*#).*main\.conf\.d.*$', setup, re.M)
+        assert writes == [], f'setup writes to main.conf.d: {writes}'
+        keys = re.findall(r'^(?!\s*#).*Pairable\s*=\s*false.*$', setup, re.M)
+        assert keys == [], f'setup sets a nonexistent Pairable key: {keys}'
+
+    def test_the_unit_is_not_root(self):
+        """Changing an adapter property is what the bluetooth group
+        and the existing polkit rule are for. The whole pairing path
+        is built to need no sudo, with tests asserting it appears
+        nowhere in it - a root unit here would undo that on the way
+        to making things safer."""
+        u = self._unit()
+        assert 'User=__USER__' in u
+        assert 'Group=bluetooth' in u
+        assert 'User=root' not in u
+
+    def test_the_unit_holds_no_capabilities_at_all(self):
+        """Unlike frank-can, this genuinely needs none - so it gets
+        none, rather than a bounded set."""
+        u = self._unit()
+        assert 'CapabilityBoundingSet=' in u
+        assert 'CapabilityBoundingSet=CAP' not in u
+        assert 'NoNewPrivileges=yes' in u
+
+    def test_it_waits_for_bluetoothd_not_just_the_target(self):
+        """Setting an adapter property needs bluetoothd answering on
+        D-Bus. bluetooth.target is reached before the adapter is
+        necessarily ready."""
+        u = self._unit()
+        assert 'After=bluetooth.service' in u
+        assert 'Requires=bluetooth.service' in u
+
+    def test_setup_installs_the_script_before_the_unit(self):
+        s = self._setup()
+        assert s.index('frank-bt-lockdown.sh" "$FRANK_LIBDIR') < s.index(
+            'install_unit "$PROJECT_DIR/scripts/frank-bt-lockdown.service"')
+
+    def test_setup_bounds_the_pairable_window(self):
+        """PairableTimeout IS a real config key, and the one genuine
+        piece of configuration here. It bounds any window that does
+        get opened, so one opened once does not stay open until the
+        next reboot."""
+        code = _strip_comments(self._setup())
+        # The sed expressions that do the work, not the echo lines
+        # that report it - those carry the same text and let a
+        # mutation to 0 pass.
+        assert "s/^[[:space:]]*PairableTimeout[[:space:]]*=.*/PairableTimeout = 180/" in code
+        assert "s/^[[:space:]]*#[[:space:]]*PairableTimeout[[:space:]]*=.*/PairableTimeout = 180/" in code
+        assert 'PairableTimeout = 0' not in code
+        assert 'BT_CONF=/etc/bluetooth/main.conf' in code
+
+    def test_setup_leaves_alwayspairable_alone(self):
+        """Its default is already false - "always allow pairing even
+        if there are no agent registered" - so the job is leaving it
+        alone, not setting it. Writing it at all invites someone to
+        flip it later."""
+        s = self._setup()
+        assert 'AlwaysPairable = true' not in s
+        assert "AlwaysPairable is deliberately NOT set" in s
+
+    def test_paired_phones_keep_working(self):
+        """Stated in the script, because it is the first question
+        anyone will have. Pairable off does not disconnect or
+        unpair anything - paired devices keep working across
+        reboots, which is the entire point of pairing."""
+        s = self._script()
+        assert 'already-paired' in s
