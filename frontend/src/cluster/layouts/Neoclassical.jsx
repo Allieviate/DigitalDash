@@ -52,8 +52,22 @@ const KPH_SCALE = '#E8A33D';  // the inner km/h ring, amber on the stock face
    the old federal speed limit, which Honda marked so it could be
    found without reading the numerals around it. */
 const SPEED_55 = '#FFCC33';
-/* The factory odometer prints its tenth on an orange drum. */
-const ODO_TENTH = '#C8762A';
+/* The tenths drum is an AGED WHITE, not orange.
+ 
+   Owner, looking at the panel: "that orange box inside of the
+   odometer and trip is actually ... an old white colour ... a little
+   bit darker, more of an older white than what we have on the gauge
+   currently."
+ 
+   Sampling his photograph settles it: the lit face of that drum
+   reads about #ABA291, a warm cream rather than a colour.
+   Photographs underexpose, so this sits between that reading and the
+   face's own white (#e8e4da), and deliberately below it - the drum
+   is older plastic behind a window, not fresh lettering.
+ 
+   The orange was a guess with a comment asserting the factory used
+   one, which is the kind of sentence that stops anyone checking. */
+const ODO_TENTH = '#d2c9b4';
 
 /* SIXTEEN numerals on the speedometer, not eight.
  
@@ -597,10 +611,17 @@ const NUMERAL_TICK_GAP = 5;
    They were 2.6px, which is 0.017in - fourteen times too thin. The
    photograph shows chunky white bars and these were hairlines.
  
-   The combined gauge's arc ticks are a sixteenth, measured earlier.
-   Twice that on the big dials is consistent: bigger dial, heavier
-   mark. The minors keep the same 0.45 ratio the arcs use. */
-const DIAL_TICK_THICK = px(1 / 8);
+   CORRECTED from an eighth, which was said once and withdrawn on
+   sight: "the ticks are way too big ... I meant an eighth. Sorry,
+   not an eighth - a sixteenth."
+ 
+   A sixteenth is what the combined gauge's arc ticks were measured
+   at too, so the whole cluster marks at one weight. The reasoning
+   that talked me into an eighth - bigger dial, heavier mark - was a
+   story invented to explain a number, and it then read back as
+   corroboration for it. The minors keep the 0.45 ratio of the
+   arcs. */
+const DIAL_TICK_THICK = px(1 / 16);
 const DIAL_TICK_THIN = Math.max(2, Math.round(DIAL_TICK_THICK * 0.45));
 
 /* The km/h ring's tick is a SQUARE, not a line.
@@ -716,17 +737,23 @@ export const Drum = ({ x, y, w, h, digit, roll, size, fill, id }) => {
    a shadow across the top of the opening and catches a little light
    along the bottom. One dark line under the top edge and one pale
    line above the bottom edge is the whole trick, and it is what
-   separates a recess from a rectangle drawn on a surface. */
+   separates a recess from a rectangle drawn on a surface.
+ 
+   TURNED DOWN by better than half after the first look: "the drop
+   shadow for the odometer and trip are not that subtle." A recess
+   reads from a hint of one; once it is legible AS a shadow it has
+   stopped being depth and started being a graphic - the same
+   mistake as the needle shadow that never moved, in the opposite
+   direction. The left edge came out entirely: three lines were
+   describing a hole that needs two. */
 export const WindowDepth = ({ x, y, w, h }) => (
   <g pointerEvents="none">
-    <rect x={x} y={y} width={w} height={Math.max(2, h * 0.22)}
-      fill="#000" opacity="0.38" />
+    <rect x={x} y={y} width={w} height={Math.max(2, h * 0.16)}
+      fill="#000" opacity="0.16" />
     <line x1={x} y1={y + 0.5} x2={x + w} y2={y + 0.5}
-      stroke="#000" strokeWidth="1.4" opacity="0.75" />
+      stroke="#000" strokeWidth="1" opacity="0.34" />
     <line x1={x} y1={y + h - 0.5} x2={x + w} y2={y + h - 0.5}
-      stroke="#8c8678" strokeWidth="1" opacity="0.5" />
-    <line x1={x + 0.5} y1={y} x2={x + 0.5} y2={y + h}
-      stroke="#000" strokeWidth="1" opacity="0.45" />
+      stroke="#8c8678" strokeWidth="1" opacity="0.22" />
   </g>
 );
 
@@ -758,10 +785,10 @@ export const DrumRow = ({ cx, y, w, h, value, places, tenths, size, fill, id }) 
   return <g data-testid={id}>{out}</g>;
 };
 
-const Dial = ({ cx, cy, r, max, step, label, sub, band = null, testId }) => {
+const Dial = ({ cx, cy, r, max, step, label, sub, band = null, testId, fixedNumSize = null }) => {
   const ticks = [];
   const count = Math.round(max / step);
-  const numSize = numeralSizeFor(r, count, NUMERAL_SIZE);
+  const numSize = fixedNumSize ?? numeralSizeFor(r, count, NUMERAL_SIZE);
   for (let i = 0; i <= count; i++) {
     const a = angleFor(i * step, max);
     const major = true;
@@ -804,7 +831,8 @@ const Dial = ({ cx, cy, r, max, step, label, sub, band = null, testId }) => {
       {band && (
         <path d={gaugeArcPath(cx, cy, r - TICK_OUTER - TICK_LEN_MAJOR / 2,
           angleFor(band.from, max), SWEEP_END)}
-          stroke={TACH_BAND} strokeWidth="9" fill="none" strokeLinecap="butt"
+          stroke={TACH_BAND} strokeWidth={DIAL_TICK_THICK * 1.4}
+          fill="none" strokeLinecap="butt"
           data-testid={`${testId}-band`} />
       )}
       {ticks}
@@ -900,11 +928,25 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
      reach again inward, so the widest ones at the dial's sides sit
      far deeper than they used to. Derived from a single shared
      radius, the km/h ring ended up exactly touching them. */
+  /* FIXED to the face, not to the setting.
+   
+     numeralSizeFor takes the interval count, so a 120 dial - twelve
+     numerals instead of sixteen - got more room per slot and grew
+     its type from 33px to 45. Changing the top speed in a settings
+     screen changed the size of the LETTERING, which no instrument
+     does: a cluster is printed once, at one size, and the scale is
+     what varies. On a lower max the numerals simply sit further
+     apart.
+   
+     Declared HERE, above SPEEDO_INK, which reads it. It was below,
+     and the build compiled clean - the eighth dead-zone blank page
+     this week, caught by an ordering assertion rather than by a
+     render. */
+  const SPEEDO_NUM_SIZE = numeralSizeFor(R_MAIN, NEO_DIAL_INTERVALS, NUMERAL_SIZE);
   const SPEEDO_INK = (() => {
-    const sz = numeralSizeFor(R_MAIN, NEO_DIAL_INTERVALS, NUMERAL_SIZE);
     let inner = Infinity;
     for (let v = 0; v <= DIAL_MAX; v += DIAL_STEP) {
-      const reach = radialReach(v, sz, angleFor(v, DIAL_MAX));
+      const reach = radialReach(v, SPEEDO_NUM_SIZE, angleFor(v, DIAL_MAX));
       inner = Math.min(inner, R_MAIN - TICK_INNER - NUMERAL_TICK_GAP - 2 * reach);
     }
     return inner;
@@ -916,9 +958,37 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
      measured ceiling - which is the tachometer's size, and put a
      29px 55 beside a 30px 60. They overlapped. In the photograph
      the 55 is plainly the smaller of the two. */
-  const SPEEDO_NUM_SIZE = numeralSizeFor(R_MAIN, NEO_DIAL_INTERVALS, NUMERAL_SIZE);
+  /* FIXED to the face, not to the setting.
+   
+     numeralSizeFor takes the interval count, so a 120 dial - twelve
+     numerals instead of sixteen - was handed more room per slot and
+     grew its type from 33px to 45. Changing the top speed in a
+     settings screen changed the size of the lettering, which no
+     instrument does: a cluster is printed once, at one size, and
+     the scale is what varies.
+   
+     So the size is computed for the dial this face is designed
+     around, whatever the current max happens to be. On a lower max
+     the numerals simply sit further apart. */
   const MARKER_55_SIZE = Math.round(SPEEDO_NUM_SIZE * MARKER_55_RATIO);
-  const INNER_RING_R = SPEEDO_INK - INNER_SIZE * 0.5 - 10;
+  /* The OUTERMOST thing on the inner ring is the dot, not the
+     numeral - the dot sits a numeral's full reach outboard of it.
+     That was left out, so the ring was placed by the numerals and
+     the dots landed 3px inside the mph ink. At EVERY setting: the
+     gap was -3 at 160, 140 and 120 alike. It only became obvious at
+     the lower ones because the numerals there are bigger.
+   
+     Measured against the widest metric numeral the dial can show,
+     not a guess at it. */
+  const KPH_OUT = (() => {
+    let out = 0;
+    for (let v = 0; v <= INNER_MAX; v += 20) {
+      if (fromInner(v) > DIAL_MAX) continue;
+      out = Math.max(out, radialReach(v, INNER_SIZE, angleFor(fromInner(v), DIAL_MAX)));
+    }
+    return out + KPH_DOT_GAP + KPH_DOT / 2;
+  })();
+  const INNER_RING_R = SPEEDO_INK - KPH_OUT - 6;
 
   return (
    <SelfTestContext.Provider value={selfTest.active}>
@@ -945,7 +1015,7 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
 
       {/* Speedometer, centre and largest. */}
       <Dial cx={CX_SPEEDO} cy={CY} r={R_MAIN} max={DIAL_MAX} step={DIAL_STEP}
-        testId="neo-speedo" />
+        fixedNumSize={SPEEDO_NUM_SIZE} testId="neo-speedo" />
       {/* The inner km/h ring, in amber. */}
       <g data-testid="neo-speedo-kph">
         {Array.from({ length: INNER_MAX / 20 + 1 }, (_, i) => {

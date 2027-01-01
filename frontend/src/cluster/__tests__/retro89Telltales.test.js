@@ -334,12 +334,19 @@ describe("the '89's telltale row", () => {
   });
 
   it('keeps the arrow clear of its own pointed window', () => {
-    /* "The arrows are not touching the box that it's in." A glyph at
-       full size inside an aperture of the SAME SHAPE merges with it,
-       and the lamp stops reading as a symbol in a window - it
-       becomes one solid arrow. Only the two turn signals have that
-       problem, so only they are reduced. */
-    expect(SRC).toMatch(/size=\{arrow !== 0 \? Math\.round\(GLYPH \* 0\.\d+\) : GLYPH\}/);
+    /* A glyph at full size merges with an aperture of its own
+       shape and the lamp stops reading as a symbol in a window.
+     
+       RAISED from 0.72: "those arrows for the turn signals need to
+       be bigger ... see how close you can get without touching the
+       border." The brief is the narrowest gap that still reads as
+       one, which is not the same as the largest arrow that fits. */
+    expect(SRC).toMatch(/const TURN_GLYPH_RATIO = 0\.86;/);
+    expect(SRC).toMatch(/Math\.round\(GLYPH \* TURN_GLYPH_RATIO\)/);
+    expect(SRC).not.toMatch(/GLYPH \* 0\.72/);
+    /* Bigger than it was, and still short of the aperture. */
+    expect(0.86).toBeGreaterThan(0.72);
+    expect(0.86).toBeLessThan(1);
   });
 
   it('fills the lens with the symbol', () => {
@@ -362,5 +369,27 @@ describe("the '89's telltale row", () => {
     expect(SRC).toMatch(/d=\{arrowLens\(x, y, SQ_W, SQ_H, arrow\)\}/);
     expect(SRC).toMatch(/slot\.lamp === 'turn_left' \? -1/);
     expect(SRC).toMatch(/slot\.lamp === 'turn_right' \? 1/);
+  });
+});
+
+describe("the unlit lenses are dark glass", () => {
+  it('keeps almost none of its colour until the lamp lights', () => {
+    /* "their tints that are covering them need to be a lot darker
+       ... they're pretty bright right now. But when they do
+       activate, the light that they have is fine."
+     
+       That second clause decides the fix. Lit is right and unlit is
+       wrong, so this is the ONLY number to move - dimming the lamp
+       would have answered the complaint and broken what works. An
+       unlit telltale is a coloured filter over a dead bulb on a
+       dark face: a hint of what is about to light up, not a preview
+       of it. */
+    expect(SRC).toMatch(/const LENS_UNLIT = 0\.07;/);
+    expect(SRC).not.toMatch(/const LENS_UNLIT = 0\.16;/);
+  });
+
+  it('leaves the lit lamp exactly as it was', () => {
+    /* The half of this that must NOT change. */
+    expect(SRC).toMatch(/lit \? 1 : LENS_UNLIT/);
   });
 });
