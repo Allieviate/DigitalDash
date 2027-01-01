@@ -924,3 +924,47 @@ a blank page.
 Corollary: export the constants a test needs, even ones nothing
 else uses. The export is not clutter - it is the thing that makes
 the module's own evaluation a tested property.
+
+## A test that restates a formula is not testing the formula
+
+Three break tests walked straight through the numeral-fit work on
+2026-12-31, and all three failed the same way: the test recomputed
+the formula in its own local variables, so nothing it examined came
+from the file. Mutate the real code, and the copy in the test stays
+right.
+
+| What was mutated | Why the test missed it |
+|---|---|
+| `numeralSizeFor` shrank the tach too | test reimplemented the fit arithmetic |
+| `MARKER_55` halved | test recomputed `NUMERAL_SIZE * 0.6` |
+| minor-tick loop bound set to never run | test matched the angle expression, which survives |
+
+This is the fourth appearance of the shape. The telltale clearance
+check had it earlier the same night, passing against a row pushed
+90px into the dials.
+
+The fix is always the same: **export the thing and import it.**
+`numeralSizeFor` and `MARKER_55` became exports for no reason other
+than that the tests should read them rather than describe them.
+
+Two corollaries found in the same pass:
+
+- **Assert the loop bound, not the body.** `angleFor(i * step +
+  (step * m) / 2, max)` stays in the file when `m < 1` means it never
+  runs. The bound is what decides whether anything is drawn.
+
+- **`CODE` has its comments stripped on purpose** — so an assertion
+  cannot pass by matching the prose explaining a thing instead of the
+  thing. A new test searched it for a comment, found nothing, and
+  sliced a meaningless window. Anchor on code.
+
+## Blank page #7: an export placed above what it reads
+
+`export const MARKER_55 = Math.round(NUMERAL_SIZE * 0.6)` went in at
+module line 81. `NUMERAL_SIZE` is declared at line 215. Temporal dead
+zone, whole layout blank, build compiled clean.
+
+The suite caught it by **refusing to load** — `Tests: 0 total` — for
+the second time this week, and for the same reason both times: this
+file's tests import the module's exports. A test that reads the
+layout's text would have passed.

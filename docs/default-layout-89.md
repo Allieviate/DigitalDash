@@ -664,3 +664,66 @@ down the centre", so it runs from the top edge to the base's
 LOWEST point, not to its corners. Drawing it from the corners makes
 the slot short by the sagitta - about 50px here, a third of its
 height.
+
+## The speedometer counts in tens, and why that took a parameter
+
+The owner, reading his own cluster: *"this speedometer, unlike the
+other ones, goes in increments of 10 ... 10, smaller tick
+representing 15, then 20, smaller tick, 30"*. Sixteen numerals to
+160, minor tick on every five.
+
+`speedoScale` was returning eight, because of this:
+
+```js
+const MAX_INTERVALS = 9;   // numerals collide at the 56px pod
+```
+
+That cap is **right for the Default Layout**, whose pods are 56px
+across. The '89 speedo is 620px. One layout's crowding limit had
+become every layout's.
+
+It is now the last argument of `speedoScale(maxMph, unit,
+maxIntervals)`, defaulting to nine. The '89 passes sixteen.
+
+Passing the *ceiling* rather than hardcoding step 10 matters: a
+metric dial counting in tens runs to 260 in twenty-six numerals. The
+snapping logic still picks a round step per unit — and at the finer
+ceiling km/h got **more** accurate, landing on 20s to a top of 260
+against a true 257.5, where nine intervals overshot to 270.
+
+## One measurement, two dials, and only one of them it described
+
+The 0.23in numeral cap height was measured off the **tachometer**,
+scaled against its known 3¾in face. It was then used on both dials.
+At 48px in 60px of arc the speedo ran 70-80-90 together at the crown.
+
+The instinct is to nudge the number down. The geometry says
+something stronger: **the real part cannot have equal numerals
+either.** Both dials sweep 240°. The speedo fits sixteen numerals
+where the tach fits eight, so each one gets half the room.
+
+So numeral size is fitted per dial and *capped* by the measurement:
+
+```js
+export const numeralSizeFor = (r, count, measured) => {
+  const slot = (r - NUMERAL_INSET) * (SWEEP * Math.PI / 180) / count;
+  return Math.min(measured, Math.floor((slot * 0.85) / (0.56 * 3)));
+};
+```
+
+The tach is under its ceiling and keeps the measured 48. The speedo
+takes 30.
+
+This is the third time a measurement has turned out to describe a
+different object than the one it was applied to — after the 15/16in
+that was read as hub spacing, and the 2in slot base blamed for
+mispositioned letters. The tell is the same each time: the number is
+right, and the thing it is attached to is wrong.
+
+## The 55
+
+Its own colour, `#FFCC33`, brighter than the ring's `#E8A33D` — it is
+not part of that scale. It is the old federal limit, marked so it can
+be found without reading the numerals around it. Sized between the
+two scales: *"a bigger text than the smaller numbers"*, still smaller
+than the speed numerals.
