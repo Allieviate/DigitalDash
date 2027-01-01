@@ -27,6 +27,27 @@ Wants=frank-frontend.service frank-display.service
 StartLimitBurst=5
 StartLimitIntervalSec=60
 
+# What the driver sees when those five attempts run out.
+#
+# OnFailure= fires when a unit enters the FAILED state - and with
+# Restart=on-failure a failed attempt does not do that. It enters
+# auto-restart and tries again. The unit only reaches failed once the
+# StartLimitBurst above is exhausted, which is exactly the behaviour
+# asked for: it keeps trying, and the fault screen is what happens
+# after it has stopped trying. Five starts at RestartSec=5 means
+# roughly twenty to twenty-five seconds of retrying first.
+#
+# This belongs in [Unit]. So did StartLimitBurst, and the comment
+# above records what happened when it was in [Service] - systemd
+# logged an unknown-key warning and the limit silently never applied.
+# A first attempt at adding the line below made the same mistake a
+# third way: it anchored on the first "[Service]" in the file, which
+# is the one INSIDE that comment, cut the comment in half and left a
+# bare [Service] line that systemd would have read as a section
+# header. Reverted unshipped. The directive is a sibling of the two
+# above it and sits with them.
+OnFailure=frank-fault-screen.service
+
 [Service]
 Type=simple
 User=__USER__

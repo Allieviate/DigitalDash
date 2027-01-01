@@ -440,6 +440,36 @@ else
 fi
 
 
+# The fault screen, installed BEFORE the unit that references it.
+#
+# Ordering does not matter to systemd, but it matters for the minutes
+# this script is running: frank-kiosk gets OnFailure= pointing here,
+# and if the kiosk happened to fail in between, OnFailure would name a
+# unit that is not installed yet.
+#
+# It goes in FRANK_LIBDIR for the same reason can_up.sh does - root
+# owned, 0755 the whole way down, reachable without CAP_DAC_OVERRIDE.
+# This unit does not run as root, but it is the thing that runs when
+# something has already gone wrong, and a fault reporter that cannot
+# be read because of a permission bit three levels inside a 0700 home
+# is worth nothing at all.
+sudo install -m 0755 -o root -g root \
+    "$PROJECT_DIR/scripts/frank-fault-screen.sh" "$FRANK_LIBDIR/frank-fault-screen.sh"
+install_unit "$PROJECT_DIR/scripts/frank-fault-screen.service" frank-fault-screen.service
+
+# NOT enabled, and that is not an omission.
+#
+# This unit is triggered by OnFailure= on frank-kiosk, never by a
+# target. It deliberately has no [Install] section, so `systemctl
+# enable` on it fails with "no installation config" - and enabling it
+# is not a thing that would work-but-be-harmless, it is a thing that
+# would need a WantedBy, which would run the fault screen on every
+# clean boot. The dash would announce it had not started, while
+# starting.
+#
+# Every other unit here gets an enable line. This one not having one
+# is the point.
+
 # Kiosk display.
 install_unit "$PROJECT_DIR/scripts/frank-kiosk.service" frank-kiosk.service
 

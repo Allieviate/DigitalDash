@@ -718,3 +718,219 @@ class TestBluetoothAudioSink:
     def test_it_tells_the_owner_audio_leaves_the_phone(self):
         """The thing most likely to be surprising, stated up front."""
         assert 'A2DP is exclusive' in self._script()
+
+
+def _unit_sections(text):
+    """Parse a unit file into {section: [key=value, ...]}, comments gone.
+
+    A substring search cannot tell [Unit] from [Service], and that
+    distinction is the whole bug this guards. It is also the reason a
+    bare section header left behind by a bad edit has to be visible
+    here rather than inferred - so unknown/None sections are kept, not
+    skipped.
+    """
+    out, section = {}, None
+    for raw in text.split("\n"):
+        line = raw.strip()
+        if not line or line.startswith("#"):
+            continue
+        header = re.fullmatch(r"\[([A-Za-z]+)\]", line)
+        if header:
+            section = header.group(1)
+            out.setdefault(section, [])
+            continue
+        out.setdefault(section, []).append(line)
+    return out
+
+
+def _unit_section_order(text):
+    """The section headers in the order they appear, duplicates kept.
+
+    Separate from _unit_sections on purpose. That one is a dict, so a
+    second [Service] header collapses into the existing key and
+    becomes invisible - which is how the first version of the
+    stray-header test below passed against a file containing exactly
+    the corruption it was written to catch. systemd merges duplicate
+    sections rather than erroring, so the damage is silent there too:
+    directives after a stray header land in the wrong section and are
+    ignored with a log line nobody reads.
+    """
+    return re.findall(
+        r"^\[([A-Za-z]+)\]$",
+        _strip_comments(text),
+        flags=re.MULTILINE,
+    )
+
+
+class TestFaultScreen:
+    """A black screen is the furniture version of a gauge reading a
+    default: it asserts nothing and could mean anything.
+
+    frank-kiosk already retried - Restart=on-failure, five times over
+    sixty seconds. What had nothing behind it was the fifth failure.
+    systemd marks the unit failed, stops trying, and with console=tty3
+    hiding the boot log the panel shows nothing whatsoever, identical
+    to a dead backlight or an unplugged HDMI.
+
+    The owner's reference was the PlayStation 2's unreadable-disc
+    screen: same frame the console always drew, different words, so a
+    scratched disc did not look like a broken machine.
+
+    The script and unit for this arrived in the repo inside PR #295 -
+    a Bluetooth commit - by accident, and for several hours were
+    tracked, pushed, and completely inert: nothing installed them and
+    nothing triggered them. A feature that exists in the tree and does
+    nothing is worse than an absent one, because a diff says it
+    shipped. These tests pin all three joints.
+    """
+
+    def _kiosk(self):
+        return (REPO / "scripts" / "frank-kiosk.service").read_text()
+
+    def _unit(self):
+        return (REPO / "scripts" / "frank-fault-screen.service").read_text()
+
+    def _script(self):
+        return (REPO / "scripts" / "frank-fault-screen.sh").read_text()
+
+    def _setup(self):
+        return (REPO / "scripts" / "setup_pi.sh").read_text()
+
+    def test_the_kiosk_triggers_it_from_the_unit_section(self):
+        """OnFailure= is a [Unit] directive. In [Service] systemd logs
+        an unknown-key warning and carries on, so the fault screen
+        would never fire and nothing would say why.
+
+        Section-parsed, not searched: 'OnFailure=' appears in this
+        file's own prose twice, and a substring assertion would pass
+        against the comment explaining the directive while the
+        directive itself sat in the wrong section."""
+        sections = _unit_sections(self._kiosk())
+        assert "OnFailure=frank-fault-screen.service" in sections["Unit"]
+        assert not any(
+            k.startswith("OnFailure=") for k in sections.get("Service", [])
+        )
+
+    def test_the_kiosk_unit_has_three_sections_in_order(self):
+        """The specific corruption this file has already suffered once.
+
+        An edit anchored on the first literal '[Service]' in the text -
+        which is inside a comment, not the real header - cut that
+        comment in half and left a bare [Service] line that systemd
+        would have read as a section, moving everything below it into
+        the wrong place. It was reverted before shipping. This is the
+        assertion that makes it impossible to ship next time.
+
+        Ordered headers with duplicates kept, plus the two directives
+        that moved. The first version of this test compared dict keys,
+        which collapse a second [Service] into the first - so it
+        passed against a file carrying exactly the corruption it was
+        written to catch. Both halves matter: the header list catches
+        the stray section, the StartLimit checks catch what it did."""
+        assert _unit_section_order(self._kiosk()) == ["Unit", "Service", "Install"]
+        unit = _unit_sections(self._kiosk())["Unit"]
+        assert "StartLimitBurst=5" in unit
+        assert "StartLimitIntervalSec=60" in unit
+
+    def test_it_keeps_trying_before_it_gives_up(self):
+        """The owner asked whether it could keep trying. It does -
+        OnFailure= only fires once the start limit is exhausted.
+
+        Which means the retry settings are load-bearing for the fault
+        screen, not just for the kiosk, and they have to be mutually
+        reachable. RestartSec spaced wider than the burst fits inside
+        StartLimitIntervalSec would mean the limit is never hit, the
+        unit never enters failed, and the fault screen never appears -
+        while every individual setting still looked correct. Computed
+        from the parsed values, not restated."""
+        service = _unit_sections(self._kiosk())["Service"]
+        unit = _unit_sections(self._kiosk())["Unit"]
+        assert "Restart=on-failure" in service
+
+        def value(keys, name):
+            for k in keys:
+                if k.startswith(name + "="):
+                    return int(k.split("=", 1)[1])
+            raise AssertionError(f"{name} is not set")
+
+        restart_sec = value(service, "RestartSec")
+        burst = value(unit, "StartLimitBurst")
+        interval = value(unit, "StartLimitIntervalSec")
+        assert (burst - 1) * restart_sec < interval
+
+    def test_setup_installs_the_script_and_the_unit(self):
+        """Both joints. The unit names an absolute path in
+        FRANK_LIBDIR, so a unit installed without the script is a
+        fault screen that fails to start when the dash fails to
+        start."""
+        setup = _strip_comments(self._setup())
+        assert '"$FRANK_LIBDIR/frank-fault-screen.sh"' in setup
+        assert (
+            "install_unit \"$PROJECT_DIR/scripts/frank-fault-screen.service\" "
+            "frank-fault-screen.service" in setup
+        )
+
+    def test_setup_does_not_enable_it(self):
+        """Two halves of one rule, which is why they are one test.
+
+        This unit is triggered by OnFailure=, never wanted by a
+        target. Enabling it would need an [Install] section, and an
+        [Install] section would run the fault screen on every clean
+        boot - the dash announcing it had not started, while
+        starting."""
+        assert "systemctl enable frank-fault-screen" not in _strip_comments(self._setup())
+        assert "Install" not in _unit_sections(self._unit())
+
+    def test_the_fault_unit_is_not_ordered_after_the_kiosk(self):
+        """After=frank-kiosk would make this run on every successful
+        boot too. It is triggered by that unit failing, not ordered
+        against it - a distinction that reads as a detail and is the
+        difference between a fault screen and a permanent one."""
+        keys = _unit_sections(self._unit())["Unit"]
+        assert not any("frank-kiosk" in k for k in keys)
+
+    def test_it_does_not_claim_to_draw_a_logo_it_cannot(self):
+        """The owner wants the logo with a fault state on it. This is
+        not that, and must not pretend to be.
+
+        The removed branch called fbi and fell back to text, and could
+        not have worked: a backgrounded renderer under Type=oneshot is
+        killed when the main process exits, fbi needs the video group
+        which this unit does not grant, nothing installs fbi or the
+        png, and it ran `fbi &` then `exit 0` unconditionally so any
+        of those failures skipped the text and reported success.
+        Silent, green, and blank - on the one screen whose entire job
+        is to not be blank.
+
+        Comments stripped: the reasoning above lives in that file and
+        names fbi six times."""
+        code = _strip_comments(self._script())
+        assert "fbi" not in code
+        assert "fault.png" not in code
+
+    def test_it_runs_unprivileged_and_can_still_reach_the_tty(self):
+        """Writing to /dev/tty1 needs the tty group and nothing else -
+        the device is crw--w---- so the group's write bit is enough,
+        and the script only ever opens it for writing.
+
+        Not ProtectSystem=strict: it needs /dev, which strict makes
+        read-only on some systemd versions. That exclusion is
+        deliberate and is asserted so it does not get 'tidied' in by
+        someone hardening units in bulk."""
+        service = _unit_sections(self._unit())["Service"]
+        assert "User=__USER__" in service
+        assert "SupplementaryGroups=tty" in service
+        assert "CapabilityBoundingSet=" in service
+        assert "NoNewPrivileges=yes" in service
+        assert not any(k == "User=root" for k in service)
+        assert "ProtectSystem=strict" not in service
+
+    def test_the_message_separates_the_dash_from_the_car(self):
+        """The user-visible string, which is the deliverable here.
+
+        A driver who sees a dead cluster does not know whether the car
+        is hurt. Saying which half is broken is the entire point of
+        showing anything at all."""
+        code = _strip_comments(self._script())
+        assert "This is the display, not the engine" in code
+        assert "THE DASH DID NOT START" in code
