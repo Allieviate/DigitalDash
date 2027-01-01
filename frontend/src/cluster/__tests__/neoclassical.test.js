@@ -1320,3 +1320,84 @@ describe("the km/h ring's ticks are squares", () => {
     expect(src()).not.toMatch(/\/>,\s*\n\s*<text key=\{v\}/);
   });
 });
+
+describe("the sweep, measured off the real dial", () => {
+  const src = () => CODE;
+  const PPI = 153.08;
+  const px = (i) => Math.round(i * PPI * DIAL_SCALE);
+  const R = 2.125, TICK_IN = (0.1875 + 0.027) + 0.17, rIn = R - TICK_IN;
+
+  it('derives the span from the chord the owner measured', () => {
+    /* "2.5 inches between the closest points of the zero and the
+       130 tick mark."
+     
+       Two points on the tick-end circle 2.5in apart subtend 92
+       degrees, so the scale covers the other 268. The 240 that was
+       here before had never been measured at all - and changing it
+       by 28 degrees broke NO test, which is how it survived. */
+    expect(src()).toMatch(/const SWEEP_SPAN = 268;/);
+    const gap = 2 * Math.asin(2.5 / (2 * rIn)) * 180 / Math.PI;
+    expect(Math.round(360 - gap)).toBe(268);
+  });
+
+  it('tips the scale so the 0 sits a quarter inch above the top end', () => {
+    /* "the zero sits higher than the 130" - by about a quarter
+       inch. The sweep is NOT symmetric about the bottom, which is
+       what every version before this assumed. */
+    expect(src()).toMatch(/const SWEEP_TILT = 5\.7;/);
+    expect(src()).toMatch(/const SWEEP_START = 90 \+ \(360 - SWEEP_SPAN\) \/ 2 \+ SWEEP_TILT;/);
+    const start = 90 + (360 - 268) / 2 + 5.7;
+    const end = start + 268;
+    const drop = rIn * (Math.sin(end * Math.PI / 180) - Math.sin(start * Math.PI / 180));
+    expect(Number(drop.toFixed(2))).toBe(0.25);
+  });
+
+  it('puts the 0 end higher on the screen than the top end', () => {
+    /* The direction matters and is easy to get backwards: a tilt
+       the other way drops the 0 and lifts the 130. */
+    const start = 90 + (360 - 268) / 2 + 5.7;
+    const end = start + 268;
+    expect(Math.sin(start * Math.PI / 180)).toBeLessThan(Math.sin(end * Math.PI / 180));
+  });
+
+  it('still starts low-left and ends low-right', () => {
+    const start = 90 + (360 - 268) / 2 + 5.7;
+    const end = (start + 268) % 360;
+    expect(Math.cos(start * Math.PI / 180)).toBeLessThan(0);   // left
+    expect(Math.sin(start * Math.PI / 180)).toBeGreaterThan(0); // below
+    expect(Math.cos(end * Math.PI / 180)).toBeGreaterThan(0);   // right
+    expect(Math.sin(end * Math.PI / 180)).toBeGreaterThan(0);   // below
+  });
+});
+
+describe("the dial ticks are an eighth thick", () => {
+  const src = () => CODE;
+  const PPI = 153.08;
+  const px = (i) => Math.round(i * PPI * DIAL_SCALE);
+
+  it('measures the major tick thickness rather than drawing a hairline', () => {
+    /* They were 2.6px - 0.017in, fourteen times too thin. The
+       photograph shows chunky white bars. Like the sweep, nothing
+       tested this, so a figure nobody had ever measured sat in the
+       file as a literal. */
+    expect(src()).toMatch(/const DIAL_TICK_THICK = px\(1 \/ 8\);/);
+    expect(src()).toMatch(/strokeWidth=\{major \? DIAL_TICK_THICK : DIAL_TICK_THIN\}/);
+    expect(src()).not.toMatch(/strokeWidth=\{major \? 2\.6 : 1\.4\}/);
+    expect(src()).not.toMatch(/strokeWidth="1\.3"/);
+    expect(px(1 / 8)).toBeGreaterThan(10);
+  });
+
+  it('keeps the minors at the ratio the arc ticks use', () => {
+    expect(src()).toMatch(/const DIAL_TICK_THIN = Math\.max\(2, Math\.round\(DIAL_TICK_THICK \* 0\.45\)\)/);
+    expect(Math.round(px(1 / 8) * 0.45)).toBeLessThan(px(1 / 8));
+  });
+
+  it('draws them butt-ended, so an eighth is an eighth', () => {
+    /* A round cap adds half the stroke width at each end, which on
+       an 18px stroke is 9px of extra length per end - it would make
+       a 25px tick 43px long. */
+    expect(src()).not.toMatch(/strokeWidth=\{major[^}]*\}\s*\n?\s*strokeLinecap="round"/);
+    const at = src().indexOf('strokeWidth={major ? DIAL_TICK_THICK');
+    expect(src().slice(at, at + 140)).toMatch(/strokeLinecap="butt"/);
+  });
+});

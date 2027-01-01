@@ -310,8 +310,33 @@ export const FuelDoorArrow = ({ x, y }) => {
   );
 };
 
-const SWEEP_START = 150;
-const SWEEP_END = 390;
+/* MEASURED, and not symmetric.
+ 
+   Owner, with a tape across the real speedometer: 2.5in between the
+   closest points of the 0 and 130 ticks, and "the zero sits higher
+   than the 130" by about a quarter inch.
+ 
+   The chord gives the sweep outright - two points on a 1.74in circle
+   2.5in apart subtend 92 degrees, so the scale covers the other 268.
+   The quarter inch gives the tilt: 5.7 degrees of rotation drops the
+   130 end by exactly that much.
+ 
+   Three readings agree, which none of the earlier ones did. The
+   photograph puts the 0 tick at 143 degrees and the 130 at 408, a
+   265 degree sweep tilted 7 - within its perspective error of both.
+   The 240 here before was not measured at all, and an earlier
+   attempt to read the sweep off "half an inch above the bottom of
+   the dial" implied 296, which the chord rules out.
+ 
+   The tilt is the cluster's, not the speedometer's: the tachometer
+   in the same photograph is rotated the same way by about 5. Its
+   sweep reads slightly tighter there, near 249, but that is the
+   dial furthest from the lens and it has not been measured with a
+   tape, so it shares these until it is. */
+const SWEEP_SPAN = 268;
+const SWEEP_TILT = 5.7;
+const SWEEP_START = 90 + (360 - SWEEP_SPAN) / 2 + SWEEP_TILT;
+const SWEEP_END = SWEEP_START + SWEEP_SPAN;
 
 const polar = (cx, cy, r, deg) => gaugePolar(cx, cy, r, deg);
 const angleFor = (v, max) => SWEEP_START + (SWEEP_END - SWEEP_START)
@@ -513,6 +538,17 @@ export const radialReach = (text, size, deg) => {
    which is the point: it is a constant gap, not a constant radius. */
 const NUMERAL_TICK_GAP = 5;
 
+/* An EIGHTH of an inch thick, measured on the tach and the speedo.
+ 
+   They were 2.6px, which is 0.017in - fourteen times too thin. The
+   photograph shows chunky white bars and these were hairlines.
+ 
+   The combined gauge's arc ticks are a sixteenth, measured earlier.
+   Twice that on the big dials is consistent: bigger dial, heavier
+   mark. The minors keep the same 0.45 ratio the arcs use. */
+const DIAL_TICK_THICK = px(1 / 8);
+const DIAL_TICK_THIN = Math.max(2, Math.round(DIAL_TICK_THICK * 0.45));
+
 /* The km/h ring's tick is a SQUARE, not a line.
  
    From the owner's photograph: every metric numeral has a small
@@ -555,7 +591,8 @@ const Dial = ({ cx, cy, r, max, step, label, sub, band = null, testId }) => {
     const inn = polar(cx, cy, r - (major ? TICK_INNER : TICK_OUTER + TICK_LEN_MINOR), a);
     ticks.push(
       <line key={`t${i}`} x1={o.x} y1={o.y} x2={inn.x} y2={inn.y}
-        stroke={TICK} strokeWidth={major ? 2.6 : 1.4} strokeLinecap="round" />,
+        stroke={TICK} strokeWidth={major ? DIAL_TICK_THICK : DIAL_TICK_THIN}
+        strokeLinecap="butt" />,
     );
     /* Placed against its own tick, not at a shared radius. */
     const nr = r - TICK_INNER - NUMERAL_TICK_GAP
@@ -573,7 +610,8 @@ const Dial = ({ cx, cy, r, max, step, label, sub, band = null, testId }) => {
         const mo = polar(cx, cy, r - TICK_OUTER, am);
         const mi = polar(cx, cy, r - TICK_OUTER - TICK_LEN_MINOR, am);
         ticks.push(<line key={`m${i}-${m}`} x1={mo.x} y1={mo.y} x2={mi.x} y2={mi.y}
-          stroke={TICK} strokeWidth="1.3" strokeLinecap="round" opacity="0.8" />);
+          stroke={TICK} strokeWidth={DIAL_TICK_THIN} strokeLinecap="butt"
+          opacity="0.8" />);
       }
     }
   }
