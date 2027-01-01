@@ -727,3 +727,35 @@ not part of that scale. It is the old federal limit, marked so it can
 be found without reading the numerals around it. Sized between the
 two scales: *"a bigger text than the smaller numbers"*, still smaller
 than the speed numerals.
+
+## The tilt belongs to the speedometer alone
+
+The 268-degree sweep is shared. The 5.7-degree rotation is not.
+
+It was applied to every dial on the strength of reading the
+photograph: the tachometer appeared rotated the same way by about
+five degrees, and this file said so. The owner, looking at the real
+part: *"that rotation we did on the speedometer was only for the
+speedometer, not for the tachometer. The tachometer needs to rotate
+back to where the four is centre."*
+
+That photo reading was taken off the dial furthest from the lens,
+in a picture shot at an angle, and **it agreed with what I already
+believed** — which is the whole reason it was convincing. A
+measurement that confirms the thing you just decided deserves more
+suspicion than one that contradicts it, not less.
+
+The test of a square dial is a plain one: 4 of 8 sits at the crown,
+and 0 and 8 sit at the same height.
+
+```js
+const sweepStart = (tilt) => 90 + (360 - SWEEP_SPAN) / 2 + tilt;
+export const angleFor = (v, max, tilt = SWEEP_TILT_NONE) => ...
+```
+
+The default is the design decision. Tilt-by-default is how every
+dial ended up rotated off one reading of one photograph; now a dial
+carries its own tilt or it is square. Everything drawn in the
+speedometer's frame — the ring, the dots, the 55, the needle — has
+to be handed that tilt, because tipping the scale and leaving any
+one of them behind points it at the wrong numeral.

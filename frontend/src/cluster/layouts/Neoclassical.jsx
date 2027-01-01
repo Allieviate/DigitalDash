@@ -351,12 +351,30 @@ export const FuelDoorArrow = ({ x, y }) => {
    dial furthest from the lens and it has not been measured with a
    tape, so it shares these until it is. */
 const SWEEP_SPAN = 268;
-const SWEEP_TILT = 5.7;
-const SWEEP_START = 90 + (360 - SWEEP_SPAN) / 2 + SWEEP_TILT;
+
+/* THE TILT IS THE SPEEDOMETER'S ALONE.
+ 
+   Owner: "that rotation we did on the speedometer was only for the
+   speedometer, not for the tachometer. The tachometer needs to
+   rotate back to where the four is centre."
+ 
+   I had applied it to every dial, on the strength of reading his
+   photograph: the tach looked rotated the same way by about five
+   degrees, and the file said so in a comment. It is not. That was
+   a measurement taken off the dial furthest from the lens, in a
+   picture shot at an angle, and it agreed with what I already
+   believed - which is the whole reason it was convincing.
+ 
+   The tach is symmetric, and the test of that is a plain one: 4 of
+   8 sits at the crown. Anything else and the dial is tipped. */
+const SWEEP_TILT_SPEEDO = 5.7;
+const SWEEP_TILT_NONE = 0;
+const sweepStart = (tilt) => 90 + (360 - SWEEP_SPAN) / 2 + tilt;
+const SWEEP_START = sweepStart(SWEEP_TILT_NONE);
 const SWEEP_END = SWEEP_START + SWEEP_SPAN;
 
 const polar = (cx, cy, r, deg) => gaugePolar(cx, cy, r, deg);
-const angleFor = (v, max) => SWEEP_START + (SWEEP_END - SWEEP_START)
+export const angleFor = (v, max, tilt = SWEEP_TILT_NONE) => sweepStart(tilt) + SWEEP_SPAN
   * Math.max(0, Math.min(1, (v || 0) / max));
 
 /* The needle: a boxy shaft with a trapezoid tip.
@@ -785,12 +803,12 @@ export const DrumRow = ({ cx, y, w, h, value, places, tenths, size, fill, id }) 
   return <g data-testid={id}>{out}</g>;
 };
 
-const Dial = ({ cx, cy, r, max, step, label, sub, band = null, testId, fixedNumSize = null }) => {
+const Dial = ({ cx, cy, r, max, step, label, sub, band = null, testId, fixedNumSize = null, tilt = SWEEP_TILT_NONE }) => {
   const ticks = [];
   const count = Math.round(max / step);
   const numSize = fixedNumSize ?? numeralSizeFor(r, count, NUMERAL_SIZE);
   for (let i = 0; i <= count; i++) {
-    const a = angleFor(i * step, max);
+    const a = angleFor(i * step, max, tilt);
     const major = true;
     const o = polar(cx, cy, r - TICK_OUTER, a);
     const inn = polar(cx, cy, r - (major ? TICK_INNER : TICK_OUTER + TICK_LEN_MINOR), a);
@@ -811,7 +829,7 @@ const Dial = ({ cx, cy, r, max, step, label, sub, band = null, testId, fixedNumS
     /* Minor ticks between the majors, which the stock face has. */
     if (i < count) {
       for (let m = 1; m < 2; m++) {
-        const am = angleFor(i * step + (step * m) / 2, max);
+        const am = angleFor(i * step + (step * m) / 2, max, tilt);
         const mo = polar(cx, cy, r - TICK_OUTER, am);
         const mi = polar(cx, cy, r - TICK_OUTER - TICK_LEN_MINOR, am);
         ticks.push(<line key={`m${i}-${m}`} x1={mo.x} y1={mo.y} x2={mi.x} y2={mi.y}
@@ -830,7 +848,7 @@ const Dial = ({ cx, cy, r, max, step, label, sub, band = null, testId, fixedNumS
           on the tick band so it reads against the ticks it marks. */}
       {band && (
         <path d={gaugeArcPath(cx, cy, r - TICK_OUTER - TICK_LEN_MAJOR / 2,
-          angleFor(band.from, max), SWEEP_END)}
+          angleFor(band.from, max, tilt), sweepStart(tilt) + SWEEP_SPAN)}
           stroke={TACH_BAND} strokeWidth={DIAL_TICK_THICK * 1.4}
           fill="none" strokeLinecap="butt"
           data-testid={`${testId}-band`} />
@@ -946,7 +964,7 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
   const SPEEDO_INK = (() => {
     let inner = Infinity;
     for (let v = 0; v <= DIAL_MAX; v += DIAL_STEP) {
-      const reach = radialReach(v, SPEEDO_NUM_SIZE, angleFor(v, DIAL_MAX));
+      const reach = radialReach(v, SPEEDO_NUM_SIZE, angleFor(v, DIAL_MAX, SWEEP_TILT_SPEEDO));
       inner = Math.min(inner, R_MAIN - TICK_INNER - NUMERAL_TICK_GAP - 2 * reach);
     }
     return inner;
@@ -984,7 +1002,7 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
     let out = 0;
     for (let v = 0; v <= INNER_MAX; v += 20) {
       if (fromInner(v) > DIAL_MAX) continue;
-      out = Math.max(out, radialReach(v, INNER_SIZE, angleFor(fromInner(v), DIAL_MAX)));
+      out = Math.max(out, radialReach(v, INNER_SIZE, angleFor(fromInner(v), DIAL_MAX, SWEEP_TILT_SPEEDO)));
     }
     return out + KPH_DOT_GAP + KPH_DOT / 2;
   })();
@@ -1015,12 +1033,12 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
 
       {/* Speedometer, centre and largest. */}
       <Dial cx={CX_SPEEDO} cy={CY} r={R_MAIN} max={DIAL_MAX} step={DIAL_STEP}
-        fixedNumSize={SPEEDO_NUM_SIZE} testId="neo-speedo" />
+        fixedNumSize={SPEEDO_NUM_SIZE} tilt={SWEEP_TILT_SPEEDO} testId="neo-speedo" />
       {/* The inner km/h ring, in amber. */}
       <g data-testid="neo-speedo-kph">
         {Array.from({ length: INNER_MAX / 20 + 1 }, (_, i) => {
           const v = i * 20;
-          const a = angleFor(fromInner(v), DIAL_MAX);
+          const a = angleFor(fromInner(v), DIAL_MAX, SWEEP_TILT_SPEEDO);
           if (fromInner(v) > DIAL_MAX) return null;
           const p = polar(CX_SPEEDO, CY, INNER_RING_R, a);
           /* A FRAGMENT, not a comma.
@@ -1064,7 +1082,7 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
            neighbour, which at this radius is less than the numerals
            are wide. 55 mph is 88.5 km/h, between the 80 and 100
            marks, so there is clear space for it there. */
-        const a = angleFor(speedo.unit === 'kph' ? 88.5 : 55, DIAL_MAX);
+        const a = angleFor(speedo.unit === 'kph' ? 88.5 : 55, DIAL_MAX, SWEEP_TILT_SPEEDO);
         /* OUT on the mph ring, not down on the km/h one.
          
            The owner: "it needs to be closer to the tick ... a bit
@@ -1109,7 +1127,7 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
           id="neo-trip" />
         <WindowDepth x={CX_SPEEDO - TRIP_W / 2} y={CY + TRIP_Y} w={TRIP_W} h={BOX_H} />
       </g>
-      <Needle cx={CX_SPEEDO} cy={CY} len={needleLen(R_MAIN)} angle={angleFor(speedo.unit === 'kph' ? mph * 1.609344 : mph, DIAL_MAX)} />
+      <Needle cx={CX_SPEEDO} cy={CY} len={needleLen(R_MAIN)} angle={angleFor(speedo.unit === 'kph' ? mph * 1.609344 : mph, DIAL_MAX, SWEEP_TILT_SPEEDO)} />
 
       {/* Fuel and temperature: ONE unit, not two gauges, with the
           needles pivoting at the outer edges and sweeping inward.
