@@ -79,12 +79,61 @@ ExecStop=-/bin/sh -c 'ip link set "${CAN_INTERFACE:-can0}" down'
 # So the traversal problem is gone before these directives arrive,
 # rather than at the same time as them.
 #
-# Filesystem protections are deliberately NOT here. #186 added
-# capabilities and a filesystem set together and could not tell which
-# half broke it. One change at a time, each confirmed on hardware.
 CapabilityBoundingSet=CAP_NET_ADMIN
 AmbientCapabilities=CAP_NET_ADMIN
 NoNewPrivileges=yes
+
+# ---------------------------------------------------------------------
+# THE FILESYSTEM HALF, arriving second and on its own.
+#
+# Held back until the capability set above was seen working on the
+# owner's Pi, which it now has been:
+#
+#   CapabilityBoundingSet=cap_net_admin
+#   AmbientCapabilities=cap_net_admin
+#   NoNewPrivileges=yes
+#   can0: <NOARP,UP,LOWER_UP,ECHO>  ERROR-ACTIVE  bitrate 500000
+#
+# AN IMPORTANT DISTINCTION about these seven. #187 removed them and
+# the unit failed identically, which proves they were not the cause of
+# the status-126 failure. It does NOT prove they work: the traversal
+# problem masked everything downstream, so this unit has never once
+# been observed running WITH them. They are exonerated, not verified.
+# That is why this lands by itself and needs its own look at the Pi.
+#
+# What can_up.sh actually touches, which is what makes these safe:
+# it reads /sys/class/net/<iface> to see whether the interface exists,
+# and calls `ip link set` - which configures CAN bitrate and restart-ms
+# over a netlink socket, not through sysfs. It creates no files, writes
+# nothing to disk, and uses no temporary space. Every directive below
+# is read-only-ing or emptying something it never writes.
+ProtectSystem=strict
+ProtectHome=read-only
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+
+# THREE THAT ARE STILL HELD BACK, each for its own reason:
+#
+#   ProtectKernelModules= is redundant here and therefore not worth
+#   its risk. CapabilityBoundingSet=CAP_NET_ADMIN has already dropped
+#   CAP_SYS_MODULE, so this process cannot load or unload a module
+#   whatever this says. It was in the #186 set, which is the only
+#   argument for it. Against it: iproute2 can trigger a module
+#   autoload for a link type, and this is the one unit on the dash
+#   that has taken the car's only CAN link down twice. A second
+#   mechanism enforcing something the first already enforces buys
+#   nothing and adds a failure surface.
+#
+#   RestrictAddressFamilies= would break `ip` outright unless it
+#   includes AF_NETLINK, which is how it talks to the kernel. Easy to
+#   get wrong - frank-fault-screen.service sets AF_UNIX alone, and
+#   copying that here would look tidy and kill the bus.
+#
+#   SystemCallFilter= is the same class of change with a wider blast
+#   radius. Both want their own turn, and their own restart on the Pi.
 
 # No Restart= here on purpose. Restart= has awkward semantics with
 # Type=oneshot, and it is not needed: can_up.sh already waits up to
