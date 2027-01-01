@@ -178,26 +178,45 @@ describe('the speedometer labels do not collide', () => {
        makes this test survive that, and it is the same lesson as
        needleLen reading TICK_INNER. */
     const src = live();
-    expect(src).toMatch(/const INNER_RING_R = R_MAIN - NUMERAL_INSET/);
+    /* Derived twice over now. It was a fraction of the radius,
+       then "where the shared numeral radius ends" - and each
+       numeral has its own radius since they were placed against
+       their own ticks, so it reads the innermost ink instead. */
+    expect(src).toMatch(/const INNER_RING_R = SPEEDO_INK/);
+    expect(src).toMatch(/const SPEEDO_INK = \(\(\) => \{/);
     expect(src).not.toMatch(/CY, R_MAIN \* [\d.]+, a\)/);
     /* Both the numerals and the 55 use it - one radius, not two. */
-    expect((src.match(/polar\(CX_SPEEDO, CY, INNER_RING_R, a\)/g) || []).length).toBe(2);
+    /* ONE use now, not two: the 55 left the inner ring for the
+       mph one, so only the metric numerals are drawn at this
+       radius. */
+    expect((src.match(/polar\(CX_SPEEDO, CY, INNER_RING_R, a\)/g) || []).length).toBe(1);
+    expect(src).toMatch(/const INNER_RING_R = SPEEDO_INK - INNER_SIZE \* 0\.5 - 10;/);
 
-    /* And the clearance itself, computed the way the layout does. */
+    /* The clearance itself. The mph numerals no longer share one
+       radius - each sits against its own tick - so the check is
+       against the INNERMOST of them, which is the widest numeral at
+       the dial's side. */
+    const { radialReach, numeralSizeFor } = jest.requireActual('../layouts/Neoclassical.jsx');
     const PPI = 153.08;
     const px = (i) => Math.round(i * PPI * DIAL_SCALE);
     const NUMERAL_SIZE = px(0.23 / 0.7);
-    const NUMERAL_INSET = (px(3 / 16) + 4) + px(0.17) + px(0.17);
+    const TICK_INNER = (px(3 / 16) + 4) + px(0.17);
+    const size = numeralSizeFor(R_MAIN, 16, NUMERAL_SIZE);
     const INNER_SIZE = Math.round(NUMERAL_SIZE * 0.42);
-    const innerR = R_MAIN - NUMERAL_INSET - NUMERAL_SIZE * 0.5 - INNER_SIZE * 0.5 - 10;
-    const outerInnerEdge = R_MAIN - NUMERAL_INSET - NUMERAL_SIZE * 0.5;
-    expect(outerInnerEdge - (innerR + INNER_SIZE * 0.5)).toBeGreaterThanOrEqual(8);
+    let innermost = Infinity;
+    for (let v = 0; v <= 160; v += 10) {
+      const deg = 150 + 240 * (v / 160);
+      const reach = radialReach(v, size, deg);
+      innermost = Math.min(innermost, R_MAIN - TICK_INNER - 5 - reach - reach);
+    }
+    const innerR = innermost - INNER_SIZE * 0.5 - 10;
+    expect(innermost - (innerR + INNER_SIZE * 0.5)).toBe(10);
   });
 
   /* On the inner ring with the km/h numerals, in their amber, which
      is where the real one is and the only place it fits: 55 mph is
      88.5 km/h, between the 80 and 100 marks. */
-  it('puts the 55 on the inner ring, in its own brighter yellow', () => {
+  it('puts the 55 out on the mph ring, in its own brighter yellow', () => {
     const src = live();
     /* MPH_MAX is gone - the dial follows the stored setting now, so
        the 55's angle is taken against DIAL_MAX like everything else
@@ -206,14 +225,18 @@ describe('the speedometer labels do not collide', () => {
     const at = src.indexOf("angleFor(speedo.unit === 'kph' ? 88.5 : 55, DIAL_MAX)");
     expect(at).toBeGreaterThan(-1);
     const block = src.slice(at, at + 320);
-    /* The same radius the inner numerals use, so moving the ring
-       moves the 55 with it. It is NOT in the ring's colour any more:
-       the owner says it is a brighter yellow on the real face,
-       because it is not part of that scale - it is the old federal
-       limit, marked to be found without reading the numerals. */
-    expect(block).toContain('INNER_RING_R');
+    /* It MOVED OFF the inner ring. The owner: "it needs to be
+       closer to the tick ... a bit northwest ... about 5 pixels shy
+       of touching". The photograph agrees - the 55 sits beside the
+       60 at the outer numerals, not among the metric numbers.
+     
+       Placed against its own MINOR tick by the same rule as every
+       other numeral, so the 5px is the same 5px. */
+    expect(block).toContain('R_MAIN - TICK_OUTER - TICK_LEN_MINOR');
+    expect(block).toContain('NUMERAL_TICK_GAP');
     expect(block).toContain('SPEED_55');
     expect(block).not.toContain('KPH_SCALE');
+    expect(block).not.toContain('INNER_RING_R');
     /* 88.5 km/h IS 55 mph - the marker follows the unit rather than
        printing an mph number on a km/h ring. */
     expect(src).toContain("speedo.unit === 'kph' ? 88.5 : 55");
@@ -1181,9 +1204,93 @@ describe("the speedometer counts in tens", () => {
     const NUMERAL_SIZE = px(0.23 / 0.7);
     const INNER_SIZE = Math.round(NUMERAL_SIZE * 0.42);
     /* The real constant, not a copy of its formula. */
-    const { MARKER_55 } = jest.requireActual('../layouts/Neoclassical.jsx');
-    expect(MARKER_55).toBeGreaterThan(INNER_SIZE);
-    expect(MARKER_55).toBeLessThan(NUMERAL_SIZE);
-    expect(src()).toMatch(/const MARKER_55_SIZE = MARKER_55;/);
+    const { MARKER_55_RATIO, numeralSizeFor } = jest.requireActual('../layouts/Neoclassical.jsx');
+    const speedoNum = numeralSizeFor(R_MAIN, 16, NUMERAL_SIZE);
+    const marker = Math.round(speedoNum * MARKER_55_RATIO);
+    expect(marker).toBeGreaterThan(INNER_SIZE);
+    /* Smaller than the numerals it sits BESIDE - the speedo's own,
+       not the tach's. Sized off the tach it came out 29 against a
+       30 and the 55 overlapped the 60. */
+    expect(marker).toBeLessThan(speedoNum);
+    expect(src()).toMatch(/numeralSizeFor\(R_MAIN, NEO_DIAL_INTERVALS, NUMERAL_SIZE\)/);
+    /* And that the marker is sized off THAT, not off the measured
+       ceiling. Computing the expected value here and comparing it
+       to itself is what let the tach-derived version walk back in:
+       the assertion has to name the source the code reads. */
+    expect(src()).toMatch(/const MARKER_55_SIZE = Math\.round\(SPEEDO_NUM_SIZE \* MARKER_55_RATIO\);/);
+    expect(src()).not.toMatch(/MARKER_55_SIZE = Math\.round\(NUMERAL_SIZE/);
+  });
+});
+
+describe("numerals are placed against their own ticks", () => {
+  const src = () => CODE;
+  const PPI = 153.08;
+  const px = (i) => Math.round(i * PPI * DIAL_SCALE);
+  const { radialReach } = jest.requireActual('../layouts/Neoclassical.jsx');
+
+  it('measures a numeral by its box, not by its cap height', () => {
+    /* The numerals are not rotated to follow the dial, so what a
+       numeral presents to its tick depends on WHERE IT SITS. At the
+       crown the radius runs through its cap height, about 10px. At
+       the dial's side it runs through the WIDTH, and "160" is 25px.
+     
+       Measuring with cap height alone said every numeral had 14px
+       of air. The owner, looking at the screen: "160 to about 120
+       are touching their ticks". He was right; the arithmetic had
+       measured the one numeral whose width does not matter. */
+    expect(src()).toMatch(/const radialReach = \(text, size, deg\)/);
+    /* At the crown (270 deg) height governs; at the side (360) width does. */
+    expect(radialReach(160, 30, 270)).toBeLessThan(radialReach(160, 30, 360));
+    expect(radialReach(160, 30, 360)).toBeGreaterThan(radialReach(80, 30, 360));
+  });
+
+  it('gives every numeral on every dial the same clear air', () => {
+    expect(src()).toMatch(/const NUMERAL_TICK_GAP = 5;/);
+    expect(src()).toMatch(/r - TICK_INNER - NUMERAL_TICK_GAP\s*\n?\s*- radialReach\(i \* step, numSize, a\)/);
+    /* The thing the bug was: a single shared radius for all of them. */
+    expect(src()).not.toMatch(/polar\(cx, cy, r - NUMERAL_INSET, a\)/);
+  });
+
+  it('clears the tick at every numeral the 160 dial draws', () => {
+    const TICK_INNER = (px(3 / 16) + 4) + px(0.17);
+    const size = 30;
+    for (let v = 0; v <= 160; v += 10) {
+      const deg = 150 + 240 * (v / 160);
+      const centre = R_MAIN - TICK_INNER - 5 - radialReach(v, size, deg);
+      const outerInk = centre + radialReach(v, size, deg);
+      expect([v, Math.round((R_MAIN - TICK_INNER) - outerInk)]).toEqual([v, 5]);
+    }
+  });
+});
+
+describe("the km/h ring's ticks are squares", () => {
+  const src = () => CODE;
+
+  it('draws a dot beside every metric numeral', () => {
+    /* From the photograph: ".20 .40 .60" down the left of the dial,
+       "160. 180. 200." up the right, dots above the crown numbers.
+     
+       Not decoration. An inner ring has no room for a tick line, so
+       the square IS the scale mark - without it the ring gives no
+       position, just numbers floating on the face. */
+    expect(src()).toMatch(/export const KphDot = /);
+    expect(src()).toMatch(/<KphDot /);
+    expect(src()).toMatch(/data-testid="neo-kph-dot"/);
+  });
+
+  it('puts the dot outboard of its numeral, by the numeral own reach', () => {
+    expect(src()).toMatch(/ringR \+ radialReach\(text, size, deg\) \+ KPH_DOT_GAP/);
+  });
+
+  it('returns the dot and the numeral together, not through a comma', () => {
+    /* THE COMMA OPERATOR, which compiles clean and renders half.
+     
+       Written first as `return (<KphDot />, <text />)`. That is not
+       two JSX siblings: JavaScript evaluates the dot, discards it
+       and returns the text. No error, no warning, no dots. */
+    const at = src().indexOf('<KphDot');
+    expect(at).toBeGreaterThan(-1);
+    expect(src().slice(at - 120, at)).toMatch(/<g key=\{v\}>/);
+    expect(src()).not.toMatch(/\/>,\s*\n\s*<text key=\{v\}/);
   });
 });
