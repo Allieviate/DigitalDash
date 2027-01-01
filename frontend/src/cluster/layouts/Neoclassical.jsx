@@ -52,6 +52,8 @@ const KPH_SCALE = '#E8A33D';  // the inner km/h ring, amber on the stock face
    the old federal speed limit, which Honda marked so it could be
    found without reading the numerals around it. */
 const SPEED_55 = '#FFCC33';
+/* The factory odometer prints its tenth on an orange drum. */
+const ODO_TENTH = '#C8762A';
 
 /* SIXTEEN numerals on the speedometer, not eight.
  
@@ -226,6 +228,7 @@ export const BOX_H = px(0.25);
    Owner, measuring: "the trip box is smaller than the odometer box,
    and the width of that is an inch and 2/16." */
 export const TRIP_W = px(1.125);
+export const ODO_Y = CY - HUB_R - BOX_H - 12;
 /* The shaft's width, and the one measurement that did not survive
    being rendered.
    
@@ -580,6 +583,130 @@ export const numeralSizeFor = (r, count, measured) => {
   return Math.min(measured, Math.floor((slot * 0.85) / (0.56 * 3)));
 };
 
+/* ---------------------------------------------------------------
+   The odometer and trip drums.
+
+   Mechanical wheels, not a text field. On the real cluster each
+   wheel only turns when the one to its right passes nine, so most
+   of the time the display is still and a single digit is caught
+   halfway between two numbers. Drawing it as text loses exactly the
+   thing that makes an odometer look like an odometer.
+
+   The rule, for the wheel showing 10^k miles:
+
+     u      = value / 10^k
+     digit  = floor(u) mod 10
+     roll   = u's fraction is past 0.9 ? (frac - 0.9) * 10 : 0
+
+   so a wheel sits still through nine tenths of the wheel below it
+   and then turns over in the last tenth - the carry, which is the
+   whole behaviour. The tenths wheel is the exception: it is geared
+   to the cable and turns continuously, so its roll is just its
+   fraction.
+
+   Nothing here animates on a timer. The roll is a function of the
+   value, so the drums move exactly as fast as the car does, and a
+   parked car's drums are as still as a parked car's wheels.
+   --------------------------------------------------------------- */
+
+/* How far past a wheel's own digit the one below has to get before
+   it starts to carry. Nine tenths: real wheels are geared so the
+   turn happens in the last tenth of the neighbour's rotation. */
+const DRUM_CARRY = 0.9;
+
+export const drumState = (value, k, continuous = false) => {
+  if (!Number.isFinite(value)) return { digit: null, roll: 0 };
+  /* Nudged before flooring, because binary floating point does not
+     hold tenths. 73578.4 * 10 is 735783.9999999999, so a bare floor
+     reads the tenths wheel as 3 when the odometer says 4 - and it
+     would have done that for most tenths, on the one digit that
+     changes fastest and is therefore most watched. */
+  const u = value / Math.pow(10, k);
+  const whole = Math.floor(u + 1e-9);
+  const frac = Math.min(1, Math.max(0, u - whole));
+  const roll = continuous
+    ? frac
+    : (frac >= DRUM_CARRY ? (frac - DRUM_CARRY) / (1 - DRUM_CARRY) : 0);
+  return { digit: ((whole % 10) + 10) % 10, roll };
+};
+
+/* One wheel: the digit, and the next one coming up beneath it,
+   both sliding through a window that clips them. */
+export const Drum = ({ x, y, w, h, digit, roll, size, fill, id }) => {
+  const clip = `drum-${id}`;
+  const dy = roll * h;
+  const next = digit === null ? null : (digit + 1) % 10;
+  const glyph = (d, offset) => (
+    <text x={x + w / 2} y={y + h * 0.74 - offset} textAnchor="middle"
+      fill={fill} fontSize={size} fontFamily="Menlo, Consolas, monospace">
+      {d === null ? '-' : d}
+    </text>
+  );
+  return (
+    <g>
+      <defs>
+        <clipPath id={clip}>
+          <rect x={x} y={y} width={w} height={h} />
+        </clipPath>
+      </defs>
+      <g clipPath={`url(#${clip})`}>
+        {glyph(digit, dy)}
+        {roll > 0 && glyph(next, dy - h)}
+      </g>
+    </g>
+  );
+};
+
+/* The window the wheels show through is a CUT-OUT, not a panel.
+
+   Owner: "would it be smart to kind of add some depth to the
+   windows of them as well?" It is - the real one is a hole in the
+   face with the drums behind it, so the face's own thickness throws
+   a shadow across the top of the opening and catches a little light
+   along the bottom. One dark line under the top edge and one pale
+   line above the bottom edge is the whole trick, and it is what
+   separates a recess from a rectangle drawn on a surface. */
+export const WindowDepth = ({ x, y, w, h }) => (
+  <g pointerEvents="none">
+    <rect x={x} y={y} width={w} height={Math.max(2, h * 0.22)}
+      fill="#000" opacity="0.38" />
+    <line x1={x} y1={y + 0.5} x2={x + w} y2={y + 0.5}
+      stroke="#000" strokeWidth="1.4" opacity="0.75" />
+    <line x1={x} y1={y + h - 0.5} x2={x + w} y2={y + h - 0.5}
+      stroke="#8c8678" strokeWidth="1" opacity="0.5" />
+    <line x1={x + 0.5} y1={y} x2={x + 0.5} y2={y + h}
+      stroke="#000" strokeWidth="1" opacity="0.45" />
+  </g>
+);
+
+/* A row of wheels. `places` counts whole-mile wheels; `tenths` adds
+   the geared one on the end, which the factory cluster prints on an
+   orange drum so a glance tells you which digit is the fraction. */
+export const DrumRow = ({ cx, y, w, h, value, places, tenths, size, fill, id }) => {
+  const cells = places + (tenths ? 1 : 0);
+  const cw = w / cells;
+  const x0 = cx - w / 2;
+  const out = [];
+  for (let i = 0; i < places; i++) {
+    const k = places - 1 - i;
+    const { digit, roll } = drumState(value, k);
+    out.push(
+      <Drum key={`p${k}`} x={x0 + i * cw} y={y} w={cw} h={h}
+        digit={digit} roll={roll} size={size} fill={fill} id={`${id}-${k}`} />,
+    );
+  }
+  if (tenths) {
+    const { digit, roll } = drumState(value, -1, true);
+    out.push(
+      <rect key="tbg" x={x0 + places * cw} y={y} width={cw} height={h}
+        fill={ODO_TENTH} data-testid={`${id}-tenth`} />,
+      <Drum key="t" x={x0 + places * cw} y={y} w={cw} h={h}
+        digit={digit} roll={roll} size={size} fill="#17150f" id={`${id}-t`} />,
+    );
+  }
+  return <g data-testid={id}>{out}</g>;
+};
+
 const Dial = ({ cx, cy, r, max, step, label, sub, band = null, testId }) => {
   const ticks = [];
   const count = Math.round(max / step);
@@ -665,10 +792,9 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
      because the stock cluster has one, and it reads dashes until
      something feeds it. */
   const odo = signals?.odometer_mi;
-  const odoText = Number.isFinite(odo)
-    ? String(Math.floor(odo)).padStart(6, '0')
-    : '------';
-  const tripText = '----';
+  /* Trip is not kept yet, so the drums read dashes rather than a
+     zero that would look like a trip somebody had just reset. */
+  const trip = signals?.trip_mi;
 
   /* Both scales printed at once, which is what the factory did and
      what this dash does not do anywhere else. We convert and relabel,
@@ -848,17 +974,19 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
           lets the needle pass over them exactly as it does on the
           real one - draw order is the whole mechanism here. */}
       <g data-testid="neo-odo">
-        <rect x={CX_SPEEDO - BOX_W / 2} y={CY - HUB_R - BOX_H - 12} width={BOX_W} height={BOX_H} rx={2}
+        <rect x={CX_SPEEDO - BOX_W / 2} y={ODO_Y} width={BOX_W} height={BOX_H} rx={2}
           fill="#17150f" stroke="#38342d" strokeWidth="1" />
-        <text x={CX_SPEEDO} y={CY - HUB_R - BOX_H * 0.28 - 12} textAnchor="middle" fill="#e8e4da"
-          fontSize={Math.round(BOX_H * 0.62)} letterSpacing="2.5"
-          fontFamily="Menlo, Consolas, monospace">{odoText}</text>
+        <DrumRow cx={CX_SPEEDO} y={ODO_Y} w={BOX_W} h={BOX_H} value={odo}
+          places={5} tenths size={Math.round(BOX_H * 0.62)} fill="#e8e4da"
+          id="neo-odo-drums" />
+        <WindowDepth x={CX_SPEEDO - BOX_W / 2} y={ODO_Y} w={BOX_W} h={BOX_H} />
+
         <rect x={CX_SPEEDO - TRIP_W / 2} y={CY + TRIP_Y} width={TRIP_W} height={BOX_H} rx={2}
           fill="#17150f" stroke="#38342d" strokeWidth="1" />
-        <text x={CX_SPEEDO} y={CY + TRIP_Y + BOX_H * 0.72} textAnchor="middle" fill="#cfcabf"
-          fontSize={Math.round(BOX_H * 0.52)} letterSpacing="2"
-          fontFamily="Menlo, Consolas, monospace"
-          data-testid="neo-trip">{tripText}</text>
+        <DrumRow cx={CX_SPEEDO} y={CY + TRIP_Y} w={TRIP_W} h={BOX_H} value={trip}
+          places={3} tenths size={Math.round(BOX_H * 0.52)} fill="#cfcabf"
+          id="neo-trip" />
+        <WindowDepth x={CX_SPEEDO - TRIP_W / 2} y={CY + TRIP_Y} w={TRIP_W} h={BOX_H} />
       </g>
       <Needle cx={CX_SPEEDO} cy={CY} len={needleLen(R_MAIN)} angle={angleFor(speedo.unit === 'kph' ? mph * 1.609344 : mph, DIAL_MAX)} />
 

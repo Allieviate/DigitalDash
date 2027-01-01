@@ -454,7 +454,13 @@ describe('the dials are the real cluster, measured', () => {
      odometer box had been positioned against the old one. */
   it('the odometer box clears the hub it used to sit inside', () => {
     const s = src();
-    expect(s).toMatch(/y=\{CY - HUB_R - BOX_H - 12\}/);
+    /* Named now, because the drums are positioned at the same Y and
+       a second copy of the expression is a second thing to get
+       wrong. */
+    expect(s).toMatch(/export const ODO_Y = CY - HUB_R - BOX_H - 12;/);
+    expect(s).toMatch(/y=\{ODO_Y\}/);
+    const { ODO_Y, CY, HUB_R, BOX_H } = jest.requireActual('../layouts/Neoclassical.jsx');
+    expect(ODO_Y + BOX_H).toBeLessThan(CY - HUB_R);
   });
 
   /* The Dial component draws MPH itself at cy + r - 56 = 629. km/h
@@ -511,7 +517,16 @@ describe('the needle reads as a real one', () => {
      this needle is already driven imperatively 60 times a second. */
   it('uses strokes rather than a gradient', () => {
     const s = src();
-    const needle = s.slice(s.indexOf('const Needle ='), s.indexOf('const Dial ='));
+    /* Slice to the NEXT top-level declaration, whatever it is, not
+       to `const Dial =` by name. Anything inserted between the two
+       landed inside the needle's slice - which is how the odometer
+       drums, whose clip paths legitimately use url(#...), tripped a
+       rule about the needle's paint. */
+    const from = s.indexOf('const Needle =');
+    const rest = s.slice(from + 1);
+    const next = rest.search(/\n(?:export )?const [A-Za-z]/);
+    const needle = rest.slice(0, next);
+    expect(needle).toMatch(/shaftW/);          // we really did grab the needle
     expect(needle).not.toMatch(/linearGradient|radialGradient|url\(#/);
   });
 });
@@ -1466,5 +1481,116 @@ describe("the fuel and coolant needles reach the ends they are named for", () =>
     /* A lerp outside 0..1 walks straight off the arc, so the clamp
        is part of the fix rather than separate from it. */
     expect(src()).toMatch(/Math\.max\(0, Math\.min\(1, \(\(coolant \|\| 0\) - 40\) \/ 80\)\)/);
+  });
+});
+
+describe("the odometer drums turn like wheels", () => {
+  const src = () => CODE;
+  const { drumState } = jest.requireActual('../layouts/Neoclassical.jsx');
+
+  it('holds a wheel still through nine tenths of its neighbour', () => {
+    /* THE WHOLE POINT. A text field changes the instant the number
+       does. A wheel does not: it is geared so it sits still while
+       the wheel below it turns, then carries over in the last
+       tenth. Draw it as text and you lose the one thing that makes
+       an odometer look like an odometer. */
+    for (const v of [12340.0, 12340.3, 12340.5, 12340.8, 12340.89]) {
+      expect([v, drumState(v, 0).roll]).toEqual([v, 0]);
+    }
+  });
+
+  it('carries the wheel over in the last tenth', () => {
+    expect(drumState(12340.90, 0).roll).toBeCloseTo(0, 5);
+    expect(drumState(12340.95, 0).roll).toBeCloseTo(0.5, 5);
+    expect(drumState(12340.99, 0).roll).toBeCloseTo(0.9, 5);
+  });
+
+  it('turns the tenths wheel continuously, because it is geared to the cable', () => {
+    /* The exception: the tenths wheel is driven, not carried. */
+    expect(drumState(12340.00, -1, true).roll).toBeCloseTo(0, 5);
+    expect(drumState(12340.25, -1, true).roll).toBeCloseTo(0.5, 5);
+    expect(drumState(12340.37, -1, true).roll).toBeCloseTo(0.7, 5);
+    /* And that the ROW asks for it. Testing the function proves the
+       gear exists; only the call site proves it is fitted. Dropping
+       the flag leaves a tenths wheel that jumps once per mile, and
+       every test that called drumState itself still passed. */
+    expect(src()).toMatch(/drumState\(value, -1, true\)/);
+  });
+
+  it('shows the right digit on every wheel', () => {
+    const v = 73578.4;
+    expect(drumState(v, 4).digit).toBe(7);
+    expect(drumState(v, 3).digit).toBe(3);
+    expect(drumState(v, 2).digit).toBe(5);
+    expect(drumState(v, 1).digit).toBe(7);
+    expect(drumState(v, 0).digit).toBe(8);
+    expect(drumState(v, -1, true).digit).toBe(4);
+  });
+
+  it('survives floating point on the tenths wheel', () => {
+    /* 73578.4 * 10 is 735783.9999999999. A bare floor reads that
+       tenth as 3. It would have been wrong for most tenths, on the
+       digit that changes fastest and is therefore most watched. */
+    for (const t of [0.1, 0.2, 0.3, 0.4, 0.6, 0.7, 0.8, 0.9]) {
+      const v = 73578 + t;
+      expect([t, drumState(v, -1, true).digit]).toEqual([t, Math.round(t * 10)]);
+      expect([t, drumState(v, 0).digit]).toEqual([t, 8]);
+    }
+  });
+
+  it('carries the tens wheel only when the units wheel is on nine', () => {
+    /* 12349.95: units is about to roll 9 -> 0, so the tens wheel
+       has to be moving too. At 12341.95 it must not be. */
+    expect(drumState(12349.95, 1).roll).toBeGreaterThan(0);
+    expect(drumState(12341.95, 1).roll).toBe(0);
+    expect(drumState(12399.95, 2).roll).toBeGreaterThan(0);
+    expect(drumState(12319.95, 2).roll).toBe(0);
+  });
+
+  it('reads dashes rather than zeros when nothing feeds it', () => {
+    /* The honesty rule, on furniture. A zeroed odometer is a claim
+       about the car. */
+    expect(drumState(undefined, 0)).toEqual({ digit: null, roll: 0 });
+    expect(drumState(NaN, 0)).toEqual({ digit: null, roll: 0 });
+    expect(src()).toMatch(/const trip = signals\?\.trip_mi;/);
+    expect(src()).not.toMatch(/padStart\(6, '0'\)/);
+  });
+
+  it('never animates on a timer', () => {
+    /* The roll is a function of the value, so the drums move
+       exactly as fast as the car does - and a parked car's drums
+       are as still as a parked car's wheels. */
+    expect(src()).not.toMatch(/setInterval|requestAnimationFrame/);
+  });
+
+  it('prints the tenth on its own orange drum', () => {
+    expect(src()).toMatch(/const ODO_TENTH = '#C8762A';/);
+    expect(src()).toMatch(/fill=\{ODO_TENTH\}/);
+  });
+});
+
+describe("the readout windows are cut into the face", () => {
+  const src = () => CODE;
+
+  it('shades the top edge and catches light along the bottom', () => {
+    /* "would it be smart to kind of add some depth to the windows?"
+       The real one is a hole with the drums behind it, so the
+       face's own thickness shadows the top of the opening. One dark
+       line under the top edge and one pale line above the bottom is
+       what separates a recess from a rectangle painted on. */
+    expect(src()).toMatch(/export const WindowDepth = /);
+    expect((src().match(/<WindowDepth /g) || []).length).toBe(2);
+  });
+
+  it('puts the depth over the drums, not under them', () => {
+    /* A shadow beneath the digits is not a shadow. */
+    const s = src();
+    const odoDrum = s.indexOf('id="neo-odo-drums"');
+    const odoDepth = s.indexOf('<WindowDepth');
+    expect(odoDrum).toBeLessThan(odoDepth);
+  });
+
+  it('does not eat clicks', () => {
+    expect(src()).toMatch(/<g pointerEvents="none">/);
   });
 });
