@@ -1595,15 +1595,59 @@ KPro analog input and a consumption figure.
 - `honda-logo.png` is still shipped and used by the boot sequence.
   Deliberate: a brand asset with a geometric fallback behind it.
 
+### Audit findings CLOSED 2027-01-01, both confirmed on hardware
+
+- **`frank-can` ran as unbounded root** — closed by #289 and #290.
+
+  #186 tried to bound it and the CAN link died with status 126.
+  #187 removed the filesystem half on a theory and it failed
+  identically, which is what identified the real cause:
+  `CapabilityBoundingSet` drops `CAP_DAC_READ_SEARCH`, and
+  `ExecStart` pointed three levels inside a 0700 home.
+
+  What made the third attempt stick was **splitting it**. #289 moved
+  the script to `/usr/local/lib/frank` (0755, root-owned) with no
+  hardening whatsoever, and that was proved on the Pi on its own
+  before anything was bounded. Only then did #290 add the capability
+  set — and only the capability set. systemd's own report:
+
+      CapabilityBoundingSet=cap_net_admin
+      AmbientCapabilities=cap_net_admin
+      NoNewPrivileges=yes
+      Process: 3548 ExecStart=/usr/local/lib/frank/can_up.sh
+               (code=exited, status=0/SUCCESS)
+      can0: <NOARP,UP,LOWER_UP>  bitrate 500000
+
+  The lesson is the ordering, not the directives. #186 fixed the
+  dependency and the thing depending on it in one commit, so its
+  failure could not be localised. Landing the prerequisite alone,
+  and verifying it alone, is what turned a two-evening mystery into
+  two clean steps.
+
+  **Filesystem protections remain deliberately absent**, for the
+  same reason: #186 bundled them with the capabilities and nobody
+  could tell which half broke the bus. A test enforces their absence
+  and explains why. They are the next step, on their own.
+
+- **CORS origin list** — closed by #288. Replaced `*` with an origin
+  regex over loopback, the private ranges, link-local and `.local`.
+  A *range* rather than a list specifically to avoid #161: apiUrl.js
+  derives the backend from `window.location.hostname`, so a pinned
+  list goes stale on the next DHCP lease. Every address DHCP can hand
+  out already matches; every public origin is refused.
+
+  Starlette evaluates the pattern with `fullmatch`, not `match` — so
+  the `^`/`$` anchors are not what stop `192.168.1.1.evil.com`. The
+  first version of the test used `re.match`, which anchors the start
+  by itself, and a break test removing `^` passed. Tests now check
+  under both `fullmatch` (the production path) and `search` (what
+  makes the anchors load-bearing if the pattern is ever reused).
+
 ### Audit findings not yet acted on
-- **`scripts/frank-can.service` has no `User=`**, so it runs as root
-  with `ExecStart` pointing into the user-owned checkout. The finding
-  #186 tried to address and #188 reverted.
-- **CORS**: `allow_credentials` is **False** as of #186, so a
-  permissive `allow_origins` no longer grants a cross-origin page any
-  authority. **Pinning the origin list is still open** and wants the
-  owner on the bench: a wrong origin means every API call fails and
-  the dash goes static — the #161 failure mode.
+- **Bluetooth pairing** is open by default with no confirm code.
+- **The Reboot button** in settings does nothing.
+- **Filesystem protections on `frank-can`** — see above; held back
+  deliberately, not overlooked.
 - The Reboot button does nothing.
 - `/api/diagnostics` exists but no frontend consumer calls it.
 
