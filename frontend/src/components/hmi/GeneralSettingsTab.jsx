@@ -225,7 +225,17 @@ export default function GeneralSettingsTab() {
   })();
   const [rebooting, setRebooting] = React.useState(false);
   const [rebootError, setRebootError] = React.useState(null);
-  const [rebootConfirm, setRebootConfirm] = React.useState(null);
+  /* TWO WARNINGS before it commits, which the owner asked for a while
+     back and which "got lost in the weeds".
+   
+     The two say DIFFERENT things on purpose. Two identical "are you
+     sure" prompts are theatre: the second tap becomes reflex and the
+     gate stops being one. So the first says what will HAPPEN, and the
+     second asks what the driver is ATTESTING TO. Only the second
+     sends confirmed=true.
+   
+     REBOOT_IDLE -> REBOOT_WARN_EFFECT -> REBOOT_WARN_PARKED -> sent */
+  const [rebootStage, setRebootStage] = React.useState('idle');
 
   const setBrightness = (val) => updateSetting('brightness', val);
   const setAutoDim = (val) => updateSetting('auto_dim', val);
@@ -293,16 +303,46 @@ export default function GeneralSettingsTab() {
       const data = await res.json();
       if (data.ok) return;          // the Pi is going down; leave it spinning
       if (data.needs_confirm) {
-        setRebootConfirm(data.reason || 'Confirm the car is parked');
+        /* Should be unreachable: the second warning already sent
+           confirmed=true, which is exactly what the backend asks for
+           when it cannot tell whether the car is moving.
+         
+           Kept because "should be unreachable" is a claim about two
+           files agreeing, and they are edited separately. If it ever
+           does come back, say so plainly rather than spinning. */
+        setRebootError('The dash asked for confirmation again - not restarted');
+        setRebootStage('idle');
         setRebooting(false);
         return;
       }
       setRebootError(data.reason || 'Reboot failed');
+      setRebootStage('idle');
     } catch (e) {
       setRebootError('Could not reach the dash');
+      setRebootStage('idle');
     }
     setRebooting(false);
   }, []);
+
+  /* What each warning SAYS. Distinct content is the whole point: a
+     second copy of the first would train the driver to tap through
+     both without reading either. */
+  const REBOOT_WARNINGS = {
+    effect: {
+      title: 'Restart the dash?',
+      body: 'Every gauge goes dark for about 30 seconds. '
+          + 'Speed, revs and all warning lamps stop being shown '
+          + 'until it comes back.',
+      action: 'Continue',
+    },
+    parked: {
+      title: 'Is the car parked?',
+      body: 'The dash cannot show you anything while it restarts. '
+          + 'Do not do this while driving or with the engine running '
+          + 'somewhere you need to watch it.',
+      action: 'Parked - restart now',
+    },
+  };
 
   return (
     <div style={{ maxWidth: 600 }}>
@@ -377,8 +417,8 @@ export default function GeneralSettingsTab() {
             an attribute list is a syntax error, which is the second
             time that has caught me today. */}
         <button
-          onClick={() => handleReboot(false)}
-          disabled={rebooting}
+          onClick={() => setRebootStage('effect')}
+          disabled={rebooting || rebootStage !== 'idle'}
           style={{
             width: '100%', padding: '16px 24px', borderRadius: 8,
             border: rebooting ? '1px solid rgba(251,146,60,0.25)' : '1px solid rgba(251,146,60,0.4)',
@@ -409,38 +449,61 @@ export default function GeneralSettingsTab() {
           </span>
         </button>
 
-        {rebootConfirm && (
-          <div style={{ marginTop: 14 }} data-testid="reboot-confirm">
-            <div style={{
-              fontFamily: 'Helvetica Neue, sans-serif', fontSize: 11,
-              letterSpacing: '0.12em', color: '#FB923C', marginBottom: 10,
-            }}>{rebootConfirm}</div>
-            <div style={{ display: 'flex', gap: 10 }}>
-              <button
-                onClick={() => { setRebootConfirm(null); handleReboot(true); }}
-                style={{
-                  flex: 1, padding: '10px 16px', borderRadius: 6,
-                  border: '1px solid rgba(251,146,60,0.5)',
-                  background: 'rgba(251,146,60,0.14)', cursor: 'pointer',
-                  fontFamily: 'Helvetica Neue, sans-serif', fontSize: 10,
-                  letterSpacing: '0.18em', textTransform: 'uppercase',
-                  color: '#FB923C',
-                }}
-              >Parked - restart</button>
-              <button
-                onClick={() => setRebootConfirm(null)}
-                style={{
-                  flex: 1, padding: '10px 16px', borderRadius: 6,
-                  border: '1px solid rgba(255,255,255,0.18)',
-                  background: 'transparent', cursor: 'pointer',
-                  fontFamily: 'Helvetica Neue, sans-serif', fontSize: 10,
-                  letterSpacing: '0.18em', textTransform: 'uppercase',
-                  color: 'rgba(255,255,255,0.6)',
-                }}
-              >Cancel</button>
+        {rebootStage !== 'idle' && (() => {
+          const w = REBOOT_WARNINGS[rebootStage];
+          const last = rebootStage === 'parked';
+          return (
+            <div style={{ marginTop: 14 }} data-testid={`reboot-warn-${rebootStage}`}>
+              <div style={{
+                fontFamily: 'Helvetica Neue, sans-serif', fontSize: 12,
+                letterSpacing: '0.14em', textTransform: 'uppercase',
+                color: '#FB923C', marginBottom: 8, fontWeight: 500,
+              }}>{w.title}</div>
+              <div style={{
+                fontFamily: 'Helvetica Neue, sans-serif', fontSize: 11,
+                lineHeight: 1.6, color: 'rgba(255,255,255,0.65)',
+                marginBottom: 12,
+              }}>{w.body}</div>
+              {/* Step 1 of 2 / 2 of 2, so the driver can see there is
+                  another one coming and does not read the first as
+                  the commit. */}
+              <div style={{
+                fontFamily: 'Helvetica Neue, sans-serif', fontSize: 9,
+                letterSpacing: '0.2em', color: 'rgba(255,255,255,0.35)',
+                marginBottom: 10,
+              }}>{last ? 'STEP 2 OF 2' : 'STEP 1 OF 2'}</div>
+              <div style={{ display: 'flex', gap: 10 }}>
+                <button
+                  data-testid={`reboot-advance-${rebootStage}`}
+                  onClick={() => {
+                    if (last) { setRebootStage('sending'); handleReboot(true); }
+                    else setRebootStage('parked');
+                  }}
+                  style={{
+                    flex: 1, padding: '10px 16px', borderRadius: 6,
+                    border: '1px solid rgba(251,146,60,0.5)',
+                    background: 'rgba(251,146,60,0.14)', cursor: 'pointer',
+                    fontFamily: 'Helvetica Neue, sans-serif', fontSize: 10,
+                    letterSpacing: '0.18em', textTransform: 'uppercase',
+                    color: '#FB923C',
+                  }}
+                >{w.action}</button>
+                <button
+                  data-testid="reboot-cancel"
+                  onClick={() => setRebootStage('idle')}
+                  style={{
+                    flex: 1, padding: '10px 16px', borderRadius: 6,
+                    border: '1px solid rgba(255,255,255,0.18)',
+                    background: 'transparent', cursor: 'pointer',
+                    fontFamily: 'Helvetica Neue, sans-serif', fontSize: 10,
+                    letterSpacing: '0.18em', textTransform: 'uppercase',
+                    color: 'rgba(255,255,255,0.6)',
+                  }}
+                >Cancel</button>
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {rebootError && (
           <div
