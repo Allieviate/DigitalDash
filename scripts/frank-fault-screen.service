@@ -1,0 +1,32 @@
+[Unit]
+Description=FRANK fault screen (the dash gave up)
+# Deliberately NOT After=frank-kiosk: this is triggered BY that unit
+# failing, through OnFailure=, not ordered against it. An After= would
+# also make this run on every clean boot.
+DefaultDependencies=no
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/lib/frank/frank-fault-screen.sh
+
+# The dash user, in tty, so it can write to /dev/tty1. Not root: this
+# prints a message, and a thing that only prints a message has no
+# business running as root - least of all the thing that runs when
+# something has already gone wrong.
+User=__USER__
+SupplementaryGroups=tty
+
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateTmp=yes
+ProtectHome=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+RestrictRealtime=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+
+# NOT ProtectSystem=strict: it needs /dev/tty1, and strict makes /dev
+# read-only on some systemd versions. The rest of the sandbox stands.

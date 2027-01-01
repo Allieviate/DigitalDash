@@ -620,3 +620,101 @@ class TestBootSplashMatchesTheRealPanel:
         still better than no splash at all."""
         a = self._active()
         assert 'Could not enable $unit' in a
+
+
+class TestBluetoothAudioSink:
+    """The dash advertised no Audio Sink, so a phone had nothing to
+    connect to.
+
+    `bluetoothctl show | grep -i uuid` on the owner's Pi returned only
+    Generic Attribute/Access, SIM Access, PnP Information, A/V Remote
+    Control (both roles) and Device Information. No Audio Sink
+    (0000110b), no Handsfree Unit, no Headset.
+
+    Meanwhile the phone advertised Audio Source, Handsfree Audio
+    Gateway and A/V Remote Control Target - every one a role the PHONE
+    plays. It was looking for a speaker. The Pi was not one, so the
+    phone's connect button did nothing at all rather than failing, and
+    the Pi could still connect outward because that direction only
+    needs the phone's services.
+
+    It also explains bt_media.py finding no player: MediaPlayer1 only
+    exists once something connects over A2DP, and nothing could. The
+    parsing was never the problem.
+    """
+
+    def _script(self):
+        import pathlib
+        return pathlib.Path(__file__).resolve().parents[2].joinpath(
+            'scripts', 'setup_bt_audio.sh').read_text()
+
+    def _active(self):
+        return "\n".join(
+            l for l in self._script().split("\n")
+            if not l.lstrip().startswith('#')
+        )
+
+    def test_it_installs_the_package_that_exists(self):
+        """bluez-alsa-utils, Debian's name, present in Bookworm which
+        Pi OS is based on. Verified against the package index rather
+        than recalled - a setup script that apt-installs a name that
+        does not exist fails at the first step."""
+        assert 'apt install -y bluez-alsa-utils' in self._active()
+
+    def test_the_profile_is_sink_not_source(self):
+        """a2dp-sink is what makes the adapter advertise Audio Sink.
+        A source does the opposite of what is wanted and leaves the
+        phone with nothing to stream to - the exact bug being fixed."""
+        a = self._active()
+        assert 'bluealsa -p a2dp-sink' in a
+        assert 'a2dp-source' not in a
+
+    def test_the_profile_is_set_in_a_drop_in(self):
+        """Not by editing the packaged unit, so an upgrade cannot
+        revert it. ExecStart= is cleared first, because systemd
+        appends rather than replaces otherwise and the daemon would
+        be started twice."""
+        a = self._active()
+        assert '.d/10-frank-sink.conf' in a
+        assert 'ExecStart=\nExecStart=/usr/bin/bluealsa -p a2dp-sink' in a
+
+    def test_it_finds_the_unit_rather_than_assuming_its_name(self):
+        """Debian calls it bluez-alsa.service; upstream calls it
+        bluealsa.service. A drop-in for a unit that does not exist is
+        SILENTLY IGNORED - which is the same class of failure as the
+        main.conf.d drop-in earlier today, and as the bug this whole
+        script fixes."""
+        a = self._active()
+        assert 'for candidate in bluez-alsa.service bluealsa.service' in a
+        assert 'no service unit found' in self._script()
+
+    def test_the_output_device_is_detected(self):
+        """Not hardcoded. The Pi 5 exposes vc4hdmi0 and vc4hdmi1 and
+        which one carries the panel depends on the port. Writing
+        hw:0,0 and hoping is how audio plays into nothing."""
+        a = self._active()
+        assert 'aplay -L' in a
+        assert 'vc4hdmi' in a
+        assert 'hw:0,0' not in a
+
+    def test_it_says_so_when_there_is_no_output(self):
+        """Rather than installing a sink that silently discards. A2DP
+        is exclusive - the phone stops playing locally the moment it
+        connects - so a sink with nowhere to route is silence, not
+        'metadata only'."""
+        s = self._script()
+        assert 'No HDMI audio device found' in s
+        assert 'Metadata will work. Audio will not' in s
+
+    def test_routing_runs_unprivileged(self):
+        """Moving audio to a sound card needs the audio group and
+        nothing else."""
+        a = self._active()
+        assert 'bluealsa-aplay --pcm=$HDMI_DEV' in a
+        assert 'SupplementaryGroups=audio' in a
+        assert 'CapabilityBoundingSet=' in a
+        assert 'User=root' not in a
+
+    def test_it_tells_the_owner_audio_leaves_the_phone(self):
+        """The thing most likely to be surprising, stated up front."""
+        assert 'A2DP is exclusive' in self._script()
