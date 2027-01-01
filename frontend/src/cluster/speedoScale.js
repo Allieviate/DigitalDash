@@ -53,7 +53,14 @@ const STEPS = [10, 20, 25, 30, 40, 50];
 /* How many gaps between numerals reads well on a dial this size.
    Below five the scale is coarse enough that intermediate speeds are
    guesswork; above nine the numerals start colliding at the 56px pod
-   the Default Layout draws them in. */
+   the Default Layout draws them in.
+ 
+   Nine is a property of THAT POD, not of speedometers. The '89 face
+   draws its speedo 620px across and the real cluster numbers it every
+   10 all the way to 160 - sixteen numerals, which is fine at that
+   size and impossible at 56px. So the ceiling is a parameter with the
+   pod's value as its default, rather than a constant that quietly
+   imposes one layout's crowding limit on every other. */
 const MIN_INTERVALS = 5;
 const MAX_INTERVALS = 9;
 
@@ -72,12 +79,12 @@ const MAX_INTERVALS = 9;
  * numerals, and 0-40-80 makes you interpolate across a third of the
  * sweep.
  */
-const roundUpToDial = (target) => {
+const roundUpToDial = (target, maxIntervals = MAX_INTERVALS) => {
   let best = null;
 
   for (const step of STEPS) {
     const intervals = Math.ceil(target / step);
-    if (intervals < MIN_INTERVALS || intervals > MAX_INTERVALS) continue;
+    if (intervals < MIN_INTERVALS || intervals > maxIntervals) continue;
     const top = step * intervals;
     const excess = top - target;
     if (
@@ -95,7 +102,7 @@ const roundUpToDial = (target) => {
      this is reachable only from a corrupted setting. */
   if (best === null) {
     const top = Math.max(20, Math.ceil(target / 20) * 20);
-    return { top, step: top / MAX_INTERVALS, intervals: MAX_INTERVALS };
+    return { top, step: top / maxIntervals, intervals: maxIntervals };
   }
 
   return best;
@@ -109,7 +116,7 @@ const roundUpToDial = (target) => {
  * unit, plus the unit itself so a caller cannot pass the scale to one
  * component and the label to another and have them disagree.
  */
-export function speedoScale(maxMph, unit = 'mph') {
+export function speedoScale(maxMph, unit = 'mph', maxIntervals = MAX_INTERVALS) {
   const wanted = Number.isFinite(Number(maxMph)) && Number(maxMph) > 0
     ? Number(maxMph)
     : SPEEDO_MAX_DEFAULT;
@@ -121,7 +128,7 @@ export function speedoScale(maxMph, unit = 'mph') {
      dial counting 0, 18.6, 37.1. An earlier draft returned `wanted`
      unsnapped for mph and did exactly that for a stored 130. */
   const target = unit === 'kph' ? convert('speed', wanted, 'kph') : wanted;
-  const { top, intervals } = roundUpToDial(target);
+  const { top, intervals } = roundUpToDial(target, maxIntervals);
   const step = top / intervals;
 
   return {
