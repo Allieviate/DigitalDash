@@ -222,6 +222,10 @@ export const HUB_R = px(0.5 / 2);
 /* Both readout boxes, 1.25 x 0.25 in. */
 export const BOX_W = px(1.25);
 export const BOX_H = px(0.25);
+/* The trip is NOT the odometer's box reused.
+   Owner, measuring: "the trip box is smaller than the odometer box,
+   and the width of that is an inch and 2/16." */
+export const TRIP_W = px(1.125);
 /* The shaft's width, and the one measurement that did not survive
    being rendered.
    
@@ -243,8 +247,15 @@ const NEEDLE_BASE_W = 12.5;
 /* Where the two scale labels sit. The Dial component draws MPH
    itself at cy + r - 56; km/h goes below the trip box. Named so the
    collision test can compare them rather than re-deriving both. */
-export const TRIP_Y = 96;
-export const KPH_LABEL_Y = CY + TRIP_Y + BOX_H + 22;
+/* The unit labels sit BETWEEN the hub and the trip box, stacked -
+   "we need to move the unit of measurements, kilometer and miles
+   per hour, above the trip." They were split apart: MPH at the
+   bottom of the dial where Dial draws every label, km/h below the
+   trip box. On the real face they are one block, together. */
+export const UNIT_LABEL_Y = 78;
+export const UNIT_LABEL_GAP = 19;
+export const TRIP_Y = UNIT_LABEL_Y + UNIT_LABEL_GAP + 14;
+export const KPH_LABEL_Y = CY + UNIT_LABEL_Y + UNIT_LABEL_GAP;
 export const MPH_LABEL_Y = CY + R_MAIN - 56;         // as Dial draws it
 
 /* The fuel and temperature needles.
@@ -719,7 +730,7 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
 
       {/* Speedometer, centre and largest. */}
       <Dial cx={CX_SPEEDO} cy={CY} r={R_MAIN} max={DIAL_MAX} step={DIAL_STEP}
-        label={speedo.unit === 'kph' ? 'km/h' : 'MPH'} testId="neo-speedo" />
+        testId="neo-speedo" />
       {/* The inner km/h ring, in amber. */}
       <g data-testid="neo-speedo-kph">
         {Array.from({ length: INNER_MAX / 20 + 1 }, (_, i) => {
@@ -746,6 +757,10 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
             within three pixels of the MPH the Dial draws at
             cy + r - 56. Two scales, two labels, stacked rather than
             superimposed. */}
+        <text x={CX_SPEEDO} y={CY + UNIT_LABEL_Y} fill={LETTERING} fontSize="15"
+          letterSpacing="2" textAnchor="middle"
+          fontFamily="Helvetica, Arial, sans-serif"
+          data-testid="neo-speedo-unit">{speedo.unit === 'kph' ? 'km/h' : 'MPH'}</text>
         <text x={CX_SPEEDO} y={KPH_LABEL_Y} fill={KPH_SCALE} fontSize="13"
           letterSpacing="1" textAnchor="middle"
           fontFamily="Helvetica, Arial, sans-serif">{innerIsKph ? 'km/h' : 'MPH'}</text>
@@ -800,7 +815,7 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
         <text x={CX_SPEEDO} y={CY - HUB_R - BOX_H * 0.28 - 12} textAnchor="middle" fill="#e8e4da"
           fontSize={Math.round(BOX_H * 0.62)} letterSpacing="2.5"
           fontFamily="Menlo, Consolas, monospace">{odoText}</text>
-        <rect x={CX_SPEEDO - BOX_W / 2} y={CY + TRIP_Y} width={BOX_W} height={BOX_H} rx={2}
+        <rect x={CX_SPEEDO - TRIP_W / 2} y={CY + TRIP_Y} width={TRIP_W} height={BOX_H} rx={2}
           fill="#17150f" stroke="#38342d" strokeWidth="1" />
         <text x={CX_SPEEDO} y={CY + TRIP_Y + BOX_H * 0.72} textAnchor="middle" fill="#cfcabf"
           fontSize={Math.round(BOX_H * 0.52)} letterSpacing="2"
