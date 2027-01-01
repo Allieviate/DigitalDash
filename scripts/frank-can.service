@@ -46,6 +46,46 @@ ExecStart=/usr/local/lib/frank/can_up.sh
 # nothing to bring down, and that should not mark the unit failed.
 ExecStop=-/bin/sh -c 'ip link set "${CAN_INTERFACE:-can0}" down'
 
+# ---------------------------------------------------------------------
+# CAPABILITIES ONLY. No filesystem protections - see below.
+#
+# This is the only unit on the dash that runs as root, and it has to:
+# raising a CAN interface and setting its bitrate needs CAP_NET_ADMIN,
+# which cannot be granted to an ordinary user. What it does not need is
+# everything else root carries. A oneshot calling `ip link set` was
+# running able to read any file on the box, load kernel modules and
+# write anywhere.
+#
+# CAP_NET_ADMIN is the entire job, so it is the entire set.
+#
+# WHY THIS FAILED TWICE BEFORE, AND WHY IT SHOULD NOT NOW:
+#
+# CapabilityBoundingSet drops CAP_DAC_OVERRIDE and CAP_DAC_READ_SEARCH
+# along with the rest, and those are what let root ignore file
+# permission bits. #186 added this while ExecStart pointed three
+# levels inside a 0700 home directory, and the CAN link died with
+# status 126 - "found but could not be executed". #187 removed the
+# filesystem protections on the theory that ProtectHome= was the
+# cause; it failed identically, ruling that out.
+#
+# The script now lives in /usr/local/lib/frank, 0755 and root-owned
+# the whole way down. That was landed on its own and CONFIRMED on the
+# owner's Pi first:
+#
+#   Process: 2437 ExecStart=/usr/local/lib/frank/can_up.sh
+#            (code=exited, status=0/SUCCESS)
+#   can0: <NOARP,UP,LOWER_UP>  bitrate 500000
+#
+# So the traversal problem is gone before these directives arrive,
+# rather than at the same time as them.
+#
+# Filesystem protections are deliberately NOT here. #186 added
+# capabilities and a filesystem set together and could not tell which
+# half broke it. One change at a time, each confirmed on hardware.
+CapabilityBoundingSet=CAP_NET_ADMIN
+AmbientCapabilities=CAP_NET_ADMIN
+NoNewPrivileges=yes
+
 # No Restart= here on purpose. Restart= has awkward semantics with
 # Type=oneshot, and it is not needed: can_up.sh already waits up to
 # CAN_WAIT_SECONDS for the interface to appear, which covers a slow

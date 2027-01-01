@@ -97,18 +97,60 @@ class TestCanUnitPrivilege:
     def unit(self):
         return _strip_comments(CAN_UNIT.read_text())
 
-    def test_carries_no_hardening_at_all(self):
-        """The whole point of the revert. Anything added back here
-        has to be tested against a real systemd on a real Pi first -
-        every assertion in #186 read this file as text, and a unit
-        that parses perfectly can still refuse to execute."""
+    def test_capabilities_are_bounded_now_that_the_path_is_fixed(self):
+        """LANDED, after the prerequisite was confirmed on hardware.
+
+        The guard this replaces asserted the unit carried NO
+        hardening, because #186 and #187 both took the CAN bus down
+        with status 126. The cause was CapabilityBoundingSet dropping
+        CAP_DAC_READ_SEARCH while ExecStart pointed three levels
+        inside a 0700 home.
+
+        That was fixed separately and proved on the owner's Pi before
+        these directives arrived:
+
+            Process: 2437 ExecStart=/usr/local/lib/frank/can_up.sh
+                     (code=exited, status=0/SUCCESS)
+            can0: <NOARP,UP,LOWER_UP>  bitrate 500000
+
+        So the traversal problem was gone BEFORE the bounding, rather
+        than being fixed at the same time as it.
+        """
         u = self.unit()
-        for directive in ("CapabilityBoundingSet=", "AmbientCapabilities=",
-                          "NoNewPrivileges=", "ProtectSystem=", "ProtectHome=",
-                          "PrivateTmp=", "ProtectKernelModules="):
+        assert 'CapabilityBoundingSet=CAP_NET_ADMIN' in u
+        assert 'AmbientCapabilities=CAP_NET_ADMIN' in u
+        assert 'NoNewPrivileges=yes' in u
+        # And only that capability. CAP_NET_ADMIN is the whole job.
+        assert 'CapabilityBoundingSet=CAP_NET_ADMIN\n' in u + '\n'
+
+    def test_it_runs_from_the_root_owned_copy(self):
+        """The bounding is only safe because of this. If ExecStart
+        ever points back into the checkout while the capability set
+        is bounded, that is #186 exactly."""
+        u = self.unit()
+        assert 'ExecStart=/usr/local/lib/frank/can_up.sh' in u
+        assert '__PROJECT_DIR__/scripts/can_up.sh' not in u
+
+    def test_filesystem_protections_are_still_held_back(self):
+        """DELIBERATE, and the reason matters.
+
+        #186 added capabilities and a filesystem set together, and
+        when it failed there was no way to tell which half did it.
+        #187 removed the filesystem half and it failed identically -
+        which is the only reason the real cause was ever found.
+
+        One change at a time, each confirmed on hardware. These land
+        after the capability set is seen working on the Pi, not
+        alongside it."""
+        u = self.unit()
+        for directive in ("ProtectSystem=", "ProtectHome=", "PrivateTmp=",
+                          "ProtectKernelTunables=", "RestrictAddressFamilies=",
+                          "SystemCallFilter="):
             assert directive not in u, (
-                f"{directive} is back. It took the CAN bus down twice. "
-                "Test it on hardware before this test is allowed to change."
+                f"{directive} landed with the capability set. #186 did "
+                "exactly that and nobody could tell which half broke the "
+                "CAN bus. Land it on its own, after the capabilities are "
+                "confirmed working on hardware."
             )
 
     def test_the_script_is_still_executable_in_git(self):
@@ -325,14 +367,14 @@ class TestCanScriptIsReachableByBoundedRoot:
         s = self._setup()
         assert 'This script does not set -e' not in s
 
-    def test_still_no_hardening_on_the_unit(self):
-        """The guard stays until this is confirmed on hardware. Every
-        assertion in #186 read this file as text, and a unit that
-        parses perfectly can still refuse to execute."""
+    def test_the_move_was_confirmed_before_anything_was_bounded(self):
+        """The ordering that made this safe, recorded so it is not
+        repeated backwards. The script move landed and ran on the
+        owner's Pi - status 0/SUCCESS from the new path, can0 back up
+        at 500000 - and only then did the capability set arrive."""
         u = _strip_comments(self._unit())
-        for directive in ("CapabilityBoundingSet=", "AmbientCapabilities=",
-                          "NoNewPrivileges=", "ProtectSystem=", "ProtectHome="):
-            assert directive not in u, (
-                f"{directive} is back, and the script move has not been "
-                "confirmed on the Pi yet. It took the CAN bus down twice."
-            )
+        assert 'ExecStart=/usr/local/lib/frank/can_up.sh' in u
+        assert 'CapabilityBoundingSet=CAP_NET_ADMIN' in u
+        # The filesystem half is still waiting its own turn.
+        for directive in ("ProtectSystem=", "ProtectHome=", "PrivateTmp="):
+            assert directive not in u
