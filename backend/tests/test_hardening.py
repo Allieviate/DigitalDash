@@ -525,3 +525,98 @@ class TestBluetoothIsNotPairableUntilAsked:
         reboots, which is the entire point of pairing."""
         s = self._script()
         assert 'already-paired' in s
+
+
+class TestBootSplashMatchesTheRealPanel:
+    """The splash script configured 1920x1200. The panel is 1920x720.
+
+    It had never been run on this Pi - setup_pi.sh lists it as a
+    by-hand step - so nothing was broken. Running it as it stood
+    would have set an output mode the panel cannot display.
+
+    The layouts knew the real number all along: Neoclassical draws
+    into viewBox="0 0 1920 720" and calls it "the panel's visible
+    glass". The splash script was the single place that disagreed,
+    and nothing compared the two.
+    """
+
+    def _splash(self):
+        import pathlib
+        return pathlib.Path(__file__).resolve().parents[2].joinpath(
+            'scripts', 'setup_boot_splash.sh').read_text()
+
+    def _active(self):
+        return "\n".join(
+            l for l in self._splash().split("\n")
+            if not l.lstrip().startswith('#')
+        )
+
+    def test_no_active_line_sets_1200(self):
+        """Checked on the CODE. The comments explaining the mistake
+        have to name the old value, and an assertion over the whole
+        file fails on its own documentation - the eleventh time that
+        has happened today."""
+        assert '1200' not in self._active()
+
+    def test_the_mode_is_the_panel(self):
+        assert '1920x720@60D' in self._active()
+
+    def test_only_one_place_names_a_resolution(self):
+        """Two places naming it is how they came to disagree. The
+        legacy framebuffer/hdmi keys are gone - the Pi 5 runs KMS and
+        ignores them, so they were setting the wrong size AND doing
+        nothing, which is why the wrongness never surfaced as a
+        symptom."""
+        import re
+        a = self._active()
+        found = set(re.findall(r'1920x\d+', a))
+        # Every mention agrees, rather than there being exactly one:
+        # the echo that reports the mode legitimately repeats it, and
+        # an echo is output, not configuration.
+        assert found == {'1920x720'}, found
+        for legacy in ('framebuffer_width', 'framebuffer_height',
+                       'hdmi_group', 'hdmi_mode'):
+            assert legacy not in a, legacy
+
+    def test_it_still_kills_the_firmware_rainbow(self):
+        """disable_splash is the one config key the Pi 5 honours, and
+        the earliest thing on the screen."""
+        assert 'disable_splash' in self._active()
+
+    def test_boot_text_is_silenced_past_quiet(self):
+        """`quiet` alone leaves level<4 through, which is where the
+        remaining boot text came from."""
+        # Asserted on the line that ADDS the parameters, not anywhere
+        # in the file. The sed that strips stale values names every
+        # one of them too, so deleting a parameter from the add line
+        # still matched - a mutation removing logo.nologo passed.
+        import re
+        a = self._active()
+        add = [l for l in a.split('\n')
+               if "sed -i 's/$/" in l and 'CMDLINE_FILE' in l]
+        assert len(add) == 1, add
+        for param in ('logo.nologo', 'loglevel=0',
+                      'vt.global_cursor_default=0', 'console=tty3',
+                      'quiet', 'splash'):
+            assert param in add[0], param
+
+    def test_shutdown_text_is_handled_two_ways(self):
+        """The owner's actual question: "I can see the terminal of
+        stop session 4 scope ... a normal dash doesn't show all
+        that."
+
+        Plymouth's shutdown units put the splash back up on the way
+        down. They usually come enabled with the package, but this Pi
+        runs Raspberry Pi OS Lite, which is where "usually" stops
+        being true - so they are enabled explicitly rather than
+        assumed. console=tty3 is the belt to that braces."""
+        a = self._active()
+        assert 'plymouth-reboot.service' in a
+        assert 'plymouth-poweroff.service' in a
+        assert 'console=tty3' in a
+
+    def test_a_failed_unit_does_not_abort_the_splash(self):
+        """A dash that boots silently and chatters on the way down is
+        still better than no splash at all."""
+        a = self._active()
+        assert 'Could not enable $unit' in a
