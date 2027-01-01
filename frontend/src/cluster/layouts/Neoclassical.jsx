@@ -971,6 +971,27 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
           const fEmpty = SPAN / 2, fFull = -SPAN / 2;
           const tCold = 180 - SPAN / 2, tHot = 180 + SPAN / 2;
 
+          /* Interpolate BETWEEN the named ends rather than adding a
+             span to one of them with a hand-written sign.
+           
+             Both needles had the wrong sign, and each had exactly
+             the sign the other needed - a swapped pair. Fuel read
+             `fEmpty + SPAN * f`, which at full lands on 116 when F
+             is at -39; coolant read `tCold - SPAN * t`, which at
+             hot lands on 64 when H is at 219. Each swung a whole
+             span past the wrong end of its own arc.
+           
+             Only the coolant was visible, because it is the one
+             with live data - the fuel sender is not wired, so that
+             needle sat at zero where the start angle happens to be
+             right. A bug in both gauges, hidden in one by a missing
+             signal.
+           
+             Written as a lerp there is no sign to get wrong: the
+             ends are named, and the needle goes from one to the
+             other. */
+          const between = (a, b, k) => a + (b - a) * k;
+
           /* The symbol positions live HERE, in the gauge's own
              scope, because the letters are placed beside them and
              two sibling IIFEs cannot see each other's locals. They
@@ -999,7 +1020,7 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
                 deg={(fEmpty + fFull) / 2} color={TICK} width={TICK_THIN} />
               <Needle cx={fx} cy={FTY} len={LEN - 14} shaftW={FT_SHAFT_W}
                 tail={FT_TAIL} hub={FT_HUB}
-                angle={fEmpty + SPAN * f} />
+                angle={between(fEmpty, fFull, f)} />
 
               <path d={gaugeArcPath(tx, FTY, LEN, tHot, tCold)}
                 stroke={TICK} strokeWidth="2" fill="none" opacity="0.45" />
@@ -1024,7 +1045,7 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
                   thing. */}
               <Needle cx={tx} cy={FTY} len={LEN - 14} shaftW={FT_SHAFT_W}
                 tail={FT_TAIL} hub={FT_HUB}
-                angle={tCold - SPAN * t} />
+                angle={between(tCold, tHot, t)} />
 
               {/* THE ISO SYMBOLS, which this gauge was missing
                   entirely - the owner: "for the fuel and cooling
