@@ -137,3 +137,26 @@ export const SEVERITY = {
  * own lens colour either way - what changes is only how present it
  * looks. */
 export const UNMONITORED_OPACITY = 0.35;
+
+/* THE '89 FACE'S SCALE, here rather than in the layout because two
+ * modules need it and they draw each other.
+ *
+ * Retro89Telltales sizes its squares in inches off the spare
+ * housing; Neoclassical draws Retro89Telltales. With the constants
+ * in Neoclassical the two imported each other, and the telltale
+ * module read PX_PER_IN at module load while it was still in its
+ * temporal dead zone: "Cannot access 'Ny' before initialization",
+ * compiled clean, blank screen. Sixth blank page on this project and
+ * the first caused by a cycle rather than by declaration order.
+ *
+ * theme.js imports nothing, so nothing it holds can be caught in a
+ * cycle. That is the property being used here, not tidiness.
+ *
+ * 153.08 px/in is the panel's own scale. DIAL_SCALE 0.954 is the one
+ * compromise on the face: the smallest shrink that leaves a band
+ * above the dials wide enough for the telltale row.
+ */
+export const PX_PER_IN_89 = 153.08;
+export const DIAL_SCALE_89 = 0.954;
+export const px89 = (inches) =>
+  Math.round(inches * PX_PER_IN_89 * DIAL_SCALE_89);

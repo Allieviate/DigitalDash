@@ -2,7 +2,7 @@ import React from 'react';
 import {
   IsoSymbol, LAMP_CATALOGUE, LAMP_OVERFLOW_CATALOGUE, TURN_SIGNAL_CATALOGUE,
 } from '../chrome';
-import { SEVERITY, UNMONITORED_OPACITY } from '../theme';
+import { SEVERITY, UNMONITORED_OPACITY, px89 } from '../theme';
 import { useSignalsAreAvailable, useVehicleData } from '../../contexts/VehicleDataContext';
 import { useSelfTest } from '../selfTest';
 
@@ -41,11 +41,47 @@ import { useSelfTest } from '../selfTest';
  * that has no gauge of its own.
  */
 
-/* Drawn at 0.92 of life size like everything else on this face. */
-const SQ = 34;                 // the square
-const SQ_R = 4;                // its corner
-const GLYPH = 22;              // the symbol inside it
-const GAP = 16;                // between squares
+/* MEASURED off the spare housing, not chosen to look right.
+ *
+ *   "From the centre of the screen, the first line of where the
+ *    first telltale should start is an inch and a quarter away from
+ *    centre. And the width of each telltale is 3/4 of an inch."
+ *
+ * Two numbers and the row falls out: four to a side, laid edge to
+ * edge outward from 1 1/4in, so row one runs 1.25in to 4.25in each
+ * way and spans 1246px of the 1920. That puts its ends over the
+ * side dials, which is what the part does and what the first
+ * version - 34px squares bunched into 384px over the speedometer -
+ * did not.
+ *
+ * THE SHAPE CHANGED with the width, and not as a compromise. At the
+ * measured 3/4in wide and the height the band allows, a telltale is
+ * 110 x 34, or 3.2:1. The real housing is 14.5 x 4.5, which is
+ * 3.22:1. A window that echoes the housing's own proportion is very
+ * likely what the part has; a square was the thing that had been
+ * invented.
+ *
+ * Height is still the squeeze and says so: the canvas is 2.67:1
+ * against the housing's 3.22:1, so there is proportionally less
+ * room above the dials here than on the car. The width is his tape;
+ * the height is what is left.
+ */
+const SQ_W = px89(0.75);       // 3/4in, measured
+const SQ_H = 34;               // what the band allows, two rows deep
+const SQ_R = 4;
+const GLYPH = 22;
+/* THE TWO ROWS DO NOT LINE UP, and that is the part, not a slip.
+ *
+ *   "They're a little weird. The second row starts an extra half an
+ *    inch after the start of the first row."
+ *
+ * So row one begins 1 1/4in from centre and row two 1 3/4in, which
+ * steps the beams and turn arrows inboard of the lamps above them.
+ * Written as a base plus an offset rather than two measurements, so
+ * the relationship survives a re-measure of either. */
+const ROW_START = px89(1.25);       // row one, inner edge from centre
+const ROW2_OFFSET = px89(0.5);      // row two starts this much further out
+const ROW2_START = ROW_START + ROW2_OFFSET;
 const ROW1_Y = 20;             // centres, inside the 76px band
 const ROW2_Y = 58;
 
@@ -117,9 +153,18 @@ export const RETRO89_SOURCES = RETRO89_SLOTS.map((s) => {
   return e && e.source ? e.source : null;
 });
 
-const rowX = (count, i, cx) => {
-  const span = count * SQ + (count - 1) * GAP;
-  return cx - span / 2 + i * (SQ + GAP) + SQ / 2;
+/* Laid outward from the centre, not spread across a span.
+ *
+ * Four to a side for row one, two for row two, each sitting edge to
+ * edge with its neighbour starting ROW_START from the middle. The
+ * index runs left to right across the whole row, so the left half
+ * counts outward from the centre and the right half counts away
+ * from it - mirrored, which is what the part is. */
+const rowX = (count, i, cx, start) => {
+  const half = count / 2;
+  const outward = i < half ? half - 1 - i : i - half;   // 0 = innermost
+  const side = i < half ? -1 : 1;
+  return cx + side * (start + outward * SQ_W + SQ_W / 2);
 };
 
 const Slot = ({ x, y, slot, lit, monitored }) => {
@@ -128,7 +173,7 @@ const Slot = ({ x, y, slot, lit, monitored }) => {
   return (
     <g data-testid={`neo-telltale-${slot.lamp || `empty-${slot.was}`}`}>
       <rect
-        x={x - SQ / 2} y={y - SQ / 2} width={SQ} height={SQ} rx={SQ_R}
+        x={x - SQ_W / 2} y={y - SQ_H / 2} width={SQ_W} height={SQ_H} rx={SQ_R}
         fill="none" stroke={empty ? EMPTY_FRAME : FRAME} strokeWidth="1.4"
       />
       {entry && (
@@ -161,7 +206,7 @@ export const Retro89Telltales = ({ cx = 960 }) => {
         return (
           <g key={`r1-${slot.lamp || slot.was}`}
             opacity={!slot.lamp || monitored ? 1 : UNMONITORED_OPACITY}>
-            <Slot x={rowX(RETRO89_ROW_1.length, i, cx)} y={ROW1_Y}
+            <Slot x={rowX(RETRO89_ROW_1.length, i, cx, ROW_START)} y={ROW1_Y}
               slot={slot} lit={lit} monitored={monitored} />
           </g>
         );
@@ -174,7 +219,7 @@ export const Retro89Telltales = ({ cx = 960 }) => {
         return (
           <g key={`r2-${slot.lamp || slot.was}`}
             opacity={!slot.lamp || monitored ? 1 : UNMONITORED_OPACITY}>
-            <Slot x={rowX(RETRO89_ROW_2.length, i, cx)} y={ROW2_Y}
+            <Slot x={rowX(RETRO89_ROW_2.length, i, cx, ROW2_START)} y={ROW2_Y}
               slot={slot} lit={lit} monitored={monitored} />
           </g>
         );
