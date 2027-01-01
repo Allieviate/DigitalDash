@@ -237,9 +237,12 @@ describe('the speedometer labels do not collide', () => {
        the 55's angle is taken against DIAL_MAX like everything else
        on this face. */
     expect(src).not.toMatch(/MPH_MAX/);
-    const at = src.indexOf("angleFor(speedo.unit === 'kph' ? 88.5 : 55, DIAL_MAX)");
+    const at = src.indexOf("angleFor(speedo.unit === 'kph' ? 88.5 : 55, DIAL_MAX, SWEEP_TILT_SPEEDO)");
     expect(at).toBeGreaterThan(-1);
-    const block = src.slice(at, at + 320);
+    /* Widened: adding the tilt argument pushed SPEED_55 past a
+       320-char window. A fixed slice length is a guess about how
+       long the code will stay. */
+    const block = src.slice(at, at + 520);
     /* It MOVED OFF the inner ring. The owner: "it needs to be
        closer to the tick ... a bit northwest ... about 5 pixels shy
        of touching". The photograph agrees - the 55 sits beside the
@@ -1117,7 +1120,7 @@ describe("the speedometer follows its setting", () => {
        reading is wrong by exactly the ratio between them. They were
        both 130, which hid the problem: the dial was wrong and the
        needle was wrong in the same direction. */
-    expect(src()).toMatch(/angle=\{angleFor\([^)]*, DIAL_MAX\)\}/);
+    expect(src()).toMatch(/angle=\{angleFor\([^)]*, DIAL_MAX, SWEEP_TILT_SPEEDO\)\}/);
   });
 
   it('keeps both scales and swaps which one is outside', () => {
@@ -1227,7 +1230,7 @@ describe("the speedometer counts in tens", () => {
     /* The angle expression alone is not enough: it stays in the file
        when the loop around it never runs. The BOUND is the thing
        that decides whether any minor tick is drawn. */
-    expect(src()).toMatch(/angleFor\(i \* step \+ \(step \* m\) \/ 2, max\)/);
+    expect(src()).toMatch(/angleFor\(i \* step \+ \(step \* m\) \/ 2, max, tilt\)/);
     expect(src()).toMatch(/for \(let m = 1; m < 2; m\+\+\)/);
     /* Anchor on CODE, which has its comments stripped precisely so
        an assertion cannot pass by matching the prose that explains
@@ -1393,8 +1396,18 @@ describe("the sweep, measured off the real dial", () => {
     /* "the zero sits higher than the 130" - by about a quarter
        inch. The sweep is NOT symmetric about the bottom, which is
        what every version before this assumed. */
-    expect(src()).toMatch(/const SWEEP_TILT = 5\.7;/);
-    expect(src()).toMatch(/const SWEEP_START = 90 \+ \(360 - SWEEP_SPAN\) \/ 2 \+ SWEEP_TILT;/);
+    /* THE TILT IS THE SPEEDOMETER'S ALONE. It had been applied to
+       every dial, on my reading of the photograph - the tach looked
+       rotated the same way by about five degrees. The owner, on the
+       real part: "that rotation was only for the speedometer ... the
+       tachometer needs to rotate back to where the four is centre."
+     
+       That photo reading was taken off the dial furthest from the
+       lens, in a picture shot at an angle, and it agreed with what
+       I already believed. Which is exactly why it convinced me. */
+    expect(src()).toMatch(/const SWEEP_TILT_SPEEDO = 5\.7;/);
+    expect(src()).toMatch(/const SWEEP_TILT_NONE = 0;/);
+    expect(src()).toMatch(/const sweepStart = \(tilt\) => 90 \+ \(360 - SWEEP_SPAN\) \/ 2 \+ tilt;/);
     const start = 90 + (360 - 268) / 2 + 5.7;
     const end = start + 268;
     const drop = rIn * (Math.sin(end * Math.PI / 180) - Math.sin(start * Math.PI / 180));
@@ -1679,5 +1692,69 @@ describe("what the owner corrected on the panel", () => {
     expect(src()).toMatch(/strokeWidth=\{DIAL_TICK_THICK \* 1\.4\}/);
     expect(src()).not.toMatch(/stroke=\{TACH_BAND\} strokeWidth="9"/);
     expect(px(1 / 16) * 1.4).toBeGreaterThan(px(1 / 16));
+  });
+});
+
+describe("the tachometer is square, and only the speedometer is tipped", () => {
+  const src = () => CODE;
+  const { angleFor } = jest.requireActual('../layouts/Neoclassical.jsx');
+
+  it('puts 4 of 8 at the crown', () => {
+    /* The plain test of a symmetric dial, and the owner's own
+       words for it: "the tachometer needs to rotate back to where
+       the four is centre." Straight up is 270. */
+    const SPAN = 268;
+    const start = 90 + (360 - SPAN) / 2;
+    expect(start + SPAN * (4 / 8)).toBeCloseTo(270, 6);
+  });
+
+  it('leaves 0 and 8 at the same height', () => {
+    /* Which is the same statement from the other end: on a tipped
+       dial they are not level. */
+    const SPAN = 268;
+    const start = 90 + (360 - SPAN) / 2;
+    const end = start + SPAN;
+    expect(Math.sin(start * Math.PI / 180))
+      .toBeCloseTo(Math.sin(end * Math.PI / 180), 6);
+  });
+
+  it('defaults angleFor to no tilt, so a dial has to ASK to be tipped', () => {
+    /* The direction of the default is the point. Tilt-by-default
+       is how every dial ended up rotated off one reading of one
+       photograph; a dial now carries its own tilt or it is square. */
+    expect(src()).toMatch(/const angleFor = \(v, max, tilt = SWEEP_TILT_NONE\)/);
+    expect(src()).toMatch(/const SWEEP_START = sweepStart\(SWEEP_TILT_NONE\);/);
+  });
+
+  it('hands the tilt to the speedometer and to nothing else', () => {
+    const s = src();
+    /* The tach's own Dial must not carry one. */
+    const tach = s.slice(s.indexOf('<Dial cx={CX_TACH}'));
+    expect(tach.slice(0, tach.indexOf('/>'))).not.toMatch(/tilt=/);
+    /* The speedo's must. */
+    const speedo = s.slice(s.indexOf('<Dial cx={CX_SPEEDO}'));
+    expect(speedo.slice(0, speedo.indexOf('/>'))).toMatch(/tilt=\{SWEEP_TILT_SPEEDO\}/);
+  });
+
+  it('tips every angle in the speedometer frame, not just the dial', () => {
+    /* The ring, the dots, the 55 and the needle are all drawn
+       against the same scale. Tip the dial and leave any one of
+       them behind and it points at the wrong numeral. */
+    expect((src().match(/SWEEP_TILT_SPEEDO/g) || []).length).toBe(7);
+    /* The redline band too. It reads the DIAL's tilt rather than
+       the module's start and end, which is invisible today because
+       the only banded dial is the square one - and would put the
+       band in the wrong place the moment that stopped being true.
+       A mutation reverting it passed everything until this line. */
+    expect(src()).toMatch(/angleFor\(band\.from, max, tilt\), sweepStart\(tilt\) \+ SWEEP_SPAN\)/);
+    expect(src()).not.toMatch(/angleFor\(band\.from, max\), SWEEP_END\)/);
+  });
+
+  it('actually separates the two dials', () => {
+    /* Not just that the constants differ - that angleFor returns
+       different angles for the same fraction. */
+    expect(angleFor(4, 8, 0)).toBeCloseTo(270, 6);
+    expect(angleFor(4, 8, 5.7)).toBeCloseTo(275.7, 6);
+    expect(angleFor(4, 8, 5.7) - angleFor(4, 8, 0)).toBeCloseTo(5.7, 6);
   });
 });
