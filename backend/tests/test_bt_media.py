@@ -16,7 +16,9 @@ import json
 import pytest
 
 import bt_media
-from bt_media import BluetoothMedia, parse_player_paths, parse_status, parse_track
+from bt_media import (BLUETOOTH_SOURCE, BluetoothMedia, SnapshotCache,
+                      merge_media, parse_player_paths, parse_status,
+                      parse_track)
 
 
 # ── what busctl actually prints ──────────────────────────────────
@@ -308,3 +310,130 @@ def test_the_action_is_never_used_to_build_a_method_name():
     assert 'ACTIONS.get(' in block
     # No f-string or concatenation building a method from the input.
     assert 'f"' not in block.split('ok, _ = self._run(')[0].split('method =')[1]
+
+
+# ── the merge, which is why the slot was blank ───────────────────
+#
+# The dash polls /api/media. That endpoint reported only what the
+# Android Auto bridge had been told, so a phone playing music over
+# plain A2DP with no Android Auto session left the slot empty -
+# correctly by its own logic, and uselessly. /api/media/bluetooth
+# knew the answer and had no caller anywhere in the frontend.
+
+_AA_NOTHING = {"track": None, "state": "none", "source": "",
+               "connected": False, "age_seconds": None}
+_AA_PLAYING = {"track": {"title": "Kashmir", "artist": "Led Zeppelin",
+                         "album": "Physical Graffiti"},
+               "state": "playing", "source": "Spotify",
+               "connected": True, "age_seconds": 1.2}
+_BT_PLAYING = {"connected": True, "state": "playing",
+               "track": {"title": "Cygnus X-1", "artist": "Rush",
+                         "album": "A Farewell to Kings", "duration": 630}}
+
+
+def test_bluetooth_fills_the_slot_when_android_auto_has_nothing():
+    """The actual bug. A phone streaming over A2DP with no Android
+    Auto session used to leave this empty."""
+    out = merge_media(_AA_NOTHING, _BT_PLAYING)
+    assert out["track"]["title"] == "Cygnus X-1"
+    assert out["connected"] is True
+    assert out["source"] == BLUETOOTH_SOURCE
+
+
+def test_android_auto_wins_when_it_has_a_track():
+    """It carries more than AVRCP does and it is the thing on screen.
+    Bluetooth is the fallback, not a competitor."""
+    out = merge_media(_AA_PLAYING, _BT_PLAYING)
+    assert out["track"]["title"] == "Kashmir"
+    assert out["source"] == "Spotify"
+
+
+def test_a_connected_phone_with_no_title_does_not_invent_one():
+    """The honesty rule. Connected-with-no-track and nothing-connected
+    are different facts and the slot is entitled to the difference."""
+    bt = {"connected": True, "state": "stopped", "track": None}
+    out = merge_media(_AA_NOTHING, bt)
+    assert out["connected"] is True
+    assert out["track"] is None
+
+
+def test_nothing_connected_anywhere_stays_nothing():
+    for bt in ({"connected": False, "state": "none", "track": None},
+               None, {}, "garbage"):
+        out = merge_media(_AA_NOTHING, bt)
+        assert out["track"] is None
+        assert out["connected"] is False
+
+
+def test_bluetooth_age_is_none_rather_than_zero():
+    """media.py measures age from the last bridge message. AVRCP is
+    polled, so there is no equivalent, and a zero would read as
+    'just now' to anything that checks staleness."""
+    assert merge_media(_AA_NOTHING, _BT_PLAYING)["age_seconds"] is None
+
+
+# ── the cache, which is why this does not freeze the gauges ──────
+
+def test_the_cache_does_not_respawn_busctl_every_poll():
+    """/api/media is polled once a second and one read is three
+    subprocess spawns, each able to block for CALL_TIMEOUT_S, on the
+    event loop that answers the gauges."""
+    reads = []
+    clock = [100.0]
+    cache = SnapshotCache(lambda: reads.append(1) or {"connected": False},
+                          ttl_s=3.0, clock=lambda: clock[0])
+    for _ in range(10):
+        cache.get()
+        clock[0] += 0.25          # ten polls across 2.5 seconds
+    assert len(reads) == 1
+
+
+def test_the_cache_expires():
+    """A track that changed three seconds ago is a track the slot
+    should be showing."""
+    reads = []
+    clock = [100.0]
+    cache = SnapshotCache(lambda: reads.append(1) or {"connected": False},
+                          ttl_s=3.0, clock=lambda: clock[0])
+    cache.get()
+    clock[0] += 3.5
+    cache.get()
+    assert len(reads) == 2
+
+
+def test_a_button_press_drops_the_cache():
+    """Play and pause are the two things a driver expects to take
+    effect at once."""
+    reads = []
+    cache = SnapshotCache(lambda: reads.append(1) or {"connected": False},
+                          ttl_s=3.0, clock=lambda: 100.0)
+    cache.get()
+    cache.invalidate()
+    cache.get()
+    assert len(reads) == 2
+
+
+def test_the_polled_endpoint_actually_consults_bluetooth():
+    """THE REGRESSION THIS FILE EXISTS TO CATCH.
+
+    bt_media.py was complete, tested, and exposed on
+    /api/media/bluetooth - and no part of the frontend ever called
+    that endpoint. The dash polls /api/media. So every parser below
+    was green while the media slot sat blank, because nothing on the
+    path from a phone to the screen ever reached them.
+
+    Comments stripped: the block above this endpoint explains the
+    whole bug at length, so a substring check against the raw text
+    would pass on the prose alone.
+    """
+    import pathlib
+    src = pathlib.Path(__file__).resolve().parents[1].joinpath('server.py').read_text()
+    active = "\n".join(l for l in src.split("\n")
+                       if not l.lstrip().startswith('#'))
+    block = active[active.index('@api_router.get("/media")'):
+                   active.index('@api_router.post("/androidauto/screen")')]
+    # The docstring explains it too, so cut that out as well.
+    body = block.split('"""')[-1]
+    assert 'merge_media(' in body
+    assert 'bt_media_cache.get' in body
+    assert 'to_thread' in body, "a blocking read here stalls the gauges"
