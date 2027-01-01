@@ -214,7 +214,7 @@ const NUMERAL_INSET = TICK_INNER + TICK_LEN_MAJOR;
    the telltale clearance check, which passed against a row pushed
    90px into the dials, and again to the first version of the numeral
    fit below. */
-export const MARKER_55 = Math.round(NUMERAL_SIZE * 0.6);
+export const MARKER_55_RATIO = 0.78;
 
 const needleLen = (r) => r - TICK_INNER;
 export const HUB_R = px(0.5 / 2);
@@ -475,6 +475,59 @@ const Needle = ({ cx, cy, len, angle, shaftW = NEEDLE_BASE_W, tail = NEEDLE_TAIL
    Three digits is the widest numeral any of these dials carries, and
    0.56em is about the digit advance in this family. The 0.85 keeps a
    gap rather than letting 130 and 140 touch at their corners. */
+/* How far a numeral's own box reaches along the radius at `deg`.
+ 
+   The numerals are NOT rotated to follow the dial, so what a numeral
+   presents to its tick depends on where it sits. At the crown the
+   radius runs through its cap height, about 10px. At the dial's side
+   the radius runs through its WIDTH, and "160" is 25px wide.
+ 
+   Measuring the gap with cap height alone said every numeral had
+   14px of air. The owner, looking at the screen: "160 to about 120
+   are touching their ticks". He was right and the arithmetic was
+   wrong - it had measured the one numeral on the dial whose width
+   does not matter.
+ 
+   This is the support function of an axis-aligned box along a
+   direction: |cos|*halfWidth + |sin|*halfHeight. */
+export const radialReach = (text, size, deg) => {
+  const a = (deg * Math.PI) / 180;
+  const halfW = (0.56 * size * String(text).length) / 2;
+  const halfH = (size * 0.7) / 2;
+  return Math.abs(Math.cos(a)) * halfW + Math.abs(Math.sin(a)) * halfH;
+};
+
+/* Clear air between a tick's inner end and the nearest ink of the
+   numeral it belongs to. The same for every numeral on every dial,
+   which is the point: it is a constant gap, not a constant radius. */
+const NUMERAL_TICK_GAP = 5;
+
+/* The km/h ring's tick is a SQUARE, not a line.
+ 
+   From the owner's photograph: every metric numeral has a small
+   square beside it, radially outboard - ".20 .40 .60" down the left
+   of the dial, "160. 180. 200." up the right, and the dots sitting
+   above "100" and "120" across the crown.
+ 
+   It reads as decoration and is not: an inner ring has no room for
+   a tick line, so the square IS the scale mark and the numeral hangs
+   inboard of it. Without them the ring gives no position at all -
+   just numbers floating on the face - which is the furniture version
+   of a gauge reading a default. */
+export const KPH_DOT = 4;
+const KPH_DOT_GAP = 3;
+
+export const KphDot = ({ cx, cy, deg, text, size, ringR }) => {
+  const r = ringR + radialReach(text, size, deg) + KPH_DOT_GAP + KPH_DOT / 2;
+  const a = (deg * Math.PI) / 180;
+  return (
+    <rect x={cx + Math.cos(a) * r - KPH_DOT / 2}
+      y={cy + Math.sin(a) * r - KPH_DOT / 2}
+      width={KPH_DOT} height={KPH_DOT} fill={KPH_SCALE}
+      data-testid="neo-kph-dot" />
+  );
+};
+
 export const numeralSizeFor = (r, count, measured) => {
   const slot = (r - NUMERAL_INSET) * ((SWEEP_END - SWEEP_START) * Math.PI / 180) / count;
   return Math.min(measured, Math.floor((slot * 0.85) / (0.56 * 3)));
@@ -493,7 +546,10 @@ const Dial = ({ cx, cy, r, max, step, label, sub, band = null, testId }) => {
       <line key={`t${i}`} x1={o.x} y1={o.y} x2={inn.x} y2={inn.y}
         stroke={TICK} strokeWidth={major ? 2.6 : 1.4} strokeLinecap="round" />,
     );
-    const n = polar(cx, cy, r - NUMERAL_INSET, a);
+    /* Placed against its own tick, not at a shared radius. */
+    const nr = r - TICK_INNER - NUMERAL_TICK_GAP
+      - radialReach(i * step, numSize, a);
+    const n = polar(cx, cy, nr, a);
     ticks.push(
       <text key={`n${i}`} x={n.x} y={n.y + numSize * 0.35} fill={NUMERAL}
         fontSize={numSize} fontWeight="500" textAnchor="middle"
@@ -612,12 +668,31 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
    
      Half the outer numeral, half the inner one, and a gap. */
   const INNER_SIZE = Math.round(NUMERAL_SIZE * 0.42);
+  /* The INNERMOST ink any mph numeral reaches.
+   
+     Each numeral is now inset by its own reach and then extends that
+     reach again inward, so the widest ones at the dial's sides sit
+     far deeper than they used to. Derived from a single shared
+     radius, the km/h ring ended up exactly touching them. */
+  const SPEEDO_INK = (() => {
+    const sz = numeralSizeFor(R_MAIN, NEO_DIAL_INTERVALS, NUMERAL_SIZE);
+    let inner = Infinity;
+    for (let v = 0; v <= DIAL_MAX; v += DIAL_STEP) {
+      const reach = radialReach(v, sz, angleFor(v, DIAL_MAX));
+      inner = Math.min(inner, R_MAIN - TICK_INNER - NUMERAL_TICK_GAP - 2 * reach);
+    }
+    return inner;
+  })();
   /* The 55 sits between the two scales in size, as it does on the
      real face: "it is a bigger text than the smaller numbers" but
      still smaller than the speed numerals it sits inside. */
-  const MARKER_55_SIZE = MARKER_55;
-  const INNER_RING_R = R_MAIN - NUMERAL_INSET
-    - NUMERAL_SIZE * 0.5 - INNER_SIZE * 0.5 - 10;
+  /* Sized against the SPEEDOMETER's numerals, not against the
+     measured ceiling - which is the tachometer's size, and put a
+     29px 55 beside a 30px 60. They overlapped. In the photograph
+     the 55 is plainly the smaller of the two. */
+  const SPEEDO_NUM_SIZE = numeralSizeFor(R_MAIN, NEO_DIAL_INTERVALS, NUMERAL_SIZE);
+  const MARKER_55_SIZE = Math.round(SPEEDO_NUM_SIZE * MARKER_55_RATIO);
+  const INNER_RING_R = SPEEDO_INK - INNER_SIZE * 0.5 - 10;
 
   return (
    <SelfTestContext.Provider value={selfTest.active}>
@@ -652,9 +727,19 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
           const a = angleFor(fromInner(v), DIAL_MAX);
           if (fromInner(v) > DIAL_MAX) return null;
           const p = polar(CX_SPEEDO, CY, INNER_RING_R, a);
+          /* A FRAGMENT, not a comma.
+           
+             This was written as `return (<KphDot />, <text />)`,
+             which is the comma operator: it builds the dot, throws
+             it away and returns the text. Compiles clean, no
+             warning, and renders exactly half of what it says. */
           return (
-            <text key={v} x={p.x} y={p.y + 6} fill={KPH_SCALE} fontSize={INNER_SIZE}
-              textAnchor="middle" fontFamily="Helvetica, Arial, sans-serif">{v}</text>
+            <g key={v}>
+              <KphDot cx={CX_SPEEDO} cy={CY} deg={a}
+                text={v} size={INNER_SIZE} ringR={INNER_RING_R} />
+              <text x={p.x} y={p.y + 6} fill={KPH_SCALE} fontSize={INNER_SIZE}
+                textAnchor="middle" fontFamily="Helvetica, Arial, sans-serif">{v}</text>
+            </g>
           );
         })}
         {/* Below the trip box, not at 0.82 of the radius, which put it
@@ -680,7 +765,18 @@ export default function Neoclassical({ clock = '', onOpenSettings }) {
            are wide. 55 mph is 88.5 km/h, between the 80 and 100
            marks, so there is clear space for it there. */
         const a = angleFor(speedo.unit === 'kph' ? 88.5 : 55, DIAL_MAX);
-        const p = polar(CX_SPEEDO, CY, INNER_RING_R, a);
+        /* OUT on the mph ring, not down on the km/h one.
+         
+           The owner: "it needs to be closer to the tick ... a bit
+           northwest ... about 5 pixels shy of touching". The
+           photograph agrees - the 55 sits beside the 60 at the outer
+           numerals, in amber, not among the metric numbers.
+         
+           Placed against the MINOR tick it belongs to, by the same
+           rule as every other numeral, so the 5px is the same 5px. */
+        const r55 = R_MAIN - TICK_OUTER - TICK_LEN_MINOR - NUMERAL_TICK_GAP
+          - radialReach(55, MARKER_55_SIZE, a);
+        const p = polar(CX_SPEEDO, CY, r55, a);
         return <text x={p.x} y={p.y + MARKER_55_SIZE * 0.35} fill={SPEED_55}
           fontSize={MARKER_55_SIZE}
           fontWeight="700" textAnchor="middle"
