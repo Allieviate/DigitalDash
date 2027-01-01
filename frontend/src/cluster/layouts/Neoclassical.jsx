@@ -1,4 +1,5 @@
 import React from 'react';
+import { PX_PER_IN_89, DIAL_SCALE_89, px89 } from '../theme';
 import { Retro89Telltales } from './Retro89Telltales';
 import { useVehicleData } from '../../contexts/VehicleDataContext';
 import { useSettingsSelector } from '../../contexts/SettingsContext';
@@ -91,7 +92,7 @@ const LETTERING = '#b8b2a8';
    which is what he found holding the parts up to the screen - "when
    I put the gauge up to the screen, it's approximately the same
    size." */
-export const PX_PER_IN = 153.08;
+export const PX_PER_IN = PX_PER_IN_89;
 
 /* THE ONE COMPROMISE IN THE LAYOUT, named rather than baked in.
  
@@ -107,8 +108,8 @@ export const PX_PER_IN = 153.08;
    parts - with this single factor applied, so the measurements stay
    legible and the compromise stays one number. Put it back to 1.0
    and you have the dials he measured and no room for the row. */
-export const DIAL_SCALE = 0.954;
-const px = (inches) => Math.round(inches * PX_PER_IN * DIAL_SCALE);
+export const DIAL_SCALE = DIAL_SCALE_89;
+const px = px89;
 
 export const R_MAIN = px(4.25 / 2);   // speedometer, 4.25 in across
 export const R_TACH = px(3.75 / 2);   // tachometer,  3.75

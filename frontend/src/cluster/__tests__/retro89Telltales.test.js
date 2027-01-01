@@ -118,13 +118,13 @@ describe("the '89's telltale row", () => {
     /* 0.954 was chosen as the smallest shrink that would leave room
        for this row, so the row overflowing the band would mean the
        dials were shrunk for nothing. */
-    const sq = Number(SRC.match(/const SQ = (\d+);/)[1]);
+    const h = Number(SRC.match(/const SQ_H = (\d+);/)[1]);
     const r1 = Number(SRC.match(/const ROW1_Y = (\d+);/)[1]);
     const r2 = Number(SRC.match(/const ROW2_Y = (\d+);/)[1]);
-    expect(r1 - sq / 2).toBeGreaterThanOrEqual(0);
-    expect(r2 + sq / 2).toBeLessThanOrEqual(TELLTALE_BAND_H);
+    expect(r1 - h / 2).toBeGreaterThanOrEqual(0);
+    expect(r2 + h / 2).toBeLessThanOrEqual(TELLTALE_BAND_H);
     /* And the two rows must not overlap each other. */
-    expect(r2 - r1).toBeGreaterThanOrEqual(sq);
+    expect(r2 - r1).toBeGreaterThanOrEqual(h);
   });
 
   it('reads all its sources in one call, not a hook per square', () => {
@@ -134,5 +134,47 @@ describe("the '89's telltale row", () => {
        exactly this. */
     expect(SRC).toMatch(/useSignalsAreAvailable\(/);
     expect(SRC).not.toMatch(/useSignalIsAvailable\(/);
+  });
+
+  it('sizes and places the row from the housing, not by eye', () => {
+    /* MEASURED off the spare housing: "the first line of where the
+       first telltale should start is an inch and a quarter away from
+       centre, and the width of each telltale is 3/4 of an inch."
+     
+       Two numbers fix the whole row. The first version used 34px
+       squares with a 16px gap, bunched into 384px over the
+       speedometer; these put row one across 1246px of the 1920, ends
+       over the side dials, which is what the part does. */
+    expect(SRC).toMatch(/const SQ_W = px89\(0\.75\)/);
+    expect(SRC).toMatch(/const ROW_START = px89\(1\.25\)/);
+    expect(SRC).not.toMatch(/const GAP =/);
+  });
+
+  it('steps row two half an inch further out than row one', () => {
+    /* "They're a little weird. The second row starts an extra half
+       an inch after the start of the first row." Written as a base
+       plus an offset rather than two independent measurements, so
+       the relationship survives a re-measure of either. */
+    expect(SRC).toMatch(/const ROW2_OFFSET = px89\(0\.5\)/);
+    expect(SRC).toMatch(/const ROW2_START = ROW_START \+ ROW2_OFFSET/);
+    expect(SRC).toMatch(/rowX\(RETRO89_ROW_2\.length, i, cx, ROW2_START\)/);
+    expect(SRC).toMatch(/rowX\(RETRO89_ROW_1\.length, i, cx, ROW_START\)/);
+  });
+
+  it('takes its scale from theme, never from the layout it draws in', () => {
+    /* THE SIXTH BLANK PAGE, and the first caused by a cycle rather
+       than by declaration order.
+     
+       This module sizes itself in inches, so it needs the face's
+       scale; the scale lived in Neoclassical, which imports THIS
+       module to draw the row. The two imported each other, and this
+       one read PX_PER_IN at module load while it was still in its
+       temporal dead zone: "Cannot access 'Ny' before
+       initialization". Compiled clean, blank screen.
+     
+       theme.js imports nothing, so nothing it holds can be caught in
+       a cycle. That property is the fix, not tidiness. */
+    expect(SRC).toMatch(/import \{[^}]*px89[^}]*\} from '\.\.\/theme'/);
+    expect(SRC).not.toMatch(/from '\.\/Neoclassical'/);
   });
 });
