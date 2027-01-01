@@ -6,6 +6,7 @@ import { UNIT_OPTIONS, resolveUnit, settingKey } from '../../lib/units';
 import { CLOCK_OPTIONS, clockIdFor, clockHour24For } from '../../lib/clockFormat';
 import { useSignalAvailability } from '../../contexts/VehicleDataContext';
 import { controlIsLit, isReceiving } from '../../lib/receiving';
+import { API_URL } from '../../apiUrl';
 
 // ── Shared styles ─────────────────────────────────────────────────────────────
 
@@ -223,6 +224,8 @@ export default function GeneralSettingsTab() {
     return 'custom';
   })();
   const [rebooting, setRebooting] = React.useState(false);
+  const [rebootError, setRebootError] = React.useState(null);
+  const [rebootConfirm, setRebootConfirm] = React.useState(null);
 
   const setBrightness = (val) => updateSetting('brightness', val);
   const setAutoDim = (val) => updateSetting('auto_dim', val);
@@ -262,10 +265,44 @@ export default function GeneralSettingsTab() {
     for (const [key, unit] of Object.entries(preset)) updateSetting(key, unit);
   };
 
-  const handleReboot = () => {
+  /* This set a flag, cleared it three seconds later, and called
+     nothing at all. The button looked like it worked and the Pi
+     never restarted - a control claiming to act, which is the same
+     class of dishonesty as a gauge reading a default.
+   
+     The backend does the deciding. It is loopback-only and refuses
+     while the car is moving, and it reads the speed from the live
+     snapshot rather than from anything sent here: a parked check the
+     page supplies is not a check, because the page asking to reboot
+     would be the page asserting it is safe to.
+   
+     needs_confirm comes back when the dash cannot tell whether the
+     car is moving - no ECU on a bench, or a KPro that dropped out.
+     The driver is asked rather than having it resolved silently in
+     either direction. A KNOWN speed is refused outright and
+     confirming does not override it. */
+  const handleReboot = React.useCallback(async (confirmed = false) => {
     setRebooting(true);
-    setTimeout(() => setRebooting(false), 3000);
-  };
+    setRebootError(null);
+    try {
+      const res = await fetch(`${API_URL}/api/system/reboot`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirmed }),
+      });
+      const data = await res.json();
+      if (data.ok) return;          // the Pi is going down; leave it spinning
+      if (data.needs_confirm) {
+        setRebootConfirm(data.reason || 'Confirm the car is parked');
+        setRebooting(false);
+        return;
+      }
+      setRebootError(data.reason || 'Reboot failed');
+    } catch (e) {
+      setRebootError('Could not reach the dash');
+    }
+    setRebooting(false);
+  }, []);
 
   return (
     <div style={{ maxWidth: 600 }}>
@@ -330,8 +367,17 @@ export default function GeneralSettingsTab() {
       {/* ── System Power ── */}
       <div style={{ ...SECTION_LABEL, marginTop: 8 }}>System Power</div>
       <div style={{ ...CARD, padding: '20px 28px' }}>
+        {/* onClick is () => handleReboot(false), NOT handleReboot.
+            onClick passes React's click event as the first argument,
+            and an event object is truthy - so `confirmed` would have
+            been true on every click and the confirmation gate would
+            never have fired once.
+          
+            This comment sits ABOVE the element: a JSX comment inside
+            an attribute list is a syntax error, which is the second
+            time that has caught me today. */}
         <button
-          onClick={handleReboot}
+          onClick={() => handleReboot(false)}
           disabled={rebooting}
           style={{
             width: '100%', padding: '16px 24px', borderRadius: 8,
@@ -362,6 +408,50 @@ export default function GeneralSettingsTab() {
             {rebooting ? 'Rebooting System...' : 'Reboot System'}
           </span>
         </button>
+
+        {rebootConfirm && (
+          <div style={{ marginTop: 14 }} data-testid="reboot-confirm">
+            <div style={{
+              fontFamily: 'Helvetica Neue, sans-serif', fontSize: 11,
+              letterSpacing: '0.12em', color: '#FB923C', marginBottom: 10,
+            }}>{rebootConfirm}</div>
+            <div style={{ display: 'flex', gap: 10 }}>
+              <button
+                onClick={() => { setRebootConfirm(null); handleReboot(true); }}
+                style={{
+                  flex: 1, padding: '10px 16px', borderRadius: 6,
+                  border: '1px solid rgba(251,146,60,0.5)',
+                  background: 'rgba(251,146,60,0.14)', cursor: 'pointer',
+                  fontFamily: 'Helvetica Neue, sans-serif', fontSize: 10,
+                  letterSpacing: '0.18em', textTransform: 'uppercase',
+                  color: '#FB923C',
+                }}
+              >Parked - restart</button>
+              <button
+                onClick={() => setRebootConfirm(null)}
+                style={{
+                  flex: 1, padding: '10px 16px', borderRadius: 6,
+                  border: '1px solid rgba(255,255,255,0.18)',
+                  background: 'transparent', cursor: 'pointer',
+                  fontFamily: 'Helvetica Neue, sans-serif', fontSize: 10,
+                  letterSpacing: '0.18em', textTransform: 'uppercase',
+                  color: 'rgba(255,255,255,0.6)',
+                }}
+              >Cancel</button>
+            </div>
+          </div>
+        )}
+
+        {rebootError && (
+          <div
+            data-testid="reboot-error"
+            style={{
+              marginTop: 14,
+              fontFamily: 'Helvetica Neue, sans-serif', fontSize: 11,
+              letterSpacing: '0.1em', color: 'rgba(248,113,113,0.9)',
+            }}
+          >{rebootError}</div>
+        )}
 
         <div style={{
           marginTop: 12, fontFamily: 'Helvetica Neue, sans-serif',

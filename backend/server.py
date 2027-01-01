@@ -20,6 +20,7 @@ from media import media
 from navigation import navigation
 from odometer import Odometer, is_simulated
 import system_net
+import system_power
 import system_about
 from bt_agent import PairingAgent
 from bt_media import BluetoothMedia
@@ -474,6 +475,54 @@ async def set_system_bluetooth_power(body: RadioIn, request: Request):
 
 class DeviceIn(BaseModel):
     address: str
+
+
+class RebootIn(BaseModel):
+    # Only ever sent when the dash could not tell whether the car was
+    # moving. It is not a general override: a known non-zero speed is
+    # refused with this set.
+    confirmed: bool = False
+
+
+@api_router.post("/system/reboot")
+async def post_system_reboot(body: RebootIn, request: Request):
+    """Restart the Pi. Loopback-only, and parked-only.
+
+    The button existed and did nothing - handleReboot set a flag,
+    cleared it three seconds later, and called nothing at all. A
+    control that claims to act and does not is the same class of
+    dishonesty as a gauge reading a default, so the owner chose to
+    make it work rather than remove it.
+
+    Speed comes from the live snapshot here rather than from the
+    caller. A parked check the client supplies is not a check: the
+    page asking to reboot would be the page asserting it is safe to.
+    """
+    require_loopback(request)
+
+    # The module-level SignalSnapshot, read the way every other
+    # endpoint reads it: .get() for the signals, .is_fresh for age.
+    #
+    # A first version invented `signal_source.snapshot().signals`.
+    # There is no such attribute - getattr would have returned its
+    # default forever, so speed would have read as UNKNOWN on every
+    # call. The gate would have asked for confirmation every time and
+    # never once checked the speed, while looking like it worked. It
+    # also shadowed the module-level `snapshot` on the way past.
+    signals = snapshot.get()
+    speed = getattr(signals, "speed_mph", None)
+    fresh = bool(snapshot.is_fresh)
+
+    gate = system_power.check_parked(speed, fresh, bool(body.confirmed))
+    if not gate["ok"]:
+        return {
+            "ok": False,
+            "reason": gate["reason"],
+            "needs_confirm": gate["needs_confirm"],
+        }
+
+    result = system_power.reboot()
+    return {**result, "needs_confirm": False}
 
 
 @api_router.post("/system/bluetooth/discoverable")
