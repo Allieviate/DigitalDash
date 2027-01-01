@@ -387,8 +387,58 @@ const NEEDLE_TIP_W = 0.30;
    bevel's light source up and to the left. Small - 2px at this
    scale is about 1/80in on the real part, which is the sort of lift
    a needle actually sits at above the face. */
-const NEEDLE_SHADOW_DX = 2;
-const NEEDLE_SHADOW_DY = 3;         // of the shaft's width: what the flat leaves
+/* A LAMP ABOVE THE DIAL THAT IS NEVER DRAWN.
+ 
+   The shadow was a fixed offset, down and a little right, which is
+   what a sticker's shadow does. A real needle is lit from somewhere,
+   and as it sweeps, its shadow swings round to the far side of the
+   light. The owner, on the old one: "sometimes it's like a soft
+   shadow, but I mean, it works, I guess" - and then, on the idea of
+   a light: "is it to where there's technically no light showing,
+   but as the needle moves it kind of simulates it?"
+ 
+   That is exactly what this is. Nothing bright is drawn anywhere.
+   The only evidence of the lamp is that the shadow is not always in
+   the same place.
+ 
+   Put a lamp well above the dial's centre, out of the plane. A point
+   on the needle at (r, angle) is displaced from the lamp by
+   (r*cos, r*sin + LIGHT_H), and its shadow falls that way. With
+   LIGHT_H large compared with the needle, the offset is mostly
+   downward with a sideways splay that follows the sweep: straight
+   down at the crown, down-and-left on the left of the dial, down-
+   and-right on the right.
+ 
+   Taken at the needle's midpoint rather than per-point, because one
+   offset for the whole polygon keeps this to two multiplies on a
+   thing that redraws 60 times a second.
+ 
+   "Just make sure it's subtle and not too noticeable" - so the drop
+   is the 3px it already was. What changes is the direction, not the
+   weight. */
+const NEEDLE_LIGHT_H = 2.4;         // of the needle's length, above the hub
+/* The lamp is not dead overhead. The bevel on the blade is lit from
+   the upper LEFT, and has been since it was measured, so a lamp
+   straight above would throw the shadow straight down at the crown
+   and the needle would read as lit from two directions at once.
+   Offset left by slightly MORE than half the needle - far enough
+   that the lamp is outside the needle's own reach. At a third, a
+   needle pointing hard left put its own midpoint left of the lamp
+   and the shadow leaned back the other way: invisible at a quarter
+   of a pixel, but it means the light is on the wrong side of the
+   needle, and the rule is that the bevel and the shadow agree about
+   where the light is. Past half, they always do. */
+const NEEDLE_LIGHT_X = -0.55;       // of the needle's length, left of the hub
+const NEEDLE_SHADOW_DROP = 3.4;     // px, the same softness as before
+
+export const needleShadowOffset = (len, angleDeg) => {
+  const a = (angleDeg * Math.PI) / 180;
+  const h = NEEDLE_LIGHT_H * len;
+  const mx = Math.cos(a) * (len / 2) - NEEDLE_LIGHT_X * len;
+  const my = Math.sin(a) * (len / 2) + h;
+  const d = Math.hypot(mx, my) || 1;
+  return { dx: (mx / d) * NEEDLE_SHADOW_DROP, dy: (my / d) * NEEDLE_SHADOW_DROP };
+};
 
 /* The tail is measured too: "the base of the needle goes through
    the center and comes out 1/16 past the center circle." So it is
@@ -398,6 +448,7 @@ const NEEDLE_SHADOW_DY = 3;         // of the shaft's width: what the flat leave
 const NEEDLE_TAIL = HUB_R + Math.round((1 / 16) * PX_PER_IN);   // 38 + 10
 
 const Needle = ({ cx, cy, len, angle, shaftW = NEEDLE_BASE_W, tail = NEEDLE_TAIL, hub = HUB_R }) => {
+  const shadow = needleShadowOffset(len, angle);
   const rad = (angle * Math.PI) / 180;
   /* Perpendicular to the needle, to give it width. */
   const ux = -Math.sin(rad);
@@ -456,7 +507,7 @@ const Needle = ({ cx, cy, len, angle, shaftW = NEEDLE_BASE_W, tail = NEEDLE_TAIL
       <polygon
         points={[tailA, rootA, shoA, tipA, tipB, shoB, rootB, tailB].join(' ')}
         fill="#15130f" opacity="0.55"
-        transform={`translate(${NEEDLE_SHADOW_DX} ${NEEDLE_SHADOW_DY})`}
+        transform={`translate(${shadow.dx.toFixed(2)} ${shadow.dy.toFixed(2)})`}
       />
       <polygon
         points={[tailA, rootA, shoA, tipA, tipB, shoB, rootB, tailB].join(' ')}

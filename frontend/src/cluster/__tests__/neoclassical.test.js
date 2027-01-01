@@ -975,15 +975,34 @@ describe("the arc ticks", () => {
        how fast the needle moves. */
     const s = src();
     expect(s).not.toMatch(/feDropShadow|filter=/);
-    expect(s).toMatch(/translate\(\$\{NEEDLE_SHADOW_DX\} \$\{NEEDLE_SHADOW_DY\}\)/);
+    /* The offset is computed per needle now rather than fixed, so
+       the shadow swings as the needle sweeps - but it is still an
+       offset copy of the polygon, which is what this test is for. */
+    expect(s).toMatch(/translate\(\$\{shadow\.dx\.toFixed\(2\)\} \$\{shadow\.dy\.toFixed\(2\)\}\)/);
     /* Offset down and right - the same light source the bevel uses,
        up and to the left. Disagree and the needle reads as lit from
        two directions. */
-    expect(s).toMatch(/const NEEDLE_SHADOW_DX = [1-9]/);
-    expect(s).toMatch(/const NEEDLE_SHADOW_DY = [1-9]/);
+    /* Still down, and still leaning right, at EVERY angle the
+       needle can reach - the lamp sits above and to the left, so
+       the bevel and the shadow agree about where the light is. A
+       lamp dead overhead would throw the shadow straight down at
+       the crown and the needle would read as lit from two
+       directions at once. */
+    const { needleShadowOffset } = jest.requireActual('../layouts/Neoclassical.jsx');
+    for (let deg = 0; deg < 360; deg += 15) {
+      const { dx, dy } = needleShadowOffset(250, deg);
+      expect([deg, dy > 0, dx > 0]).toEqual([deg, true, true]);
+    }
+    /* And it genuinely MOVES - a fixed offset would pass every
+       assertion above. */
+    const left = needleShadowOffset(250, 180).dx;
+    const right = needleShadowOffset(250, 0).dx;
+    expect(right - left).toBeGreaterThan(0.5);
+    /* Subtle, as asked: the swing is about a pixel, not a lurch. */
+    expect(right - left).toBeLessThan(3);
     /* Behind the needle, never over it - same rule as the hub. */
     const body = s.slice(s.indexOf('const Needle ='));
-    expect(body.indexOf('NEEDLE_SHADOW_DX')).toBeLessThan(body.indexOf('fill={NEEDLE}'));
+    expect(body.indexOf('shadow.dx')).toBeLessThan(body.indexOf('fill={NEEDLE}'));
   });
 
   it("gives the fuel and temperature needles no tail", () => {
