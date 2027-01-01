@@ -1401,3 +1401,70 @@ describe("the dial ticks are an eighth thick", () => {
     expect(src().slice(at, at + 140)).toMatch(/strokeLinecap="butt"/);
   });
 });
+
+describe("the fuel and coolant needles reach the ends they are named for", () => {
+  const src = () => CODE;
+
+  /* THE BUG THIS EXISTS FOR.
+   
+     Both needles had a hand-written sign, and each had exactly the
+     sign the other needed. Fuel read `fEmpty + SPAN * f` and landed
+     on 116 degrees at full when its F end is at -39. Coolant read
+     `tCold - SPAN * t` and landed on 64 at hot when its H end is at
+     219. Each swung a whole span past the wrong end of its arc.
+   
+     Only the coolant was ever reported, because it is the one with
+     live data - the fuel sender is not wired, so that needle sat at
+     zero, where the start angle happens to be correct. A bug in two
+     gauges, hidden in one by a missing signal. That is the thing to
+     remember: a gauge nothing drives cannot show you it is broken. */
+
+  const SPAN = 77.6;
+  const between = (a, b, k) => a + (b - a) * k;
+  const fEmpty = SPAN / 2, fFull = -SPAN / 2;
+  const tCold = 180 - SPAN / 2, tHot = 180 + SPAN / 2;
+
+  it('interpolates between named ends instead of adding a signed span', () => {
+    expect(src()).toMatch(/const between = \(a, b, k\) => a \+ \(b - a\) \* k;/);
+    expect(src()).toMatch(/angle=\{between\(fEmpty, fFull, f\)\}/);
+    expect(src()).toMatch(/angle=\{between\(tCold, tHot, t\)\}/);
+  });
+
+  it('never writes a span-plus-sign needle angle again', () => {
+    /* The shape of the bug, not the instance: any needle angle on
+       this gauge built by adding or subtracting SPAN from an end. */
+    expect(src()).not.toMatch(/angle=\{[a-zA-Z]+ [-+] SPAN \* [a-z]\}/);
+  });
+
+  it('puts the fuel needle on E at empty and F at full', () => {
+    expect(between(fEmpty, fFull, 0)).toBeCloseTo(fEmpty, 6);
+    expect(between(fEmpty, fFull, 1)).toBeCloseTo(fFull, 6);
+    /* and halfway is halfway, not a span away */
+    expect(between(fEmpty, fFull, 0.5)).toBeCloseTo(0, 6);
+  });
+
+  it('puts the coolant needle on C at cold and H at hot', () => {
+    expect(between(tCold, tHot, 0)).toBeCloseTo(tCold, 6);
+    expect(between(tCold, tHot, 1)).toBeCloseTo(tHot, 6);
+    expect(between(tCold, tHot, 0.5)).toBeCloseTo(180, 6);
+  });
+
+  it('keeps both needles inside their own arcs at every reading', () => {
+    /* What the old code broke: the needle leaving the arc entirely.
+       Checked across the range, not just at the ends. */
+    for (let k = 0; k <= 1.0001; k += 0.05) {
+      const fa = between(fEmpty, fFull, k);
+      expect([Number(k.toFixed(2)), fa <= fEmpty + 1e-6 && fa >= fFull - 1e-6])
+        .toEqual([Number(k.toFixed(2)), true]);
+      const ta = between(tCold, tHot, k);
+      expect([Number(k.toFixed(2)), ta >= tCold - 1e-6 && ta <= tHot + 1e-6])
+        .toEqual([Number(k.toFixed(2)), true]);
+    }
+  });
+
+  it('clamps the coolant reading before it reaches the needle', () => {
+    /* A lerp outside 0..1 walks straight off the arc, so the clamp
+       is part of the fix rather than separate from it. */
+    expect(src()).toMatch(/Math\.max\(0, Math\.min\(1, \(\(coolant \|\| 0\) - 40\) \/ 80\)\)/);
+  });
+});
