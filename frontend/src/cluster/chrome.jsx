@@ -1,4 +1,4 @@
-import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { COLORS, FONT_UI, FONT_NUM, SEVERITY, UNMONITORED_OPACITY } from './theme';
 import { useSelfTest, useSelfTestSweep } from './selfTest';
 import { SCRIM_STOPS } from './notifications';
@@ -889,6 +889,139 @@ const MEDIA_MAX_WIDTH = 380;
  * exactly what should happen when the track changes, and means this
  * cannot oscillate.
  */
+/* How fast a title that does not fit travels, in px per second.
+ *
+ * Constant SPEED, not constant duration. A fixed duration is the
+ * obvious way to write this and it is wrong: a title twice as long
+ * then travels twice as fast, so the one you most need time to read
+ * is the one that whips past. What the eye judges is the speed, so
+ * the speed is what is held still and the duration is derived.
+ *
+ * 40px/s is a little over a word a second at 19px. */
+export const MEDIA_SCROLL_PX_PER_SEC = 40;
+
+/* The share of one cycle spent gliding - 30% out, 30% back, leaving
+ * 40% split between the pause at each end. The pauses matter: the
+ * start of a title is the part most worth reading, and it should sit
+ * still to be read rather than arriving mid-glide. */
+const MEDIA_GLIDE_FRACTION = 0.30;
+
+/* Below this much overflow, do not scroll at all - let the ellipsis
+ * have it.
+ *
+ * A title four pixels too wide would otherwise twitch back and forth
+ * forever, which reads as a rendering bug rather than a feature, and
+ * costs a driver a moving object in the corner of their eye to save
+ * them half a character. */
+export const MEDIA_SCROLL_MIN_PX = 12;
+
+/**
+ * How long one out-and-back cycle takes, from how far it has to go.
+ *
+ * Exported because it is the only part of the marquee that can be
+ * tested: jsdom implements neither getComputedTextLength nor CSS
+ * animations, so the measuring and the motion are both invisible to
+ * the suite. This is the arithmetic between them.
+ */
+export const marqueeDurationMs = (overflowPx) => {
+  if (!Number.isFinite(overflowPx) || overflowPx <= 0) return 0;
+  const glideSeconds = overflowPx / MEDIA_SCROLL_PX_PER_SEC;
+  return Math.round((glideSeconds / MEDIA_GLIDE_FRACTION) * 1000);
+};
+
+/**
+ * A <text> that slides to show its end when it does not fit, and
+ * sits still when it does.
+ *
+ * Ping-pong, not a continuous loop. A loop needs a second copy of the
+ * string trailing the first and there is always a visible seam where
+ * they meet; out-and-back needs one copy and no seam, and it returns
+ * the title's start to the same place every cycle.
+ *
+ * The motion is a CSS keyframe animation, deliberately, not a
+ * requestAnimationFrame loop driving React state. This runs on a Pi 5
+ * that is also drawing a tachometer, and sixty re-renders a second of
+ * the media slot to move some text sideways would be paid for out of
+ * the gauges. A keyframe animation is handed to the compositor and
+ * costs the React tree nothing after the first paint.
+ */
+export const ScrollingText = ({ maxWidth, x, y, fontSize, children, ...rest }) => {
+  const ref = useRef(null);
+  const [overflow, setOverflow] = useState(0);
+
+  /* Per-instance, because two media slots can be on screen at once
+   * and two clipPaths sharing an id is one of them clipping to the
+   * wrong window.
+   *
+   * The filter is belt-and-braces, and the comment first written here
+   * claimed more than that: it said useId returns ':r7:' and that the
+   * colon breaks url(#...). That was React 18. Measured on the React
+   * actually installed - 19.2.4 - useId returns '_r_0_', which is
+   * already valid in a selector, so the filter currently removes
+   * nothing. It stays because React has changed this format once
+   * before and an unresolvable clipPath fails open: the text renders
+   * UNCLIPPED, straight across the gauges, which is the exact thing
+   * MEDIA_MAX_WIDTH exists to prevent. The test alongside cannot tell
+   * the filtered version from the unfiltered one for the same reason,
+   * and says so. */
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+
+  useLayoutEffect(() => {
+    const node = ref.current;
+    if (!node || !maxWidth || typeof node.getComputedTextLength !== 'function') {
+      setOverflow(0);
+      return;
+    }
+    const full = node.getComputedTextLength();
+    const over = full - maxWidth;
+    setOverflow(over >= MEDIA_SCROLL_MIN_PX ? over : 0);
+  }, [children, maxWidth, fontSize]);
+
+  const size = Number(fontSize) || 16;
+
+  /* Static: centred, exactly as before. The common case by far, and
+   * it must not move or reposition just because the scrolling code
+   * exists. */
+  if (!overflow) {
+    return (
+      <text ref={ref} x={x} y={y} fontSize={fontSize} {...rest}>{children}</text>
+    );
+  }
+
+  /* Scrolling: anchored to the window's left edge instead of its
+   * centre, because the translate below is measured from there. */
+  const left = x - maxWidth / 2;
+  return (
+    <g>
+      <defs>
+        <clipPath id={`marquee-${uid}`}>
+          <rect x={left} y={y - size} width={maxWidth} height={size * 1.6} />
+        </clipPath>
+      </defs>
+      <g clipPath={`url(#marquee-${uid})`}>
+        <g
+          className="media-marquee"
+          style={{
+            '--marquee-dx': `${-overflow}px`,
+            animationDuration: `${marqueeDurationMs(overflow)}ms`,
+          }}
+        >
+          <text
+            ref={ref}
+            x={left}
+            y={y}
+            fontSize={fontSize}
+            {...rest}
+            textAnchor="start"
+          >
+            {children}
+          </text>
+        </g>
+      </g>
+    </g>
+  );
+};
+
 export const FittedText = ({ maxWidth, children, ...rest }) => {
   const ref = useRef(null);
 
@@ -958,9 +1091,13 @@ export const MediaSlot = ({ cx, cy, track }) => {
   >
     {track ? (
       <>
-        <FittedText x={cx} y={cy} maxWidth={MEDIA_MAX_WIDTH}
+        {/* The title scrolls; the artist keeps the ellipsis.
+            One moving object in the corner of a driver's eye, not
+            two - and the title is the line that was asked about. If
+            the artist needs it too it is a one-word change. */}
+        <ScrollingText x={cx} y={cy} maxWidth={MEDIA_MAX_WIDTH}
           fontFamily={FONT_UI} fontSize="19" fontWeight="500"
-          textAnchor="middle" fill={COLORS.value}>{track.title}</FittedText>
+          textAnchor="middle" fill={COLORS.value}>{track.title}</ScrollingText>
         <FittedText x={cx} y={cy + 24} maxWidth={MEDIA_MAX_WIDTH}
           fontFamily={FONT_UI} fontSize="16" textAnchor="middle"
           fill={COLORS.label}>{track.artist}</FittedText>

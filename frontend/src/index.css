@@ -312,3 +312,32 @@ button, a, [role="button"] {
     display: contents !important;
   }
 }
+
+/* A media title too long for its slot slides to show its end, then
+   slides back.
+ *
+ * Out-and-back rather than a continuous loop: a loop needs a second
+ * copy of the string trailing the first and there is always a visible
+ * seam where they meet. This needs one copy, has no seam, and returns
+ * the title's start to the same place every cycle.
+ *
+ * --marquee-dx is set per title, in px, by ScrollingText, and the
+ * duration is derived from it so every title travels at the same
+ * speed. The holds at 0-15% and 45-60% are the pauses at each end -
+ * the start of a title should sit still long enough to read rather
+ * than arriving mid-glide. The glides take 30% of the cycle each,
+ * which is the figure marqueeDurationMs divides by. */
+@keyframes media-marquee {
+  0%, 15%   { transform: translateX(0); }
+  45%, 60%  { transform: translateX(var(--marquee-dx, 0px)); }
+  90%, 100% { transform: translateX(0); }
+}
+
+.media-marquee {
+  animation-name: media-marquee;
+  animation-iteration-count: infinite;
+  /* Per-interval, so the two holds ease nothing and only the glides
+     are shaped. A linear glide starting dead from a pause reads as a
+     jolt. */
+  animation-timing-function: ease-in-out;
+}
