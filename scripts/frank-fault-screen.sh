@@ -55,7 +55,36 @@ find_bin() {
 }
 
 OPENVT="$(find_bin /usr/bin/openvt /bin/openvt)" || OPENVT=""
+FGCONSOLE="$(find_bin /usr/bin/fgconsole /bin/fgconsole)" || FGCONSOLE=""
 FALLBACK_TTY=/dev/tty1
+
+# WHERE THE DISPLAY WAS, so it can be given back.
+#
+# openvt -s switches the panel to the new console and does NOT switch
+# back when its command ends. Found the hard way: after the fault
+# screen was stopped and the kiosk restarted, frank-kiosk was
+# active(running) with chromium as its main process and the panel
+# still showed nothing, because the display was sitting on the
+# console this unit had taken. `chvt 1` brought the dash straight
+# back.
+#
+# Taking over the screen while the dash is dead is the entire point.
+# Keeping it after the dash recovers is not, and a fault screen that
+# has to be manually chvt'd away from is a second failure wearing the
+# first one's coat.
+#
+# Recorded to /run rather than held in a variable because the
+# switch-back runs from ExecStopPost=, which is a separate process.
+# /run is root-owned and tmpfs, so it is empty again after a reboot -
+# which is correct, since a console number does not survive one.
+PREV_VT_FILE=/run/frank-fault-screen.prev-vt
+if [ -n "$FGCONSOLE" ] && PREV_VT="$("$FGCONSOLE" 2>/dev/null)"; then
+    printf '%s' "$PREV_VT" > "$PREV_VT_FILE" 2>/dev/null \
+        || echo "frank-fault-screen: could not record the previous console" >&2
+else
+    echo "frank-fault-screen: could not read the current console;" \
+         "the switch back will fall back to tty1" >&2
+fi
 
 # The message, built once into a plain string.
 #

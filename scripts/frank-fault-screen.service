@@ -18,6 +18,24 @@ Conflicts=shutdown.target
 Type=simple
 ExecStart=/usr/local/lib/frank/frank-fault-screen.sh
 
+# GIVE THE DISPLAY BACK when this stops.
+#
+# openvt -s switches the panel to the new console and does not switch
+# back when its command ends. Found on the hardware: after stopping
+# the fault screen and restarting the kiosk, frank-kiosk was
+# active(running) with chromium as its main process and the panel
+# still showed nothing - the display was parked on the console this
+# unit had taken. `chvt 1` brought the dash straight back.
+#
+# The number is read from the file ExecStart wrote rather than
+# hardcoded, because which console the compositor holds is not ours
+# to assume. tty1 is the fallback, which is where it has been every
+# time it was measured, but a measured value beats a remembered one.
+#
+# `-` prefix: if the switch back fails, this unit must not land in
+# `failed`. It is the failure handler.
+ExecStopPost=-/bin/sh -c 'exec /usr/bin/chvt "$(cat /run/frank-fault-screen.prev-vt 2>/dev/null || echo 1)"'
+
 # ROOT, WITH ONE CAPABILITY. This reverses the note that stood here,
 # which said a thing that only prints a message has no business
 # running as root. That was a good instinct and it produced a unit
