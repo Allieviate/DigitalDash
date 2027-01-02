@@ -131,26 +131,59 @@ class TestCanUnitPrivilege:
         assert 'ExecStart=/usr/local/lib/frank/can_up.sh' in u
         assert '__PROJECT_DIR__/scripts/can_up.sh' not in u
 
-    def test_filesystem_protections_are_still_held_back(self):
-        """DELIBERATE, and the reason matters.
+    def test_the_filesystem_half_landed_after_the_capability_half(self):
+        """This test used to assert the opposite, and flipping it is
+        the point: it held the filesystem set out until the capability
+        set had been seen working on the owner's Pi, which it has.
 
-        #186 added capabilities and a filesystem set together, and
-        when it failed there was no way to tell which half did it.
-        #187 removed the filesystem half and it failed identically -
-        which is the only reason the real cause was ever found.
+        What makes these seven safe is what can_up.sh touches - it
+        reads /sys/class/net/<iface> and calls `ip link set`, which
+        configures bitrate and restart-ms over netlink rather than
+        sysfs. It creates no files and uses no temporary space, so
+        every directive here read-only-s or empties something the
+        script never writes.
 
-        One change at a time, each confirmed on hardware. These land
-        after the capability set is seen working on the Pi, not
-        alongside it."""
-        u = self.unit()
-        for directive in ("ProtectSystem=", "ProtectHome=", "PrivateTmp=",
-                          "ProtectKernelTunables=", "RestrictAddressFamilies=",
+        Worth being exact about the evidence, because it is weaker
+        than it looks: #187 removed these and the unit failed
+        identically, which proves they did not cause the status-126
+        failure. It does not prove they work. The traversal problem
+        masked everything downstream, so this unit has never once been
+        observed running with them. Exonerated, not verified - hence
+        its own change and its own restart on the Pi."""
+        u = _strip_comments(self.unit())
+        for directive in ("ProtectSystem=strict", "ProtectHome=read-only",
+                          "PrivateTmp=yes", "ProtectKernelTunables=yes",
+                          "ProtectControlGroups=yes", "RestrictSUIDSGID=yes",
+                          "RestrictRealtime=yes"):
+            assert directive in u, f"{directive} went missing"
+
+    def test_the_three_that_would_break_it_are_still_held_back(self):
+        """Not an oversight, and not a set to 'complete' later by
+        someone tidying units in bulk.
+
+        ProtectKernelModules= is redundant: CapabilityBoundingSet=
+        CAP_NET_ADMIN has already dropped CAP_SYS_MODULE, so this
+        process cannot load a module whatever the directive says. It
+        was in the #186 set, which is the only argument for it.
+        Against it: iproute2 can trigger a module autoload for a link
+        type, and this is the unit that has taken the car's only CAN
+        link down twice. A second mechanism enforcing what the first
+        already enforces buys nothing and adds a failure surface.
+
+        RestrictAddressFamilies= breaks `ip` outright unless it
+        includes AF_NETLINK, which is how it reaches the kernel.
+        frank-fault-screen.service sets AF_UNIX alone, and copying
+        that line here would look tidy and kill the bus.
+
+        SystemCallFilter= is the same class with a wider radius."""
+        u = _strip_comments(self.unit())
+        for directive in ("ProtectKernelModules=", "RestrictAddressFamilies=",
                           "SystemCallFilter="):
             assert directive not in u, (
-                f"{directive} landed with the capability set. #186 did "
-                "exactly that and nobody could tell which half broke the "
-                "CAN bus. Land it on its own, after the capabilities are "
-                "confirmed working on hardware."
+                f"{directive} landed on frank-can. Two of the three break "
+                "`ip` or risk it, and the third is already enforced by the "
+                "capability set. Each needs its own change and its own "
+                "restart on the Pi."
             )
 
     def test_the_script_is_still_executable_in_git(self):
@@ -371,13 +404,16 @@ class TestCanScriptIsReachableByBoundedRoot:
         """The ordering that made this safe, recorded so it is not
         repeated backwards. The script move landed and ran on the
         owner's Pi - status 0/SUCCESS from the new path, can0 back up
-        at 500000 - and only then did the capability set arrive."""
+        at 500000 - and only then did the capability set arrive.
+
+        Three changes, in this order, each confirmed on the Pi before
+        the next: the script moved to where bounded root can reach it,
+        then the capability set, then the filesystem set. #186 did all
+        three at once and its failure could not be localised."""
         u = _strip_comments(self._unit())
         assert 'ExecStart=/usr/local/lib/frank/can_up.sh' in u
         assert 'CapabilityBoundingSet=CAP_NET_ADMIN' in u
-        # The filesystem half is still waiting its own turn.
-        for directive in ("ProtectSystem=", "ProtectHome=", "PrivateTmp="):
-            assert directive not in u
+        assert '__PROJECT_DIR__/scripts/can_up.sh' not in u
 
 
 class TestBluetoothIsNotPairableUntilAsked:
