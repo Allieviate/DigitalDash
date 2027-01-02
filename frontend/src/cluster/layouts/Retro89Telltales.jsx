@@ -104,17 +104,19 @@ const SQ_W = SQ;
 const TELLTALE_RATIO = 0.62;            // height as a fraction of width
 const SQ_H = Math.round(SQ * TELLTALE_RATIO);
 const SQ_R = 4;
-/* The symbol fills the lens rather than floating in it - "the
-   telltale light needs to fit that box". 0.62 of the box leaves a
-   margin the lens reads through at arm's length. */
-/* The symbol FILLS the lens. At 0.62 it sat small inside a box
-   nearly twice as wide as it was tall and read as an icon floating
-   in a window rather than a lens with a shape cut out of it. 0.82
-   of the height is as large as it goes before the rounded corners
-   start clipping it. */
+/* The symbol FILLS the lens - "the telltale light needs to fit that
+   box". At 0.62 it sat small inside a box nearly twice as wide as it
+   was tall and read as an icon floating in a window rather than a
+   lens with a shape cut out of it.
+
+   0.88 of the height, which is where it stopped after the owner asked
+   for more. Two superseded comments sat stacked above this line,
+   asserting 0.62 and 0.82 over code that said 0.88 - both written
+   when they were true and neither updated with the number. Left long
+   enough, a reader believes the prose over the code, which is how the
+   eighth-of-an-inch tick weight survived a whole evening. One
+   comment, matching what is there. */
 const GLYPH = Math.round(SQ_H * 0.88);
-/* The turn arrows against their pointed apertures. */
-const TURN_GLYPH_RATIO = 0.86;
 /* Smaller than it was: CRUISE CONTROL over two lines was touching
    the lens edges even after being squeezed to fit. */
 const TEXT_SIZE = Math.round(SQ_H * 0.24);
@@ -297,7 +299,7 @@ const arrowLens = (x, y, w, h, dir) => {
     + ' Z';
 };
 
-const Slot = ({ x, y, slot, lit }) => {
+const Slot = ({ x, y, slot, lit, monitored }) => {
   const entry = slot.lamp ? entryFor(slot.lamp) : null;
   const empty = !entry;
   const lens = entry ? SEVERITY[entry.severity] : null;
@@ -306,6 +308,28 @@ const Slot = ({ x, y, slot, lit }) => {
   const lensFill = empty ? 'none' : lens;
   const lensOpacity = empty ? 0 : (lit ? 1 : LENS_UNLIT);
   const lensStroke = empty ? EMPTY_FRAME : FRAME;
+  /* THE WINDOW IS NOT DIMMED WHEN THE SIGNAL IS UNWATCHED - only what
+   * is printed inside it.
+   *
+   *   "So the door bulb, seatbelt bulb, and cruise control bulb are
+   *    pretty dark in comparison to the other ones."
+   *
+   * Those three are exactly the unmonitored ones, and the dimming was
+   * being applied to the whole slot from the row above: lens, frame,
+   * lettering and all. With the lens already at LENS_UNLIT the fill
+   * came out at 0.07 x 0.35 = 0.025, and the FRAME - the thing that
+   * makes a window read as a window - went to 35% with it. Three
+   * lamps looked like holes where lamps should be.
+   *
+   * The comment over the row said "the GLYPH is dimmed", which is the
+   * right rule and was not what the code did.
+   *
+   * Keeping the window at full strength is also the more honest
+   * claim. The lens is moulded into the real part whether or not we
+   * have a wire behind it; what is unknown is the SIGNAL, so the
+   * symbol is what should read as unwatched. Dimming the window says
+   * the window is not there, which is false. */
+  const inkOpacity = monitored === false ? UNMONITORED_OPACITY : 1;
   return (
     <g data-testid={`neo-telltale-${slot.lamp || `empty-${slot.was}`}`}>
       {arrow !== 0 ? (
@@ -333,7 +357,7 @@ const Slot = ({ x, y, slot, lit }) => {
       {entry && entry.text && (
         <text
           x={x} y={y} textAnchor="middle"
-          fill={LENS_SYMBOL} fontSize={TEXT_SIZE}
+          fill={LENS_SYMBOL} opacity={inkOpacity} fontSize={TEXT_SIZE}
           fontWeight="700" letterSpacing="0.5"
           data-testid={`neo-telltale-text-${slot.lamp}`}
         >
@@ -354,34 +378,59 @@ const Slot = ({ x, y, slot, lit }) => {
           ))}
         </text>
       )}
-      {entry && !entry.text && (
-        /* The arrow sits smaller inside its pointed lens, because
-           a glyph at full size merges with an aperture of its own
-           shape and the lamp stops reading as a symbol in a window.
-           The rectangular lenses have no such problem, so only
-           these two are reduced.
-         
-           RAISED from 0.72: "those arrows for the turn signals need
-           to be bigger ... see how close you can get without
-           touching the border." 0.72 left a gap wide enough to read
-           as a mistake rather than a margin. The brief is the
-           narrowest gap that still reads as one, which is not the
-           same as the largest arrow that fits. */
-        <IsoSymbol
-          x={x - (arrow * SQ_W * 0.06)} y={y} icon={entry.icon}
-          size={arrow !== 0 ? Math.round(GLYPH * TURN_GLYPH_RATIO) : GLYPH}
-          color={LENS_SYMBOL}
-          testId={`neo-telltale-glyph-${slot.lamp}`}
-        />
+      {/* NO GLYPH IN THE TURN LENSES. The aperture is already the
+          arrow - see arrowLens above, and the owner's description of
+          the part: "it's like a box mixed with a triangle, to
+          indicate an arrow."
+
+          An arrow drawn inside an arrow-shaped window is a second
+          arrow inside the first, and TURN_GLYPH_RATIO existed only to
+          manage that duplication. Every value of it was a compromise
+          between two faults: at full size the glyph merged with the
+          aperture and the lamp stopped reading as a symbol in a
+          window, and shrunk far enough to separate it read as too
+          small. Raising it 0.72 -> 0.86 moved along that trade rather
+          than off it, which is why the arrows still looked wrong
+          after the change - they were, and are, smaller than every
+          other telltale on the row, because the multiplier is under
+          one and always was.
+
+          Removing the glyph ends the trade instead of splitting it,
+          and it is the only way to satisfy the actual brief - "see
+          how close you can get without touching the border" - since
+          the arrow now IS the lens and reaches the border exactly.
+          A lit indicator is then a solid arrow of light, which is
+          what the real part does and the reason it is shaped that
+          way. */}
+      {entry && !entry.text && arrow === 0 && (
+        /* Wrapped rather than given an opacity prop: IsoSymbol takes
+           x, y, icon, color, size, testId and transitionMs, and
+           nothing else. An opacity prop passed to it would be dropped
+           without complaint - which is the same dead-prop fault as
+           the `monitored` this Slot was handed and never destructured,
+           and it was nearly repeated here one edit later. */
+        <g opacity={inkOpacity}>
+          <IsoSymbol
+            x={x} y={y} icon={entry.icon}
+            size={GLYPH}
+            color={LENS_SYMBOL}
+            testId={`neo-telltale-glyph-${slot.lamp}`}
+          />
+        </g>
       )}
     </g>
   );
 };
 
-/* Placed on the row, not inside it: the glyph is dimmed when nothing
- * is watching the signal, which is the established meaning of
- * UNMONITORED_OPACITY everywhere else in this project. An empty slot
- * is not dimmed - it has no glyph at all. */
+/* The unmonitored dimming lives in Slot, on the symbol, NOT here on
+ * the group.
+ *
+ * It was here, and it took the lens and its frame down with the
+ * symbol - see the note beside inkOpacity. This comment used to say
+ * "the glyph is dimmed", which was the correct rule and a plain
+ * description of something the code was not doing. A rule stated in
+ * prose beside code that contradicts it is the most expensive kind of
+ * comment, because it stops the next reader looking. */
 export const Retro89Telltales = ({ cx = 960 }) => {
   const data = useVehicleData();
   const selfTest = useSelfTest();
@@ -395,8 +444,7 @@ export const Retro89Telltales = ({ cx = 960 }) => {
         const monitored = Boolean(src) && available[i];
         const lit = selfTest || (monitored && Boolean(data && data[src]));
         return (
-          <g key={`r1-${slot.lamp || slot.was}`}
-            opacity={!slot.lamp || monitored ? 1 : UNMONITORED_OPACITY}>
+          <g key={`r1-${slot.lamp || slot.was}`}>
             <Slot x={rowX(RETRO89_ROW_1.length, i, cx, ROW_START)} y={ROW1_Y}
               slot={slot} lit={lit} monitored={monitored} />
           </g>
@@ -408,8 +456,7 @@ export const Retro89Telltales = ({ cx = 960 }) => {
         const monitored = Boolean(src) && available[j];
         const lit = selfTest || (monitored && Boolean(data && data[src]));
         return (
-          <g key={`r2-${slot.lamp || slot.was}`}
-            opacity={!slot.lamp || monitored ? 1 : UNMONITORED_OPACITY}>
+          <g key={`r2-${slot.lamp || slot.was}`}>
             <Slot x={rowX(RETRO89_ROW_2.length, i, cx, ROW2_START)} y={ROW2_Y}
               slot={slot} lit={lit} monitored={monitored} />
           </g>

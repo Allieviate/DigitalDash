@@ -8,6 +8,7 @@ import {
   LAMP_PENDING_CATALOGUE,
 } from '../chrome';
 import { TELLTALE_BAND_H, DIAL_SCALE } from '../layouts/Neoclassical';
+import { stripComments } from '../../lib/stripComments';
 
 const PPI = 153.08;
 
@@ -333,20 +334,43 @@ describe("the '89's telltale row", () => {
     expect(SRC).not.toMatch(/outward \* SQ_W\b/);
   });
 
-  it('keeps the arrow clear of its own pointed window', () => {
-    /* A glyph at full size merges with an aperture of its own
-       shape and the lamp stops reading as a symbol in a window.
-     
-       RAISED from 0.72: "those arrows for the turn signals need to
-       be bigger ... see how close you can get without touching the
-       border." The brief is the narrowest gap that still reads as
-       one, which is not the same as the largest arrow that fits. */
-    expect(SRC).toMatch(/const TURN_GLYPH_RATIO = 0\.86;/);
-    expect(SRC).toMatch(/Math\.round\(GLYPH \* TURN_GLYPH_RATIO\)/);
-    expect(SRC).not.toMatch(/GLYPH \* 0\.72/);
-    /* Bigger than it was, and still short of the aperture. */
-    expect(0.86).toBeGreaterThan(0.72);
-    expect(0.86).toBeLessThan(1);
+  it('has no turn glyph ratio to tune, because there is no turn glyph', () => {
+    /* WHAT THIS REPLACED, kept because the shape of the mistake is
+       worth more than the assertion was.
+
+       It read:
+
+           expect(SRC).toMatch(/const TURN_GLYPH_RATIO = 0\.86;/);
+           expect(0.86).toBeGreaterThan(0.72);
+           expect(0.86).toBeLessThan(1);
+
+       The first line pinned a number's spelling in a file, which is
+       not the same as the number reaching the screen. The other two
+       compare literals to literals: they cannot fail, cannot detect
+       any edit, and passed for the whole time the arrows were wrong.
+
+       And the arrows WERE wrong, in a way the suite could not have
+       seen: the ratio is a DISCOUNT, so at 0.86 they were still
+       smaller than every other telltale on the row. The owner raised
+       it from 0.72, looked at the panel and reported no change in
+       size - correctly, because the change moved along a trade-off
+       rather than off it.
+
+       The glyph is gone. The aperture is already the arrow, which
+       arrowLens and the owner's own description of the part both
+       say. What replaces this lives in
+       retro89TelltaleDimming.test.js and RENDERS the row.
+
+       Comments stripped for both assertions, and the first one
+       failed without it on the first run: the note in the source
+       explaining why the ratio was removed NAMES the ratio, so a
+       plain `not.toMatch` matched the explanation and called it the
+       code. The comment trap runs in this direction too - an
+       absence assertion can be broken by prose exactly as a presence
+       assertion can be satisfied by it. */
+    const code = stripComments(SRC);
+    expect(code).not.toMatch(/TURN_GLYPH_RATIO/);
+    expect(code).not.toMatch(/GLYPH \* 0\.\d+/);
   });
 
   it('fills the lens with the symbol', () => {
