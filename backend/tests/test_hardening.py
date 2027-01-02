@@ -1022,6 +1022,41 @@ class TestFaultScreen:
         assert ">&2" in code
         assert "frank-fault-screen:" in code
 
+    def test_it_gives_the_display_back_when_it_stops(self):
+        """Found on the hardware, immediately after the fault screen
+        finally worked.
+
+        `openvt -s` switches the panel to the new console and does NOT
+        switch back when its command ends. So after stopping the fault
+        screen and restarting the kiosk, frank-kiosk was
+        active(running) with chromium as its main process and the
+        panel still showed nothing - the display was parked on the
+        console this unit had taken. `chvt 1` brought the dash
+        straight back.
+
+        Taking the screen while the dash is dead is the point. Keeping
+        it after the dash recovers is a second failure wearing the
+        first one's coat.
+
+        The console number is read from a file ExecStart writes, not
+        hardcoded: which console the compositor holds is not ours to
+        assume. tty1 is only the fallback.
+
+        Comments stripped - the notes explaining all of this name both
+        chvt and fgconsole."""
+        service = _unit_sections(self._unit())["Service"]
+        stop = [k for k in service if k.startswith("ExecStopPost=")]
+        assert stop, "nothing switches the console back"
+        assert any("chvt" in k for k in stop)
+        assert any(k.startswith("ExecStopPost=-") for k in stop), (
+            "the switch-back must not be able to put the failure handler "
+            "itself into `failed`"
+        )
+        code = _strip_comments(self._script())
+        assert "fgconsole" in code
+        assert "/run/frank-fault-screen.prev-vt" in code
+        assert any("/run/frank-fault-screen.prev-vt" in k for k in stop)
+
     def test_it_is_not_sandboxed_out_of_the_thing_it_needs(self):
         """Not ProtectSystem=strict: it needs /dev, which strict makes
         read-only on some systemd versions. Deliberate, and asserted
