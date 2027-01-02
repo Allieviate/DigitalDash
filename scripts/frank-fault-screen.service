@@ -7,18 +7,45 @@ DefaultDependencies=no
 Conflicts=shutdown.target
 
 [Service]
-Type=oneshot
+# Type=simple, NOT oneshot, and the difference is the whole feature.
+#
+# The script blocks while the message is on the panel, so this unit
+# being `active` means exactly "the fault screen is showing" - an
+# honest thing for its status to say. A oneshot that printed and
+# exited would have its console deallocated and switched away from the
+# instant it returned, which is the same cgroup-kill that silently
+# defeated the fbi branch this file used to carry.
+Type=simple
 ExecStart=/usr/local/lib/frank/frank-fault-screen.sh
 
-# The dash user, in tty, so it can write to /dev/tty1. Not root: this
-# prints a message, and a thing that only prints a message has no
-# business running as root - least of all the thing that runs when
-# something has already gone wrong.
-User=__USER__
-SupplementaryGroups=tty
-
+# ROOT, WITH ONE CAPABILITY. This reverses the note that stood here,
+# which said a thing that only prints a message has no business
+# running as root. That was a good instinct and it produced a unit
+# that could not work.
+#
+# It ran as the dash user in the tty group and wrote to /dev/tty1, and
+# on the owner's Pi it drew NOTHING while reporting success - because
+# frank-kiosk only Wants= frank-display, so when the kiosk dies the
+# Wayland compositor is still running and still holding the display.
+# No amount of permission on /dev/tty1 helps when something else owns
+# the screen. The fix is to take a free console and switch to it,
+# which needs CAP_SYS_TTY_CONFIG.
+#
+# Root rather than user+ambient: the VTs are root:tty 0620, so the tty
+# group grants WRITE only, and opening a console needs read as well.
+# An unprivileged process would need CAP_DAC_OVERRIDE on top, which is
+# far broader than the one capability actually required. Root bounded
+# to CAP_SYS_TTY_CONFIG is the narrower of the two.
+#
+# Bounding root's capabilities is not free - that is what broke
+# frank-can twice, where CAP_NET_ADMIN stripped CAP_DAC_OVERRIDE and
+# root could no longer traverse a 0700 home. Checked rather than
+# assumed: this script sits in /usr/local/lib/frank, 0755 root-owned
+# the whole way down, and every device it opens is root-owned with
+# owner rw. Nothing on its path needs DAC_OVERRIDE.
+User=root
 NoNewPrivileges=yes
-CapabilityBoundingSet=
+CapabilityBoundingSet=CAP_SYS_TTY_CONFIG
 PrivateTmp=yes
 ProtectHome=yes
 RestrictAddressFamilies=AF_UNIX
