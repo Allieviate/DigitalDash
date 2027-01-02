@@ -944,21 +944,91 @@ class TestFaultScreen:
         assert "fbi" not in code
         assert "fault.png" not in code
 
-    def test_it_runs_unprivileged_and_can_still_reach_the_tty(self):
-        """Writing to /dev/tty1 needs the tty group and nothing else -
-        the device is crw--w---- so the group's write bit is enough,
-        and the script only ever opens it for writing.
+    def test_it_takes_a_console_instead_of_writing_under_a_compositor(self):
+        """The fault this replaced, which only hardware could find.
 
-        Not ProtectSystem=strict: it needs /dev, which strict makes
-        read-only on some systemd versions. That exclusion is
-        deliberate and is asserted so it does not get 'tidied' in by
-        someone hardening units in bulk."""
+        The unit ran as the dash user in the tty group and wrote to
+        /dev/tty1. Every layer reported success - the kiosk gave up
+        after five tries, OnFailure fired, the script ran, the write
+        succeeded, systemd logged status=0/SUCCESS - and the panel
+        stayed black for an hour.
+
+        frank-kiosk only Wants= frank-display, so when the kiosk dies
+        the Wayland compositor is still running and still holding the
+        display. No permission on /dev/tty1 helps when something else
+        owns the screen. Taking a FREE console and switching to it
+        needs CAP_SYS_TTY_CONFIG, confirmed on the owner's panel with
+        openvt before any of this was written.
+
+        Root rather than user+ambient because the VTs are root:tty
+        0620 - the tty group grants write only, and opening a console
+        needs read too, so an unprivileged process would additionally
+        need CAP_DAC_OVERRIDE. One narrow capability beats two, one of
+        which is broad."""
         service = _unit_sections(self._unit())["Service"]
-        assert "User=__USER__" in service
-        assert "SupplementaryGroups=tty" in service
-        assert "CapabilityBoundingSet=" in service
+        assert "User=root" in service
+        assert "CapabilityBoundingSet=CAP_SYS_TTY_CONFIG" in service
         assert "NoNewPrivileges=yes" in service
-        assert not any(k == "User=root" for k in service)
+        # The old mechanism is gone, not merely supplemented: if both
+        # were present it would look like it still wrote to tty1.
+        assert not any(k.startswith("SupplementaryGroups=") for k in service)
+        code = _strip_comments(self._script())
+        # The BINARY and the INVOCATION, not the word.
+        #
+        # The first version of this asserted `"openvt" in code`, and a
+        # break-test that deleted the real path left it green: the
+        # variable name OPENVT and the string "openvt not found" both
+        # still matched. An assertion satisfied by an error message
+        # about a thing, rather than by the thing.
+        assert "/usr/bin/openvt" in code
+        assert '"$OPENVT" -s -w --' in code
+
+    def test_the_message_persists_instead_of_flashing_past(self):
+        """Type=simple, not oneshot.
+
+        The script blocks while the message is on the panel, so
+        `active` means "the fault screen is showing". A oneshot that
+        printed and exited would have its console deallocated and
+        switched away from the instant it returned - the same
+        cgroup-kill that silently defeated the fbi branch."""
+        service = _unit_sections(self._unit())["Service"]
+        assert "Type=simple" in service
+        assert "Type=oneshot" not in service
+        code = _strip_comments(self._script())
+        assert "sleep infinity" in code
+
+    def test_it_says_why_when_it_cannot_draw(self):
+        """The previous version ended:
+
+            } > "$TTY" 2>/dev/null || true
+            exit 0
+
+        which discarded every possible failure and exited 0
+        regardless. That is how a blank panel reported
+        status=0/SUCCESS for an hour while three separate theories
+        were tested against it. For the one unit whose entire job is
+        to say that something broke, reporting success
+        unconditionally is exactly backwards.
+
+        It still exits 0 - a failure handler that itself enters
+        `failed` helps nobody - but the reason goes to stderr, which
+        systemd puts in the journal where `systemctl status` shows it.
+
+        Comments stripped: the note explaining this QUOTES the old
+        line, so an unstripped `not in` would match the explanation
+        and fail."""
+        code = _strip_comments(self._script())
+        assert "2>/dev/null || true" not in code
+        assert ">&2" in code
+        assert "frank-fault-screen:" in code
+
+    def test_it_is_not_sandboxed_out_of_the_thing_it_needs(self):
+        """Not ProtectSystem=strict: it needs /dev, which strict makes
+        read-only on some systemd versions. Deliberate, and asserted
+        so it is not 'tidied' in by someone hardening units in bulk -
+        which would turn the fault screen off silently, the one
+        failure mode this unit must never have."""
+        service = _unit_sections(self._unit())["Service"]
         assert "ProtectSystem=strict" not in service
 
     def test_the_message_separates_the_dash_from_the_car(self):

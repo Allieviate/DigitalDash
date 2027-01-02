@@ -1,86 +1,72 @@
-#!/usr/bin/env bash
-# The dash gave up. Say so on the panel.
+#!/bin/bash
 #
-# WHY THIS EXISTS
+# THE DASH DID NOT START.
 #
-# frank-kiosk already retries: Restart=on-failure, RestartSec=5,
-# StartLimitBurst=5 over 60 seconds. A hiccup fixes itself. What was
-# missing is the fifth failure - systemd marks the unit failed and
-# stops trying, and with console=tty3 hiding the boot log there is
-# nothing on the panel at all. A black screen that looks identical to
-# a dead backlight or an unplugged HDMI.
+# Shown when frank-kiosk exhausts its restart limit. A black screen is
+# the furniture version of a gauge reading a default: it asserts
+# nothing and could mean anything - a dead backlight, an unplugged
+# HDMI, a flat battery, or software. Saying which half is broken is
+# the whole point of drawing anything at all.
 #
-# The owner's reference: the PlayStation 2's "can't read disc"
-# screen. It kept the same frame the console always drew and changed
-# what it said, so a scratched disc did not look like a broken
-# machine.
+# ---------------------------------------------------------------------
+# WHY THIS TAKES A CONSOLE OF ITS OWN, which is the third design this
+# file has had and the first that was ever seen on the panel.
 #
-# THE RULE THIS FOLLOWS, which is the project's oldest: a gauge
-# reading a default is worse than one reading nothing. A black screen
-# is the furniture version of that - it asserts nothing and could mean
-# anything. Saying "the dash did not start" is strictly more
-# information, and it is true.
+# The first drew the logo with fbi and fell back to text. It could not
+# have worked - a backgrounded renderer under Type=oneshot is killed
+# when the main process exits, fbi needs the video group this unit
+# does not grant, and nothing installs fbi or the png it looked for.
 #
-# WHAT IT DOES NOT DO: retry. systemd owns that, and it has already
-# finished trying by the time this runs. A script that retried here
-# would be a second restart policy disagreeing with the first.
+# The second wrote straight to /dev/tty1, and on the owner's Pi it
+# produced NOTHING while reporting success. The whole chain was
+# correct: the kiosk gave up after five tries, OnFailure fired, this
+# script ran, the write to /dev/tty1 succeeded, systemd logged
+# status=0/SUCCESS. The panel stayed black.
+#
+# The reason is that frank-kiosk only WANTS frank-display - it does
+# not own it. launch_kiosk.sh runs Chromium with
+# --ozone-platform=wayland, so when the kiosk dies the compositor is
+# still running and still holding the display. Text written to a
+# virtual console cannot appear while a live compositor holds the DRM
+# master. Everything was writing to the right place; something else
+# was on top of it.
+#
+# Diagnosed on the hardware, and every guess before it was wrong:
+# console blanking is off (consoleblank=0), there is no getty on tty1
+# (inactive), and the console is tty1 and not tty3. The thing that
+# worked was `chvt 2`, which showed a login prompt - because switching
+# virtual consoles pushes the compositor's console to the background.
+#
+# So: allocate a FREE console, switch to it, and draw there. Confirmed
+# on the panel before this was written - the text appeared instantly.
+# ---------------------------------------------------------------------
 
 set -uo pipefail
 
-TTY=/dev/tty1
+# Absolute paths. A unit's PATH does not include /bin or /sbin on this
+# Pi - it is merged-usr tainted and systemd's own Environment= shows
+# /usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin - so a bare name
+# that resolves on a developer's machine can fail here.
+find_bin() {
+    for candidate in "$@"; do
+        [ -x "$candidate" ] && { printf '%s' "$candidate"; return 0; }
+    done
+    return 1
+}
 
-# TEXT ONLY, for now. The owner asked for the logo with a fault state
-# on it, which is the better screen and is not this one.
+OPENVT="$(find_bin /usr/bin/openvt /bin/openvt)" || OPENVT=""
+FALLBACK_TTY=/dev/tty1
+
+# The message, built once into a plain string.
 #
-# A first version of this file drew the logo with fbi and fell back to
-# text. It was removed before it ever ran, because it could not have
-# worked, and would have failed by printing NOTHING - the worst
-# available outcome for the one screen whose whole job is to not be
-# blank. Four separate reasons, each sufficient:
-#
-#   1. The unit is Type=oneshot and backgrounded fbi with `&`. When
-#      the main process of a oneshot exits, systemd's default
-#      KillMode=control-group kills what is left in the cgroup. fbi
-#      was that. The image would have died with the script.
-#   2. fbi opens /dev/fb0, which is group `video`. The unit grants
-#      `tty` and nothing else, by design. It could not have opened
-#      the framebuffer.
-#   3. It ran `fbi ... &` then `exit 0` unconditionally, so a failure
-#      in fbi - either of the above - skipped the text fallback and
-#      reported success. Silent, and green.
-#   4. Nothing in the repo installs fbi or the png it looked for. The
-#      branch was dead on arrival and would only have come alive by
-#      surprise, on whichever future day someone installed fbi for an
-#      unrelated reason.
-#
-# The logo version needs a unit that stays running to hold the image,
-# the `video` group, an installed renderer, and the artwork itself.
-# That is a separate change with a hardware check, not a branch here.
-# Text on a VT needs nothing that is not already in the kernel, which
-# is the right dependency list for the thing that runs after the web
-# stack has already failed.
-#
-# NOT centred, deliberately, and this is the second thing in this file
-# that was wrong in a way its own comment concealed.
-#
-# The padding below was written to centre the text on an 80-column
-# terminal. This panel is 1920x720. At the kernel's 8x16 font that
-# console is 240 columns by 45 rows, so "centred" padding of twenty
-# spaces put the message hard against the left edge - and the comment
-# asserting 80 columns is what made it look considered.
-#
-# It is not re-centred here, because the column count depends on the
-# console font and THAT HAS NOT BEEN CHECKED ON THE PANEL. console-setup
-# may load 8x16, or Terminus at 16x32, which halves it. Padding tuned
-# to a number nobody measured is how the first version got here, and
-# picking 109 instead of 20 would repeat the mistake with a
-# better-sounding figure.
-#
-# So: a deliberate left margin, which reads the same at any width. The
-# logo version centres properly for free - an image scaled to fit is
-# centred by the renderer, with no font arithmetic at all - and that is
-# the right place to spend the effort.
-{
+# NOT an exported function. A `draw` function exported with `export
+# -f` does reach a child bash, and it was written that way first -
+# but if it ever failed to cross, the child would print nothing and
+# then `sleep infinity` would hold a BLANK console open for ever.
+# That is this file's own bug a fourth time: a blank panel that looks
+# like a working fault screen. A string passed as an argument either
+# arrives or the command fails loudly.
+MESSAGE="$(
     printf '\033[2J\033[H'          # clear, home
     printf '\033[?25l'              # hide the cursor
     printf '\n\n'
@@ -93,6 +79,45 @@ TTY=/dev/tty1
     printf '    Turn the key off and on to try again.\n'
     printf '    systemctl status frank-kiosk   for why\n'
     printf '\033[0m'
-} > "$TTY" 2>/dev/null || true
+)"
 
+# stderr goes to the journal, so anything said here lands in
+# `systemctl status frank-fault-screen`.
+#
+# THIS MATTERS MORE THAN IT LOOKS. The previous version ended with
+#
+#     } > "$TTY" 2>/dev/null || true
+#     exit 0
+#
+# which discarded every possible failure and exited 0 regardless. That
+# is how a blank panel reported status=0/SUCCESS for an hour. For the
+# one unit whose entire job is to say that something broke, reporting
+# success unconditionally is exactly backwards. It still exits 0 - a
+# failure handler that itself enters `failed` helps nobody - but the
+# reason now goes where someone will find it.
+if [ -z "$OPENVT" ]; then
+    echo "frank-fault-screen: openvt not found; falling back to $FALLBACK_TTY," \
+         "which will NOT be visible if a compositor still holds the display" >&2
+    if printf '%s' "$MESSAGE" > "$FALLBACK_TTY" 2>/dev/null; then
+        echo "frank-fault-screen: wrote to $FALLBACK_TTY" >&2
+    else
+        echo "frank-fault-screen: could not write to $FALLBACK_TTY either;" \
+             "nothing was shown" >&2
+    fi
+    exit 0
+fi
+
+# -s switches to the new console, -w waits for the command to finish.
+#
+# The command has to BLOCK, and the unit has to be Type=simple, so the
+# message stays on screen. A oneshot that prints and exits would have
+# its console deallocated and switched away from immediately - the
+# same cgroup-kill that silently defeated the fbi branch. This unit
+# being `active` means precisely "the fault screen is on the panel",
+# which is an honest thing for its status to say.
+if ! "$OPENVT" -s -w -- /bin/bash -c 'printf "%s" "$1"; exec sleep infinity' \
+        frank-fault-screen "$MESSAGE"; then
+    echo "frank-fault-screen: openvt failed; the panel was not changed" >&2
+    exit 0
+fi
 exit 0
