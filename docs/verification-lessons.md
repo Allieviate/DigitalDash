@@ -22,6 +22,9 @@ the checks ever loaded it.**
 | #193 | 24 tests green on the odometer module | production had never once called it |
 | #215 | compiled, every test green | **a fault light blanked the whole dash** |
 | #232 | a component with its own passing tests | **nothing imported it** — and #222 had optimised it the night before |
+| #283 | both small needles green and one of them visibly right | **both pointed the wrong way** — the fuel sender is unwired, so that needle sat at the one value where right and wrong agree |
+| #296 | `bt_media.py` fully tested, its route exposed | **the frontend never called that route** — the dash polls `/api/media`, which never read BlueZ |
+| #297 | a script and unit tracked, pushed, reviewed | **nothing installed them and nothing triggered them** |
 
 Each time the suite was honest about what it covered and silent about
 what it didn't. **A green suite over a dead system is worse than a red
@@ -142,6 +145,29 @@ a declared dependency has optional extras, **the extra is part of the
 declaration** — `uvicorn` and `uvicorn[standard]` are different
 packages wearing one name.
 
+**An absent signal is the same cover with no fallback in it.** Both
+of the '89's small needles had a hand-written sign, and each had
+exactly the sign the other needed — each swung a whole span past the
+wrong end of its own arc (#283). Only the coolant could be seen to be
+wrong. The fuel sender is not wired, so that needle sat at zero,
+**which is the one reading where the broken expression and the correct
+one agree.** The gauge was just as wrong and had no way to show it.
+
+The signal being absent did not make the code correct; it made the
+fault invisible, and it would have surfaced the day a sender went in,
+as a gauge that had "always worked". **Where an instrument has no
+source yet, the suite is the only thing that can see it at all** — so
+drive it from both ends in a test rather than waiting for the signal,
+and be suspicious of any expression whose two versions agree at the
+value your input is stuck at.
+
+The fix is worth copying: the sign was **removed** rather than
+corrected. `between(fEmpty, fFull, f)` names the two ends, which the
+gauge already named deliberately, and a test asserts the *shape* —
+that no needle angle on this gauge may be built by adding or
+subtracting SPAN from an end again. A correctness property outlives
+the instance.
+
 The related trap, from the same PR range: **two nulls that mean
 different things.** A backend that has died and a backend not yet
 polled were both `null`, both mapped to UNKNOWN, and UNKNOWN counted
@@ -203,6 +229,26 @@ site was, until tests were written for it specifically.
 **A correct pure function wired to nothing is what #137 and #163 both
 were.** Unit tests pass because the unit works; they say nothing about
 whether it runs.
+
+Found again in #284, on a flag rather than a whole unit. The odometer's
+tenths wheel is geared to the cable rather than carried, so `drumState`
+takes a `continuous` flag — and every test of it **called `drumState`
+itself and passed the flag in**. Removing the flag from the *call
+site* left all of them green. **Testing the function proves the gear
+exists; only the call site proves it is fitted.** An argument is as
+capable of going unpassed as a function is of going uncalled, and a
+test that supplies the argument cannot see either.
+
+Two more from the same night, one layer further out again. The route
+`/api/media/bluetooth` was built, exposed and fully tested, and **had
+no caller anywhere in the frontend** — the dash polls `/api/media`,
+which never read BlueZ at all, so every parser in `bt_media.py` was
+green while nothing on the path from a phone to the screen called one
+(#296). And a systemd unit can be the uncalled unit: the fault
+screen's script and unit were tracked and pushed for several hours
+with **nothing installing them and nothing triggering them** (#297).
+Ask the question at whatever boundary the thing is reached across —
+a call site, an HTTP route, an `OnFailure=` line.
 
 ### Where to put the assertion
 
@@ -313,6 +359,40 @@ The same applies to sudoers drop-ins, polkit rules, udev rules and
 systemd overrides. **If the artifact is interpreted by something other
 than your test, your test is checking spelling.**
 
+And when you do parse it, parse it the way the interpreter does. #297
+added `OnFailure=` to `frank-kiosk`'s `[Unit]` section and wrote a
+test to prove it landed in the right section — by reading the file
+into a **dict of sections**. systemd does not. A duplicate `[Service]`
+header collapses into the first key in a dict, so the test **passed
+against a file carrying exactly the corruption it was written to
+catch**: a first attempt had anchored on the first literal
+`[Service]` in that file, which sits inside the comment recording the
+last time a directive went in the wrong section, cutting the comment
+in half and leaving a bare `[Service]` line systemd would have read as
+a header. The test compares **ordered** headers now and checks where
+the `StartLimit*` directives landed. Where a format permits a
+duplicate and your parser silently merges it, your parser is not the
+format.
+
+Two smaller instances of reading an artifact the wrong way round:
+
+- **Read permissions as octal, never off the symbolic column.** A
+  setup-time check in #289 read character 10 of `stat -c %A` and
+  compared it to `x` — wrong for any directory with the sticky or
+  setgid bit, since `/tmp` is `drwxrwxrwt` and a setgid directory is
+  `drwxr-sr-x`. Both would have reported *blocked* while being
+  perfectly traversable, warning on every install. Its own test caught
+  it, and the check is gone — the fix made it unnecessary — but the
+  reading rule stands.
+- **A key the platform no longer reads is not configuration.**
+  `framebuffer_width`, `framebuffer_height`, `hdmi_group` and
+  `hdmi_mode` are ignored by the Pi 5's KMS driver, and they carried
+  1920×1200 on a 1920×720 panel (#293). Having no effect is why the
+  wrong resolution never presented as a symptom. `systemd-analyze
+  verify` is the equivalent check for a unit, and it is clean on
+  #298's — the failure mode it catches, an unknown key silently
+  disabling `StartLimit*`, has already happened once on the kiosk.
+
 ### And: an untestable fix is a hypothesis
 
 #187 removed the filesystem directives on the theory that
@@ -327,6 +407,46 @@ as a repair.
 
 #188 reverted the lot. The error then *changed*, which is what told us
 the script was executing again.
+
+**It closed on the third attempt, and what closed it was splitting the
+change.** #186 fixed the dependency and the thing depending on it in
+one commit, so its failure could not be localised — two changes, one
+symptom. #289 moved the script to `/usr/local/lib/frank`, 0755 and
+root-owned the whole way, **with no hardening directives at all**, and
+that alone was proved on the owner's Pi: `status=0/SUCCESS`, `can0` up
+at 500000. The traversal problem was therefore gone *before* the
+capability set arrived in #290, rather than being fixed at the same
+time as it. **Land the prerequisite alone and verify it alone.** The
+guard test asserting the unit carried no hardening stayed in place
+until that had happened, and a finding being real does not make the
+first fix for it correct.
+
+### Exonerated is not verified
+
+The filesystem half landed last, in #298, and its own commit message
+is careful about what the evidence is worth. #187 removed those
+directives and the unit failed identically, **which proves they did
+not cause the status-126 failure and proves nothing about whether they
+work.** The traversal problem masked everything downstream, so the
+unit has never once been observed running with them.
+
+**Ruling a suspect out is not the same as testing it.** Two different
+claims — *this did not break it* and *this works* — and only the first
+is supported by a failure that happened anyway. The distinction
+matters most exactly where it arose: an untested directive on the unit
+that has already taken the car's only CAN link down twice. It is
+listed as owed, with the commands, rather than counted as done.
+
+A related discipline from the same PR: three directives are
+deliberately **out**, each with a test pinning it out and the reason
+why. `ProtectKernelModules` is redundant against a dropped
+`CAP_SYS_MODULE`, and a second mechanism enforcing what the first
+already enforces buys nothing and adds a failure surface.
+`RestrictAddressFamilies` breaks `ip` outright unless it includes
+`AF_NETLINK` — and `frank-fault-screen.service` sets `AF_UNIX` alone,
+so **copying that line here would look tidy and kill the bus.** A
+guard that records why something is absent is what stops the next
+person helpfully adding it back as a bundle.
 
 ### The live case: a fix that measures clean and fails on the car
 
@@ -414,6 +534,22 @@ And once more in #252, this time in a **verification script** rather
 than a test: a count of `setActive(false)` in raw source read the
 comment *explaining* that the call had moved as a second call. The
 rule does not care where the scan lives.
+
+Three at once in #291, in a shell script, with one cause: the
+assertions matched `pairable off`, `discoverable off` and
+`PairableTimeout = 180` **in the script's own comments and echo
+lines**, so mutating the real commands changed nothing they could
+see. A script that narrates what it is doing contains every string
+its test is looking for. The assertions name the `bluetoothctl`
+invocations and the `sed` expressions now, rather than the prose
+around them.
+
+Worth recording why that one stings: **this file already had a
+`_strip_comments` helper whose docstring describes exactly that
+failure, and the test did not use it.** A tool that exists and is not
+reached for is the same class of problem this document is mostly
+about. When writing an assertion against an artifact, check whether
+its test module already has the stripper.
 
 **Match the construct, not the word.** A guard that fires on the note
 teaches people to delete the note. `stripComments()` is the standing
@@ -654,6 +790,24 @@ stationary.
 **Reasoning by analogy from a bug you just fixed is how you document a
 bug that is not there.**
 
+And a story invented to explain a number will be read back as
+corroboration for it. The '89's big ticks went in at an eighth of an
+inch, and the reasoning beside them was that a bigger dial takes a
+heavier mark. The owner: *"I know I said quarter inch ... I meant an
+eighth. Sorry, not an eighth — a sixteenth."* A sixteenth is what the
+combined gauge's arc ticks were measured at months ago — **the arcs
+were sitting in the same file at a sixteenth the whole time** (#286).
+The story was not evidence for the eighth; it was a justification
+built after the fact, and it then stood in for the check.
+
+The same PR had the pure form of it. The tenths drum was orange, and
+it carried a comment asserting the factory had printed the tenth on an
+orange drum. *"That orange box inside of the odometer and trip is
+actually an old white colour."* Sampling the photograph gives `#ABA291`,
+a warm cream. **A sentence explaining a value is the most effective
+way to stop anyone checking it** — which makes "why is this number
+this?" answered in prose a place to look rather than a reason not to.
+
 And a comment can be wrong the day it is written. #238 added one
 claiming `critical` governed whether a lamp could be hidden; it
 governs whether a lit lamp pulses, and hideability lives in
@@ -772,6 +926,33 @@ while everything around it came off a tape. That is the one to change
 when an uncut housing turns up, and a reader can see which numbers are
 load-bearing.
 
+#287 is the same rule with the bias pointing the other way. The '89's
+scale is rotated about 5.7°, measured from the owner's own reading
+that the 0 sits about ¼in higher than the 130. The tilt was then
+applied to **every** dial, and the file was given a line saying the
+tachometer was rotated the same way — on the strength of reading it
+off the photograph at about five degrees. It is not rotated at all:
+*"the tachometer needs to rotate back to where the four is centre."*
+
+That reading came from the dial furthest from the lens, in a picture
+shot at an angle, **and it agreed with what had just been decided,
+which is the entire reason it was convincing.** A measurement that
+confirms the thing you are already doing deserves *more* suspicion
+than one that contradicts it, not less, and this one got less.
+
+The structural fix is in the default. `angleFor(v, max, tilt =
+SWEEP_TILT_NONE)` — a dial carries its own tilt or it is square.
+**Tilt-by-default is how every dial ended up rotated off one reading
+of one photograph**, so the default is where the design decision
+actually lives. Whatever a shared module applies unless told
+otherwise, it will eventually apply to something nobody measured.
+
+The corroborating reading is the one to be most careful with: three
+independent readings agreeing is the standard this project reached for
+on the sweep itself — a 2.5in chord between two ticks, a ¼in height
+difference, and a photograph — and one of those three was the
+photograph that then over-reached onto a dial nobody had taped.
+
 ### Know what the harness loses
 
 Components are previewed by dumping jsdom's `innerHTML` and loading it
@@ -803,6 +984,23 @@ in Chromium.
 - **jsdom has no layout**, so every `getBoundingClientRect` is 0.
   Anything about position or overlap has to be measured in a real
   browser.
+- **jsdom implements neither `getComputedTextLength` nor CSS
+  animations**, which is why `FittedText` had only ever been tested
+  through its source text. `getComputedTextLength` **can be stubbed on
+  the prototype**, and once it is, every decision in the scrolling
+  title becomes observable: whether it scrolls, how far, how long it
+  takes, and what it does to the anchor (#299). A missing DOM method
+  is a reason to stub it, not a reason to test the thing one layer
+  back from where it decides.
+- **`useId` changes format between React majors.** React 18 yields
+  `':r7:'`, whose colon breaks `url(#...)`; React 19 yields `'_r_0_'`,
+  measured at 19.2.4 on this checkout. A break test could not
+  distinguish the character filter at all, and the comment beside the
+  filter asserted React 18's behaviour as current fact. Both now say
+  what is true, the test records what it cannot prove, and the filter
+  stays — because an unresolvable `clipPath` fails **open**, rendering
+  the text across the gauges. **Pin the version any behavioural claim
+  about a dependency was observed under.**
 
 Likewise: **walking FastAPI's `app.routes` naively reports zero routes
 on an app that has forty**, because including a router produces an
@@ -892,6 +1090,20 @@ numeric string. Nothing else.**
   the spell-check section. It has to run.
 - Changed something that **only exists on the Pi**? Say so plainly,
   and label an untested fix as a hypothesis.
+- Wrote a **regex a framework evaluates**? Evaluate it the way the
+  framework does. #288's CORS tests checked the suffix attacks with
+  `re.match`, **which anchors the start by itself** — so deleting the
+  leading `^` changed nothing the test could observe and the break
+  test walked straight through. Chasing that turned up something
+  better: Starlette evaluates this pattern with **`fullmatch`**, so
+  neither anchor is what refuses `192.168.1.1.evil.com` — fullmatch
+  is, and the comment in the file claiming the anchors did that work
+  was wrong. The anchors stay for a reason worth writing down, that a
+  pattern this shape gets reused and a caller using `search` on an
+  unanchored version hands every private-looking suffix to anyone. So
+  the tests check it **both ways**: `fullmatch`, because that is the
+  production path, and `search`, because that is what makes the
+  anchors load-bearing.
 
 ---
 
@@ -992,6 +1204,22 @@ right.
 | `MARKER_55` halved | test recomputed `NUMERAL_SIZE * 0.6` |
 | minor-tick loop bound set to never run | test matched the angle expression, which survives |
 
+It appeared three more times on 2027-01-01. A test computing the 55's
+size from the ratio and comparing it to itself let the tach-derived
+version walk straight back in (#280) — the 55 had been sized off the
+**tachometer's** measured 48px ceiling, giving a 29px 55 beside a 30px
+60, and the test could not see it because the test did the same
+arithmetic. The rule each time: **name the source the code actually
+reads.**
+
+And #282 is the shape with no test at all rather than a self-referring
+one. **The suite passed untouched after both changes** — the sweep
+going from 240° to 268°, and the tick thickness from 2.6px to 18px.
+Two of the most visible numbers on the face, how far the scale wraps
+and how heavy its marks are, had no guard whatsoever. A number with no
+test is not a weaker case of a number with a bad test; it is the
+reason a 28-degree error survived from the day the face was drawn.
+
 This is the fourth appearance of the shape. The telltale clearance
 check had it earlier the same night (#275), passing against a row
 pushed 90px into the dials — it computed the row's position in local
@@ -1023,3 +1251,17 @@ The suite caught it by **refusing to load** — `Tests: 0 total` — for
 the second time this week, and for the same reason both times: this
 file's tests import the module's exports. A test that reads the
 layout's text would have passed.
+
+## Blank page #8: the same fault, caught before a browser
+
+`SPEEDO_INK` reads `SPEEDO_NUM_SIZE`, which ended up declared 27 lines
+below it (#286). Temporal dead zone, build compiles clean, page blank —
+identical to #7 and to the six before it.
+
+What is different is where it was caught: **an ordering assertion in
+the edit script, before the change reached a render at all.** The
+first time one of these has been stopped without costing a page view.
+Eight instances is enough to say the shape is not going to stop
+recurring on its own, and the cheapest guard against it is not a test
+of the rendered output but a check, at the moment the edit is written,
+that every `export const` sits below everything it reads.

@@ -3,7 +3,7 @@
 Running record for the digital cluster in FRAN (1989 Accord LX, K24A2,
 Hondata KPro, Raspberry Pi 5, 12.3" 1920×720 panel).
 
-Read this first in a new session. Last updated 2027-01-01.
+Read this first in a new session. Last updated 2027-01-02.
 
 Method lives in `verification-lessons.md`. This doc is state.
 
@@ -12,17 +12,27 @@ Method lives in `verification-lessons.md`. This doc is state.
 ## Where it is now
 
 Repo `Allieviate/DigitalDash`, branch **`Version-3`**, all PRs merge
-there directly. Latest merged: **#278**; this record is #279.
+there directly. Latest merged: **#298**; this record is #300.
 Nothing open.
 
-**Five commits on this branch have no PR behind them, and all five
-are from 2026-12-31.** `1515b1b` is the first change to the cluster
-itself ever to land that way; `0c75840`, `5eb3c48`, `17d634e` and
-`8b8e32e` are docs. Until this week every change reached this branch
-through a PR. Recorded because a change nobody reviewed cannot be told
-from one that was by reading the log.
+**#298 merged after #299, not before it.** Both branched from #297.
+#299 went in at 20:25 local; #298 was created at 16:06 and sat open
+until 00:07 the next morning. Its commit message asks for a watched
+restart on the Pi, which is the obvious reason for the delay but is
+not recorded as the reason anywhere. The numbers in the log are
+creation order, not landing order, and this is the first range where
+reading them as landing order would mislead.
 
-Suites: frontend **1665** across 93 suites. Backend **561**, plus 2
+**Seven commits on this branch have no PR behind them.** `1515b1b`,
+`0c75840`, `5eb3c48`, `17d634e` and `8b8e32e` are from 2026-12-31;
+`5967976` and `bf8ab0a` are from 2027-01-01. `5967976` is the
+**second change to the shipped system** ever to land that way — it
+edited `scripts/setup_pi.sh` and `backend/tests/test_hardening.py`,
+on the evening the owner was fitting the CAN HAT. The rest are docs.
+Recorded because a change nobody reviewed cannot be told from one
+that was by reading the log.
+
+Suites: frontend **1726** across 95 suites. Backend **635**, plus 2
 skipped. Both were run for this entry rather than read off a commit
 message.
 
@@ -33,7 +43,7 @@ message.
 |---|---|
 | **Default Layout** (`classic`) | the Twin Ring — two large dials. First in the picker |
 | **Track** (`hybrid`) | S2000 crescent tach over an FL5-style valley. `DEFAULT_CLUSTER_ID` |
-| **Neoclassical '89** (`neoclassical`) | the three-dial '89. Built #240, measured off the parts in #247, needle redrawn through #254, face rebuilt off the tape through #272, telltale row built #273–#277 |
+| **Neoclassical '89** (`neoclassical`) | the three-dial '89. Built #240, measured off the parts in #247, needle redrawn through #254, face rebuilt off the tape through #272, telltale row built #273–#277, scale and instruments corrected off the running panel #278–#287 |
 
 The Default Layout being first in the picker is display order only;
 both halves are pinned by tests, because deriving the default from
@@ -96,14 +106,56 @@ of the twelve carries a lamp; seatbelt, door and cruise are faint
 rather than absent, because *not yet* and *can't ever* are different
 things. Seen in a container only.
 
+**The '89's scale is measured rather than assumed** (#280–#287). The
+sweep had never been put a tape to — it was 240° symmetric about the
+bottom, and changing it by 28° broke no test. It is **268° and tipped
+5.7°**, from a chord the owner measured between the 0 and 130 ticks,
+and **the tilt is the speedometer's alone** (#287) — applying it to
+every dial came from reading the tachometer off a photograph, which
+agreed with what had just been decided. The speedometer counts in tens
+with the 55 marked on the mph ring, the km/h ring's scale marks are
+squares, the big ticks are a sixteenth of an inch, the fuel and
+coolant needles reach the ends they are named for, and the odometer
+and trip are rolling drums in windows cut into the face.
+
 **A scan tool is half built.** The DTC decoder and the policy gate are
 merged; no transmit path exists yet, so TX on `can0` is still zero.
 
-**Bluetooth media has a backend** (#261) — AVRCP over BlueZ through
-`busctl`: read what is playing, and press play, pause, next and
-previous. Everything that reads or decides is tested here; the one
-line that actually runs `busctl` has never run against a phone, and
-nothing on the dash shows it yet.
+**Bluetooth media plays on the dash** (#261, #295, #296, #299) —
+AVRCP over BlueZ through `busctl`. The backend landed in #261 and
+then sat unreachable for two reasons, both found on 2027-01-01: the
+adapter advertised **no Audio Sink**, so a phone had nothing to
+connect *for*, and `/api/media` — the endpoint the dash actually
+polls — read only the Android Auto bridge and never called
+`/api/media/bluetooth` at all. #295 made the Pi a sink, routed to
+HDMI; #296 merged both sources behind `/api/media`, Android Auto
+winning when it has a track. The owner saw a song on both dashes the
+same evening, which is the first time any of this path ran against a
+phone. **The four transport buttons have still not been pressed
+against one** — reading is proven, pressing is not. A title too long
+for the slot now scrolls out and back (#299).
+
+**The security pass is done for the four things it was called for.**
+The owner asked for it on 2026-12-31 and named the worry himself — a
+car's computer holds paired phone keys and saved Wi-Fi credentials
+and sits in a car park all day. All four closed on 2027-01-01:
+
+| finding | closed by | state |
+|---|---|---|
+| CORS `allow_origins` was `'*'` | #288 | an origin regex over loopback, the private ranges, link-local and `.local`; a *range* rather than a list so a DHCP lease cannot strand the dash |
+| `frank-can` ran as unbounded root | #289, #290, #298 | `CAP_NET_ADMIN` bounded and ambient — **confirmed on the Pi**. The seven filesystem directives landed last, in #298, and **have never been observed running** |
+| the dash stayed pairable for ever | #291 | `frank-bt-lockdown.service` sets pairable and discoverable off at boot; `PairableTimeout = 180` bounds any window that is opened. **Needs hardware** |
+| the Reboot button did nothing | #292, #294 | three gates — loopback, parked, a one-line sudoers entry — and two warnings that say different things. **The reboot itself can only be proved by rebooting** |
+
+**The boot splash script had the wrong panel in it** (#293) —
+1920×1200 in three places, against a 1920×720 panel, which is very
+likely what the owner has been seeing as "it won't go directly into
+our boot". It has never been run on this Pi, so nothing is broken
+today. **A fault screen exists** (#295, #297): `frank-kiosk` carries
+`OnFailure=frank-fault-screen.service`, which prints text after the
+kiosk has exhausted its five restarts over about twenty-five
+seconds. The logo with a fault state on it — what was actually asked
+for — is still owed.
 
 The panel in use is the Waveshare 12.3" 1920×720 at **300 cd/m²**. See
 *Panel sourcing* — the main open hardware question.
@@ -152,11 +204,37 @@ There is no `kiosk.service` — it is `frank-kiosk.service`.
    sudo systemctl restart frank-backend
    ```
 
-2. **The CAN service hardening, redone properly.** Reverted entirely
-   in #188 after breaking the service three PRs running. Deferred to
-   a day the owner is fresh, with the HAT fitted. Shut the Pi down
-   before fitting it.
-3. **The odometer's starting figure** in `data/odometer.json`. The
+2. **A watched restart of `frank-can`.** The capability set from
+   #290 was confirmed on the Pi. The seven filesystem directives from
+   #298 were not — #187 proved they did not cause the status-126
+   failure, which exonerates them and verifies nothing, because the
+   traversal problem masked everything downstream. #298's own message
+   asked for someone to be watching; it merged anyway.
+
+   ```bash
+   sudo systemctl daemon-reload && sudo systemctl restart frank-can
+   systemctl status frank-can --no-pager | head -8
+   ip -d link show can0 | head -4
+   ```
+
+   Wanted: `status=0/SUCCESS` and `can0` up at 500000. A 126 means
+   revert `ExecStart` and delete the directives; the checkout copy of
+   `can_up.sh` is still there.
+3. **`setup_pi.sh` re-run**, which is what installs the fault-screen
+   script and unit and points `frank-can` at
+   `/usr/local/lib/frank/can_up.sh`. A plain `git pull` installs
+   neither — systemd runs the copy in `/etc/systemd/system`.
+4. **`sudo ./scripts/setup_boot_splash.sh`**, then a reboot. **Never
+   run on this Pi**, and until #293 it would have set a mode the panel
+   cannot display.
+5. **`sudo ./scripts/setup_bt_audio.sh`**, if it has not already been
+   run — the owner saw a song on the dash the same evening, which
+   means the sink is up, but no `bluetoothctl show | grep -i uuid`
+   output has been recorded here to confirm it.
+6. **The Bluetooth lockdown**, installed by `setup_pi.sh`:
+   `bluetoothctl show` should report `Pairable: no`, and a phone
+   should not find the dash until the driver asks.
+7. **The odometer's starting figure** in `data/odometer.json`. The
    module only ever adds, so nothing winds it back.
 
 ---
@@ -166,24 +244,499 @@ There is no `kiosk.service` — it is `frank-kiosk.service`.
 | | waiting on |
 |---|---|
 | **the needle snap** | **his eyes** — two races fixed in #252, neither confirmed on the panel. His wording in #256, *"just like the default layout on how it **was** doing the snapback"*, reads as past tense, which is suggestive and is not a report |
-| Bluetooth media controls | a phone and BlueZ — the backend landed in #261; the media slot and the four buttons want the read endpoint confirmed against his own BlueZ first |
+| **the four media buttons** | **a phone** — reading is proven on hardware as of #296, the owner having seen a song on both dashes. Play, pause, next and previous have not been pressed against a phone. Each is one `busctl` call on a path that is now known to exist |
 | **Track's self-test** | **his eyes** — the crescent sweep, its travel home and the shift-light run have only been seen in a container |
-| the media slot's "no device" | **his call** — #258 found it can say that while the screen handoff says a phone is connected |
-| CAN hardening, CORS origin list | the Pi, with the HAT |
+| the media slot's "no device" | **his call** — #258 found it can say that while the screen handoff says a phone is connected. #296 narrowed it: `/api/media` now answers from BlueZ as well as the bridge, so the slot has one fewer way to be blank while a phone is attached. Whether the two indicators can still disagree has not been checked |
+| **the `frank-can` filesystem half** | **a watched restart on the Pi** — #298's seven directives are exonerated by #187 and verified by nothing. See *Owed on the Pi* |
+| the boot splash and the fault screen | **the Pi** — `setup_boot_splash.sh` has never been run anywhere, and nothing has made `frank-kiosk` fail on purpose to see the fault screen appear |
+| the fault screen's logo | **artwork, and a unit that stays running to hold it** — what was asked for was a logo with a fault state on it; what shipped prints text |
 | door / hood / trunk notices | signals that do not exist on the car |
 | the car model in the centre | the Meshy download, about $12 — grab the full GLB/FBX |
 | the '89's telltale row: text windows and corner placement | **his eyes** — the photograph shows BRAKE, DOOR and CRUISE as printed words in wider, uneven windows, and the row sitting in the corners with nothing above the speedometer. The built row is twelve uniform windows running continuously outward from 1¼in |
 | `TELLTALE_RATIO`, `LENS_GAP` | an uncut housing — the only two numbers on that row not off his tape. The ratio came off a photograph of a dark lens at an angle; the housing he measured had been cut through the telltale area |
 | `TICK_LEN` on the '89's arcs | a measurement — still `px(0.15)`, judged on screen, and the file says so |
 | the '89's remaining lettering | never specified — the dial ticks and numerals were measured in `1515b1b` and fitted per dial in #278, but the readout boxes, the MPH/KPH labels, the gear drum and the odometer are still literal `fontSize` values |
-| **hardware confirmation of the '89 from #263 on** | **his eyes** — the whole rebuilt face, the telltale row included, has only been seen in a container |
-| **a security pass** | **his call on timing** — asked for once the layouts settle: Bluetooth pairing closed by default, the CAN service's privileges, the open CORS origins, the Reboot button that does nothing. He named the real worry himself — a car's computer holds paired phone keys and saved Wi-Fi credentials, and sits in a car park all day |
+| **hardware confirmation of the '89 from #263 on** | **his eyes** — the rebuilt face and the telltale row. He has now read the running dash through #280–#287 and sent corrections from it, so the dials, ticks, drums and units have been seen; the needle lamp of #285 and the square tachometer of #287 have not been reported on |
 | New/Aged, lamp wording, night glow | five spec decisions that want his eyes before being drawn |
 | SIMULATED tag — keep or drop | his call |
 | ten dead gauge PNGs, 432 KB | his artwork; awaiting permission |
 | versioning | agreed; starts once the layouts are final |
 | layout import | parked at his request |
 | STM32 safety backup | parked until the dash goes in the car |
+
+---
+
+## 2027-01-01 → 02: the '89 read off the running dash, and the security pass (#280–#299)
+
+Two distinct bodies of work, in that order. The first ten PRs are the
+owner reading his own running cluster against his own photograph and
+his own tape, and sending back corrections; every one of them found
+something, and several found a second bug underneath the thing being
+reported. The last eleven are the security pass he asked for on
+2026-12-31, plus the Bluetooth path that turned out to have been
+broken at a layer nobody had looked at, plus a fault screen that
+shipped inert inside somebody else's commit.
+
+The range is unusual in this project for how much of it came from
+looking at the real thing. Eight of the nine '89 changes started with
+a sentence from him about what was on the screen.
+
+### The numerals were touching their ticks, and my arithmetic said otherwise
+
+*"160 to about 120 are touching their ticks."* The arithmetic said
+every numeral had 14px of air. The arithmetic was measuring the one
+numeral on the dial whose width does not matter — the 80 at the
+crown, where the radius runs through cap height, about 10px — and
+generalising from it. At the dial's side the radius runs through the
+**width**, and "160" is 25px wide. Recomputed properly, 120, 140 and
+160 had *negative* clearance. They really were overlapping.
+
+Each numeral is placed against its own tick by the support function of
+its own box now, so every one gets the same 5px whatever its width
+and wherever it sits. That pushed the wide ones onto the km/h ring,
+whose radius was derived from "where the shared numeral radius ends" —
+a quantity that no longer exists, so it reads the innermost ink.
+
+The km/h ring's scale marks are **squares**: *"the kilometers have
+little squares next to the digits, on the outside of the numbers."*
+Not decoration — an inner ring has no room for a tick line, so the
+square *is* the mark and the numeral hangs inboard of it. Without it
+the ring gives no position at all, which is the furniture version of
+a gauge reading a default. And the 55 moved from the km/h ring out to
+the mph numerals in amber, *"about 5 pixels shy of touching"*, which
+is literally the same 5px every other numeral gets (#280).
+
+#281 took two more from the real part. The trip box had been drawn
+with the odometer's width on an earlier reading that came back
+identical — the old test even said so in a comment. Re-measured:
+*"the trip box is smaller than the odometer box, and the width of
+that is an inch and 2/16."* Same height, 1.125in wide. And the unit
+labels belong together: *"we need to move the unit of measurements,
+kilometer and miles per hour, above the trip."* They had been at
+opposite ends of the face — MPH at the bottom of the dial, where
+`Dial` draws every label it is handed, km/h below the trip box. On
+the real cluster they are one block of two stacked lines between the
+hub and the trip. The speedometer no longer hands `Dial` a label at
+all.
+
+### The sweep had never been measured (#282, #287)
+
+240 degrees, symmetric about the bottom. Nobody had ever put a tape on
+it, and **no test touched it — changing it by 28 degrees broke
+nothing**, which is exactly how a number like that survives. Three
+readings now agree where none did before: a 2.5in chord between the
+closest points of the 0 and 130 ticks gives a 92° gap and so a **268°
+sweep**; the 0 sitting about ¼in higher than the 130 gives **5.7° of
+rotation**; the photograph reads 265 tilted 7, inside its perspective
+error of both. An earlier attempt to read the sweep off "half an inch
+above the bottom of the dial" implied 296, and the chord rules it
+out — a half inch is a hard thing to measure against a curved rim at
+an angle, and a straight line between two ticks is not.
+
+The ticks were 2.6px, which is 0.017in. *"The big ticks ... are
+supposed to be an eighth in thickness."* Butt caps, not round: a round
+cap adds half the stroke at each end, so an 18px stroke turns a 25px
+tick into a 43px one.
+
+Then #286 corrected the correction — *"I know I said quarter inch ...
+I meant an eighth. Sorry, not an eighth — a sixteenth."* A sixteenth
+is what the combined gauge's arc ticks were measured at months ago, so
+the whole cluster marks at one weight. The commit names its own
+failure: *"I had reasoned that an eighth made sense because a bigger
+dial takes a heavier mark. That story was invented to explain a
+number, and then read back as corroboration for it. The arcs were
+sitting in the same file at a sixteenth the whole time."*
+
+**The tilt was the speedometer's alone** (#287). It had been applied
+to every dial, with a line in the file saying the tachometer was
+rotated the same way — on the strength of reading it off the
+photograph at about five degrees. *"That rotation we did on the
+speedometer was only for the speedometer, not for the tachometer. The
+tachometer needs to rotate back to where the four is centre."* The
+reading came from the dial furthest from the lens, in a picture shot
+at an angle, **and it agreed with what had just been decided, which is
+the entire reason it was convincing.** The span stays shared at 268;
+the tilt is per-dial, and the *default* is square, because
+tilt-by-default is how every dial ended up rotated off one reading of
+one photograph. The test of a square dial is the owner's own: 4 of 8
+at the crown, 0 and 8 at the same height.
+
+### Both small needles pointed the wrong way, and only one could be seen (#283)
+
+Reported on the coolant: *"it almost looks like the arc range is not
+the right range ... it's reading the lowest point as the highest point
+and moves in the opposite direction."* Both needles had a hand-written
+sign and **each had exactly the sign the other needed** — fuel full
+landed on 116° where F is at −39°, coolant hot landed on 64° where H
+is at 219°. Each swung a whole span past the wrong end of its own arc.
+Not a range problem in either: a direction problem in both.
+
+The fuel sender is not wired, so that needle sat at zero — the one
+reading where the broken expression and the correct one agree. **A
+gauge nothing drives cannot tell you it is broken.** The signal being
+absent did not make the code correct; it made the fault invisible, and
+it would have surfaced the day a sender went in, as a gauge that had
+"always worked".
+
+The fix removes the sign rather than correcting it: `between(fEmpty,
+fFull, f)`. The ends are already named on this gauge, deliberately, so
+that "the red goes at the empty end" is something the code says. The
+needle now goes from one named end to the other and there is no sign
+left to get backwards — and a test asserts the **shape**, that no
+needle angle on this gauge may be built by adding or subtracting SPAN
+from an end again.
+
+### The odometer is a wheel, not a number (#284)
+
+*"You know how on the original dash, the numbers kind of rotate ...
+for the odometer and the trip."* The carry is the whole behaviour. A
+text field changes the instant the number does; a wheel sits still
+while the wheel to its right turns and then carries over in that
+wheel's last tenth. Most of the time an odometer is perfectly still
+with one digit caught halfway between two numbers, and that is the
+thing that makes it read as an odometer rather than as a number. The
+tenths wheel is the exception, geared to the cable rather than
+carried.
+
+Nothing animates on a timer. The roll is a function of the value, so
+a parked car's drums are as still as a parked car's wheels, and a test
+forbids `setInterval` and `requestAnimationFrame` in the file for that
+reason. The windows are holes rather than panels — *"would it be smart
+to kind of add some depth to the windows of them as well?"* — one dark
+line under the top edge and one pale line above the bottom, drawn
+**over** the digits, because a shadow beneath them is not a shadow.
+
+A floating-point bug here was found by a test and could not have been
+found by looking: `73578.4 * 10` is `735783.9999999999`, so a bare
+floor reads that tenth as 3, on the digit that changes fastest and is
+therefore the most watched. It rendered as dashes either way, because
+nothing feeds the odometer yet.
+
+### A lamp whose only evidence is that the shadow moves (#285)
+
+*"Is it to where there's technically no light showing, but as the
+needle moves it kind of simulates it?"* Yes, and that is all it is.
+Nothing bright is drawn anywhere. The shadow had been a fixed 2px
+right and 3px down — which is what a sticker's shadow does, on a part
+whose entire job is to move. The owner on the old one: *"sometimes
+it's like a soft shadow, but I mean, it works, I guess."* A thing that
+only reads as "I guess" usually isn't working.
+
+A lamp above the dial and out of the plane; the displacement taken at
+the needle's midpoint rather than per-point, so it is two multiplies
+on something that redraws sixty times a second. The lamp has to sit
+**left of the needle's reach** — at a third of the needle's length a
+needle pointing hard left put its own midpoint left of the lamp and
+the shadow leaned back the other way, which is a quarter of a pixel
+and wrong in a way that matters, because the bevel on the blade has
+been lit from the upper left since it was measured. *"Just make sure
+it's subtle and not too noticeable"*: the drop is the 3.4px it already
+was, the sideways swing about 1.3px across the whole sweep. What
+changed is the direction, not the weight.
+
+### Two bugs under a complaint about type size (#286)
+
+*"When I go to 120, text size is still too big. It's interacting with
+the kilometres readings."* Neither cause was the font.
+
+The km/h ring had been placed by the numerals alone, and the dots sit
+a numeral's full reach outboard of them — so the dots landed 3px
+inside the mph ink **at every setting**, −3 at 160, 140 and 120 alike.
+It only became visible at the lower ones, where the mph numerals are
+bigger. The symptom pointed at the wrong part.
+
+And a **setting was changing the type size**. `numeralSizeFor` takes
+the interval count, so a 120 dial — twelve numerals instead of
+sixteen — was handed more room per slot and grew its lettering from
+33px to 45. No instrument does that: a cluster is printed once, at one
+size, and the scale is what varies. The size is computed for the dial
+this face is designed around now, and a lower max simply spaces the
+numerals further apart.
+
+Two more from the same PR. The rev limiter bar *"shrank for some odd
+reason"* — it did not; it was a fixed 9px and the ticks grew to 18
+around it, and it is tied to tick thickness now so the two cannot
+drift apart again. And the tenths drum is not orange: *"that orange
+box inside of the odometer and trip is actually an old white colour."*
+Sampling the photograph gives about `#ABA291`, a warm cream. The
+orange carried a comment asserting the factory printed the tenth on an
+orange drum — the kind of sentence that stops anyone checking it.
+
+On the unlit lenses, the owner's own wording settled the fix: *"they're
+pretty bright right now. But when they do activate, the light that
+they have is fine."* That second clause is the whole thing. Lit is
+right, unlit is wrong, so the unlit tint is the only number that
+moves — dimming the lamp would have answered the complaint and broken
+what works. A test now pins the lit state so it cannot be dragged
+along next time.
+
+### The security pass (#288–#292, #294, #298)
+
+Asked for on 2026-12-31, in his own framing: a car's computer holds
+paired phone keys and saved Wi-Fi credentials and sits in a car park
+all day. Four findings, all closed.
+
+**CORS** was `'*'`, with a comment saying the proper fix was a regex
+over loopback and the private ranges. A *range* rather than a list,
+specifically to avoid the #161 failure mode: `apiUrl.js` derives the
+backend from `window.location.hostname` so one build serves both the
+kiosk on localhost and a workbench browser pointed at the Pi, and a
+pinned list goes stale on the next DHCP lease — every call refused,
+the dash sitting there static. `https` is absent deliberately: nothing
+here serves TLS, so an https origin reaching this API means something
+unexpected is in front of it (#288).
+
+**`frank-can`** is the finding that had stood open longest, and it
+closed in three steps because the first two attempts at it took the
+car's only CAN link down. The cause, identified back in #187, is that
+`CapabilityBoundingSet` drops `CAP_DAC_OVERRIDE` and
+`CAP_DAC_READ_SEARCH` along with everything else, and those are what
+let root ignore permission bits — with `ExecStart` three levels inside
+a 0700 home, bounded root could not traverse to the script at all.
+**What made the third attempt stick was splitting it.** #289 moved the
+script to `/usr/local/lib/frank`, 0755 and root-owned, with no
+hardening whatsoever, so it could be proved alone. It was, on the
+owner's Pi: `status=0/SUCCESS`, `can0` up at 500000. Only then did
+#290 add the capability set, and only the capability set. #298 added
+the seven filesystem directives last, once that had been seen working.
+
+The honest reading of #298's evidence is in its own commit message:
+#187 removing those directives and failing identically **proves they
+did not cause the status-126 failure; it does not prove they work.**
+The traversal problem masked everything downstream, so this unit has
+never once been observed running with them. *Exonerated, not
+verified.* Three directives are still deliberately out —
+`ProtectKernelModules` as redundant against a dropped `CAP_SYS_MODULE`
+and a second mechanism being a second failure surface on the unit that
+has already taken the bus down twice, and `RestrictAddressFamilies`
+and `SystemCallFilter` because `ip` reaches the kernel over
+`AF_NETLINK` and copying `frank-fault-screen.service`'s `AF_UNIX`
+alone *"would look tidy and kill the bus."*
+
+**The dash was pairable for ever.** Nothing in this project had ever
+touched BlueZ configuration, so the adapter ran on distribution
+defaults: `Pairable` true at boot and `PairableTimeout 0`, which
+upstream documents as "stay pairable forever". His words: *"you can
+still pick up quite a bit of information through just basically
+connecting to the Pi."* What almost shipped instead was a drop-in at
+`/etc/bluetooth/main.conf.d/` setting `Pairable = false`, and **both
+halves were wrong** — that directory was proposed to BlueZ and
+explicitly rejected, so a file there is read by nothing, and there is
+no `Pairable` key at all, only runtime properties on
+`org.bluez.Adapter1`. Ignored twice over while looking exactly like a
+fix. Both dead ends are written into the script. What landed is
+`frank-bt-lockdown.service`, running as the dash user in the
+`bluetooth` group with no capabilities, plus `PairableTimeout = 180`
+in `main.conf`, which is a real key — an expiry nobody has to remember
+to switch off. Already-paired phones are unaffected (#291).
+
+**The Reboot button did nothing.** `handleReboot` set a flag, cleared
+it three seconds later and called nothing at all; no endpoint existed.
+A control claiming to act, which is the same class of dishonesty as a
+gauge reading a default. Aaron chose to make it work rather than
+remove it. Three gates: loopback, parked, and a sudoers entry naming
+one complete command line — `/usr/bin/systemctl reboot`, not
+`systemctl` and not `systemctl *`, either of which hands over every
+unit on the machine.
+
+The design question in it is what *parked* means when the speed is
+unknown, and it is not rhetorical: there is no ECU on a bench and a
+KPro can drop out mid-drive. Refusing on unknown makes the button dead
+where it most needs testing; allowing on unknown **lets an absent
+signal act as permission**, which is the failure this project refuses
+everywhere else. So neither — unknown asks, and confirming does not
+override a *known* speed, because a gate that can be tapped through at
+12 mph is decorative. A stale 0.0 counts as unknown, not as parked
+(#292).
+
+#294 put two warnings in front of it, and they say different things on
+purpose: *"two identical 'are you sure' prompts are theatre. The
+second tap becomes reflex, and a gate the driver taps through without
+reading has stopped being a gate."* The first says what will happen —
+every gauge dark for about 30 seconds — and the second is what the
+driver attests to, that the car is parked. Only the second sends
+`confirmed=true`. The warnings are courtesy, not enforcement: the
+parked gate is in the backend reading the live snapshot, and a test
+asserts the request body carries `confirmed` and nothing else, no
+speed and no parked claim from a page that cannot assert its own
+safety. This one was *"probably just something that just got lost in
+the weeds"* — asked for a while back, and found by asking him rather
+than by searching, because chat search kept returning the FRAN build
+conversations.
+
+### The Pi was never going to show that splash (#293)
+
+Asked for: hide the systemd stop log on power-down — *"I can see the
+terminal of stop session 4 scope, user service ... a normal dash
+doesn't show all that."* Found on the way: `setup_boot_splash.sh`
+configured the display as **1920×1200**, in three places, against a
+1920×720 panel. It has never been run on this Pi, so nothing is broken
+today, but running it as it stood would have set a mode the panel
+cannot display — **very likely what the owner has been seeing as "it
+won't go directly into our boot."**
+
+The layouts have known the real number the whole time; `Neoclassical`
+draws into `viewBox="0 0 1920 720"` and the comment beside it calls
+that "the panel's visible glass". The splash script was the single
+place that disagreed and nothing ever compared the two. And the keys
+carrying the wrong resolution — `framebuffer_width`,
+`framebuffer_height`, `hdmi_group`, `hdmi_mode` — are **ignored by the
+Pi 5's KMS driver**, so they were setting the wrong resolution *and*
+having no effect, which is why the wrongness never presented as a
+symptom. The mode comes only from `video=HDMI-A-1:` now; two places
+naming a resolution is how they came to disagree.
+
+`console=tty3` has a cost worth stating: if the dash ever fails to
+start, the screen shows nothing rather than an error. The right trade
+for a car — a driver cannot act on a kernel message — and ssh still
+reaches everything.
+
+### The phone had nothing to connect to (#295, #296, #299)
+
+Diagnosed from his own output rather than guessed. `bluetoothctl show
+| grep -i uuid` returned Generic Attribute, SIM Access, PnP
+Information, A/V Remote Control and Device Information. **No Audio
+Sink.** His phone, meanwhile, advertised Audio Source, Handsfree Audio
+Gateway and Headset AG — every one a role the *phone* plays. It was
+looking for a speaker or a car kit, and the Pi was neither. That is
+the whole of *"I click it on my phone, nothing happens"*: not a
+failure, nothing. And the Pi could still connect outward, because that
+direction needs only the phone's services, which is exactly what he
+observed.
+
+It also explains the media controls. `bt_media.py` reads
+`org.bluez.MediaPlayer1`, whose own header admitted the D-Bus shapes
+had not been confirmed against his BlueZ. **The parsing was never the
+problem** — `MediaPlayer1` only exists once something connects over
+A2DP, and nothing could. The module was correct and waiting for an
+object that could not appear. Worth stating because the timing invited
+the wrong conclusion: the #291 lockdown did not cause this. Pairable
+off blocks new pairings and has no bearing on an established one.
+
+A2DP is exclusive, which changes what "metadata only" would have
+meant: once a phone connects to a sink it stops playing locally, so a
+sink with nowhere to route is not metadata-only, it is silence with
+audio arriving and being discarded. Told to him before building rather
+than after he noticed his music had stopped; he chose the HDMI route,
+which was already proven because his Android Auto plays through
+headphones on his monitor (#295).
+
+Then the slot was still blank with music playing, and the reason was
+one layer up again: **the dash polls `/api/media`, and that endpoint
+never called `bt_media.py` at all.** It reported only what the Android
+Auto bridge had been told, and gated the whole answer on whether
+`autoapp` was connected — so a phone streaming plain A2DP with no
+Android Auto session reported nothing, correctly by its own logic and
+uselessly. `/api/media/bluetooth` existed, was exposed, was tested,
+and **had no caller anywhere in the frontend.** Every parser in
+`bt_media.py` was green the whole time because nothing on the path
+from a phone to the screen ever called one.
+
+Merged in the backend rather than in `useMedia`, for a reason the hook
+states about itself: *"two places deciding when to blank the same slot
+is how they end up disagreeing."* Two things it had to avoid. The
+honesty rule — a connected phone that has not sent a title comes back
+connected *with no track*, which is a different fact from nothing
+being connected, and a test breaks if a placeholder appears. And
+freezing the gauges — one BlueZ read is three `busctl` spawns, each
+able to block for two seconds, on the same event loop that serves the
+gauges at one poll a second. Offloaded to a thread and cached for
+three seconds, with the **answer** cached and not the player path,
+because a cached path outlives the phone that owned it (#296).
+
+With both dashes finally showing a song he asked for the next thing:
+*"Are we able to do like a scroll if the song title's too long?"*
+Out-and-back rather than a loop — a loop needs a second copy of the
+string trailing the first and there is always a visible seam — with a
+pause at each end, because the start of a title is the part most worth
+reading and should sit still to be read. **Constant speed, not
+constant duration**: a fixed duration is the obvious way to write it
+and it is backwards, since a title twice as long then travels twice as
+fast, so the one needing the most reading time gets the least. 40px/s,
+duration derived. A CSS keyframe rather than a `requestAnimationFrame`
+loop driving React state, because sixty re-renders a second to move
+text sideways would be paid for out of the gauges. A title under
+twelve pixels too wide takes the ellipsis instead, rather than
+twitching back and forth for ever to reveal half a character. The
+artist does not scroll — one moving thing in the corner of the eye,
+not two (#299).
+
+### A feature that shipped inert, inside another commit (#297)
+
+The fault screen's script and unit **landed in the repo inside the
+Bluetooth audio commit by accident**, and for several hours were
+tracked, pushed and completely inert — nothing installed them and
+nothing triggered them. *"A feature that exists in the tree and does
+nothing is worse than an absent one, because a diff says it shipped."*
+
+Three joints, none of which existed. `frank-kiosk` gets
+`OnFailure=frank-fault-screen.service`, in `[Unit]` — a first attempt
+anchored on the first literal `[Service]` in that file, which is
+inside the comment recording the last time a directive went in the
+wrong section; it cut that comment in half and left a bare `[Service]`
+line systemd would have read as a header. `setup_pi.sh` installs the
+script and unit and **deliberately does not enable it**, because
+`OnFailure` units are triggered rather than wanted by a target, and an
+`[Install]` section would run the fault screen on every clean boot —
+the dash announcing it had not started, while starting.
+
+The `fbi` branch is gone. It could not have worked, and would have
+failed by printing **nothing** on the one screen whose whole job is to
+not be blank: a backgrounded renderer under `Type=oneshot` is killed
+when the main process exits, `fbi` needs the video group this unit
+does not grant, nothing installs `fbi` or the png it looked for, and
+it ran `fbi &` then `exit 0` unconditionally, so either failure
+skipped the text fallback and reported success.
+
+The padding was wrong too, **and its own comment is what hid it**: it
+claimed "a VT is 80 columns at the default font" and centred for that.
+The panel is 1920×720, which is 240 columns at 8×16, so the "centred"
+text sat hard against the left edge. It is not re-centred to a new
+number — the console font has not been checked on the panel, and
+picking 109 instead of 20 would repeat the mistake with a
+better-sounding figure. A deliberate left margin instead, which reads
+the same at any width.
+
+### The PRs in this range
+
+| | PR |
+|---|---|
+| km/h squares, the 55 out on the mph ring, numerals off their ticks | #280 |
+| The trip box is its own size; the unit labels stack above it | #281 |
+| **The sweep is 268° and tipped** — and nothing had ever measured it | #282 |
+| **The fuel and coolant needles reach the ends they are named for** | #283 |
+| The odometer and trip are rolling drums, in windows cut into the face | #284 |
+| The needle shadow moves, as if there were a lamp above the dial | #285 |
+| **Seven corrections from the panel, and two bugs behind them** | #286 |
+| **The tilt is the speedometer's alone**; the tach goes back to square | #287 |
+| **CORS is loopback and the private ranges, not `'*'`** | #288 |
+| `can_up.sh` moved where bounded root can reach it — the prerequisite, alone | #289 |
+| **`frank-can` bounded to `CAP_NET_ADMIN`** — confirmed on the Pi | #290 |
+| The CAN unit is only installed once its script is in place | *none — direct to `Version-3`* |
+| docs: the frank-can and CORS findings closed | *none — direct to `Version-3`* |
+| **The dash is not pairable until somebody asks** | #291 |
+| **The Reboot button actually reboots**, parked only | #292 |
+| **The splash was configured for 1920×1200**; boot and shutdown text silenced | #293 |
+| Two reboot warnings, saying different things | #294 |
+| **The dash is an audio sink**, so a phone has something to connect to | #295 |
+| **`/api/media` reads BlueZ as well as the bridge** | #296 |
+| The fault screen wired up, because it shipped inert in #295 | #297 |
+| A long media title scrolls instead of being cut | #299 |
+| **The filesystem half of `frank-can`**, landing on its own | #298 |
+
+**Landing order is not PR order at the end of this range.** #299
+merged at 20:25 local on 2027-01-01; #298 was created at 16:06 and
+merged at 00:07 the next morning. Both branched from #297. #298's
+commit message says *"NOT self-merged ... it wants a restart on the Pi
+with someone watching"*, and the merge is attributed to the owner's
+account eight hours later — which this record cannot distinguish from
+a self-merge, because the agent uses that account. **Whether the
+watched restart happened is not recorded anywhere, so it is still
+listed as owed.**
+
+**Suites at the end of the range**, both run rather than quoted:
+frontend 1726 passing across 95 suites, backend 635 passing with 2
+skipped.
 
 ---
 
@@ -1346,6 +1899,38 @@ refreshes it, it is not correct — it is a fossil.**
     computed value that nothing uses is worse than no computation,
     because it reads as wired up.** Grep for the result of every
     derivation, not only for the derivation.
+25. **A route built, exposed, tested and called by nothing** (#296) —
+    `/api/media/bluetooth` had no caller anywhere in the frontend for
+    its whole life, while `/api/media`, which the dash does poll, read
+    only the Android Auto bridge. Instance 14 at the API boundary, and
+    the reason every parser in `bt_media.py` stayed green: **nothing
+    on the path from a phone to the screen ever called one.** When a
+    module is tested and the feature does not work, check whether the
+    endpoint the client polls is the endpoint you wrote.
+26. **A unit and a script tracked in the tree with nothing installing
+    or triggering them** (#297) — they landed inside #295's commit by
+    accident and were inert for several hours. Instance 16 one layer
+    out: not a component nobody mounts, but a systemd unit nobody
+    installs. **A diff says it shipped, which is why this is worse
+    than an absent feature.** Its sibling the same night was the
+    Reboot button (#292), whose handler set a flag, cleared it three
+    seconds later and called nothing — a control claiming to act.
+27. **Configuration keys the platform had stopped reading** (#293) —
+    `framebuffer_width`, `framebuffer_height`, `hdmi_group` and
+    `hdmi_mode` are ignored by the Pi 5's KMS driver. They carried the
+    **wrong** resolution, 1920×1200 against a 1920×720 panel, and
+    having no effect is exactly why the wrongness never presented as a
+    symptom and survived. Two artifacts naming one resolution is how
+    they came to disagree; the layouts had the real number all along.
+28. **A comment that was true of the dependency version it was written
+    against** (#299) — it asserted that `useId` yields `':r7:'`, whose
+    colon breaks `url(#...)`. That was React 18. React 19 yields
+    `'_r_0_'`, measured at 19.2.4 on this checkout, so a break test
+    could not distinguish the character filter at all. The filter
+    stays, because an unresolvable `clipPath` fails *open* and renders
+    the text across the gauges — but the comment now says what is true
+    rather than what was. **Pin the version a behavioural claim was
+    observed under.**
 
 ---
 
@@ -1643,12 +2228,52 @@ KPro analog input and a consumption figure.
   under both `fullmatch` (the production path) and `search` (what
   makes the anchors load-bearing if the pattern is ever reused).
 
+### Audit findings CLOSED 2027-01-01, not yet confirmed on hardware
+
+- **Bluetooth pairing was open for ever** — closed by #291.
+  Distribution defaults: `Pairable` true at boot, `PairableTimeout 0`,
+  which upstream documents as "stay pairable forever". Nothing in this
+  project had ever touched BlueZ configuration.
+  `frank-bt-lockdown.service` sets pairable and discoverable off after
+  `bluetooth.service`, as the dash user in the `bluetooth` group with
+  no capabilities — a root unit here would have undone the no-sudo
+  pairing path on the way to making things safer. `PairableTimeout =
+  180` bounds any window that does get opened.
+
+  Two dead ends are recorded in the script so they are not
+  re-derived: `/etc/bluetooth/main.conf.d/` was proposed to BlueZ and
+  explicitly rejected, so a file there is read by nothing; and there
+  is no `Pairable` **key** — Pairable and Discoverable are runtime
+  properties on `org.bluez.Adapter1`, and only the timeouts are
+  configuration. A drop-in there setting that key would have looked
+  exactly like a fix and been ignored twice over.
+
+  **Wants `bluetoothctl show` reporting `Pairable: no`.**
+
+- **The Reboot button did nothing** — closed by #292 and #294. Three
+  gates (loopback, parked, a one-line sudoers entry) and two warnings
+  that say different things. Unknown speed **asks** rather than
+  refusing or allowing, because refusing makes the button dead where
+  it most needs testing and allowing lets an absent signal act as
+  permission. Confirming does not override a known speed. A stale 0.0
+  is unknown, not parked.
+
+  **Wants a reboot.** The sudoers file validates with `visudo` here;
+  proving the rest means the Pi restarts.
+
+- **Filesystem protections on `frank-can`** — closed by #298, seven
+  directives, each read-only-ing or emptying something `can_up.sh`
+  never writes. `ProtectKernelModules`, `RestrictAddressFamilies` and
+  `SystemCallFilter` are deliberately still out, with the reason for
+  each pinned by a test.
+
+  **Exonerated, not verified.** #187 removed these and the unit failed
+  identically, which proves they did not cause the status-126 failure
+  and proves nothing about whether they work — the traversal problem
+  masked everything downstream, so this unit has never been observed
+  running with them.
+
 ### Audit findings not yet acted on
-- **Bluetooth pairing** is open by default with no confirm code.
-- **The Reboot button** in settings does nothing.
-- **Filesystem protections on `frank-can`** — see above; held back
-  deliberately, not overlooked.
-- The Reboot button does nothing.
 - `/api/diagnostics` exists but no frontend consumer calls it.
 
 ### Repo and Pi loose ends
